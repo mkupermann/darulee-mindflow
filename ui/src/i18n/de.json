@@ -1,0 +1,6 @@
+{
+  "app.title": "Mindmap",
+  "app.emptyCanvas": "Leere Zeichenfläche",
+  "app.coreVersion": "Kernversion",
+  "app.coreUnavailable": "Kern nicht erreichbar (läuft im normalen Browser?)"
+}

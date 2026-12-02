@@ -1,0 +1,6 @@
+{
+  "app.title": "Mindmap",
+  "app.emptyCanvas": "Empty canvas",
+  "app.coreVersion": "Core version",
+  "app.coreUnavailable": "Core not reachable (running in a plain browser?)"
+}
