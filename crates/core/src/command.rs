@@ -4,7 +4,12 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 use ts_rs::TS;
 
-use crate::model::{Document, Edge, EdgeId, Node, NodeId, Point, Sheet, SheetId};
+use crate::model::{
+    Attachment, AttachmentId, Document, Edge, EdgeId, Link, LinkId, Node, NodeId, Person, PersonId,
+    Point, Sheet, SheetId, Task,
+};
+
+type People = BTreeMap<PersonId, Person>;
 
 /// Every change to a document is a command. Applying a command returns its
 /// inverse, which is again a command. Commands either apply completely or
@@ -88,6 +93,64 @@ pub enum Command {
         edge: EdgeId,
         label: String,
     },
+    AddPerson {
+        person: Person,
+    },
+    /// Replaces the person with the same id.
+    UpdatePerson {
+        person: Person,
+    },
+    /// Fails while any node or task still refers to the person; remove those
+    /// references first (in the same batch).
+    RemovePerson {
+        person: PersonId,
+    },
+    /// Makes the node a task, changes its task data, or (`None`) removes it.
+    SetTask {
+        sheet: SheetId,
+        node: NodeId,
+        task: Option<Task>,
+    },
+    SetNodePeople {
+        sheet: SheetId,
+        node: NodeId,
+        people: Vec<PersonId>,
+    },
+    AddLink {
+        sheet: SheetId,
+        node: NodeId,
+        index: usize,
+        link: Link,
+    },
+    /// Replaces the link with the same id.
+    UpdateLink {
+        sheet: SheetId,
+        node: NodeId,
+        link: Link,
+    },
+    RemoveLink {
+        sheet: SheetId,
+        node: NodeId,
+        link: LinkId,
+    },
+    /// The asset bytes must already be stored by the caller.
+    AddAttachment {
+        sheet: SheetId,
+        node: NodeId,
+        index: usize,
+        attachment: Attachment,
+    },
+    /// Replaces the attachment with the same id.
+    UpdateAttachment {
+        sheet: SheetId,
+        node: NodeId,
+        attachment: Attachment,
+    },
+    RemoveAttachment {
+        sheet: SheetId,
+        node: NodeId,
+        attachment: AttachmentId,
+    },
     /// Applies all commands in order, atomically.
     Batch {
         commands: Vec<Command>,
@@ -125,6 +188,22 @@ pub enum CommandError {
     SelfLoop,
     #[error("invalid subtree: {0}")]
     InvalidSubtree(&'static str),
+    #[error("person {0} does not exist")]
+    PersonNotFound(PersonId),
+    #[error("person {0} already exists")]
+    PersonExists(PersonId),
+    #[error("person {0} is still referenced by a node or task")]
+    PersonInUse(PersonId),
+    #[error("link {0} does not exist")]
+    LinkNotFound(LinkId),
+    #[error("link {0} already exists on this node")]
+    LinkExists(LinkId),
+    #[error("attachment {0} does not exist")]
+    AttachmentNotFound(AttachmentId),
+    #[error("attachment {0} already exists on this node")]
+    AttachmentExists(AttachmentId),
+    #[error("invalid value: {0}")]
+    InvalidValue(&'static str),
 }
 
 pub type CommandResult<T> = Result<T, CommandError>;
@@ -140,7 +219,11 @@ impl Command {
     fn collect_sheets(&self, out: &mut BTreeSet<SheetId>) {
         use Command::*;
         match self {
-            SetDocumentTitle { .. } => {}
+            // Document-level data; callers refresh it after every change.
+            SetDocumentTitle { .. }
+            | AddPerson { .. }
+            | UpdatePerson { .. }
+            | RemovePerson { .. } => {}
             AddSheet { sheet, .. } => {
                 out.insert(sheet.id);
             }
@@ -157,7 +240,15 @@ impl Command {
             | SetCollapsed { sheet, .. }
             | AddEdge { sheet, .. }
             | RemoveEdge { sheet, .. }
-            | SetEdgeLabel { sheet, .. } => {
+            | SetEdgeLabel { sheet, .. }
+            | SetTask { sheet, .. }
+            | SetNodePeople { sheet, .. }
+            | AddLink { sheet, .. }
+            | UpdateLink { sheet, .. }
+            | RemoveLink { sheet, .. }
+            | AddAttachment { sheet, .. }
+            | UpdateAttachment { sheet, .. }
+            | RemoveAttachment { sheet, .. } => {
                 out.insert(*sheet);
             }
         }
@@ -178,7 +269,7 @@ pub fn apply(doc: &mut Document, cmd: Command) -> CommandResult<Command> {
                 return Err(CommandError::SheetExists(sheet.id));
             }
             check_index(index, doc.sheets.len())?;
-            validate_sheet(&sheet)?;
+            validate_sheet(&sheet, &doc.people)?;
             let id = sheet.id;
             doc.sheets.insert(index, sheet);
             Ok(RemoveSheet { sheet: id })
@@ -212,16 +303,52 @@ pub fn apply(doc: &mut Document, cmd: Command) -> CommandResult<Command> {
             doc.sheets.insert(index, s);
             Ok(MoveSheet { sheet, index: old })
         }
+        AddPerson { person } => {
+            if doc.people.contains_key(&person.id) {
+                return Err(CommandError::PersonExists(person.id));
+            }
+            let id = person.id;
+            doc.people.insert(id, person);
+            Ok(RemovePerson { person: id })
+        }
+        UpdatePerson { person } => {
+            let slot = doc
+                .people
+                .get_mut(&person.id)
+                .ok_or(CommandError::PersonNotFound(person.id))?;
+            Ok(UpdatePerson {
+                person: std::mem::replace(slot, person),
+            })
+        }
+        RemovePerson { person } => {
+            if !doc.people.contains_key(&person) {
+                return Err(CommandError::PersonNotFound(person));
+            }
+            let in_use = doc.sheets.iter().flat_map(|s| s.nodes.values()).any(|n| {
+                n.people.contains(&person)
+                    || n.task
+                        .as_ref()
+                        .is_some_and(|t| t.assignees.contains(&person))
+            });
+            if in_use {
+                return Err(CommandError::PersonInUse(person));
+            }
+            Ok(AddPerson {
+                person: doc.people.remove(&person).expect("checked"),
+            })
+        }
         Batch { commands } => apply_batch(doc, commands),
         other => {
             let sheet_id = *other
                 .touched_sheets()
                 .first()
                 .expect("sheet commands touch exactly one sheet");
-            let sheet = doc
-                .sheet_mut(sheet_id)
+            let Document { sheets, people, .. } = doc;
+            let sheet = sheets
+                .iter_mut()
+                .find(|s| s.id == sheet_id)
                 .ok_or(CommandError::SheetNotFound(sheet_id))?;
-            apply_to_sheet(sheet, other)
+            apply_to_sheet(sheet, people, other)
         }
     }
 }
@@ -243,7 +370,7 @@ fn apply_batch(doc: &mut Document, commands: Vec<Command>) -> CommandResult<Comm
     Ok(Command::Batch { commands: inverses })
 }
 
-fn apply_to_sheet(sheet: &mut Sheet, cmd: Command) -> CommandResult<Command> {
+fn apply_to_sheet(sheet: &mut Sheet, people: &People, cmd: Command) -> CommandResult<Command> {
     use Command::*;
     let sheet_id = sheet.id;
     match cmd {
@@ -258,6 +385,7 @@ fn apply_to_sheet(sheet: &mut Sheet, cmd: Command) -> CommandResult<Command> {
             if sheet.nodes.contains_key(&node) {
                 return Err(CommandError::NodeExists(node));
             }
+            check_position(position)?;
             let siblings = sheet
                 .siblings_mut(parent)
                 .ok_or_else(|| CommandError::NodeNotFound(parent.expect("roots always exist")))?;
@@ -314,6 +442,9 @@ fn apply_to_sheet(sheet: &mut Sheet, cmd: Command) -> CommandResult<Command> {
             ..
         } => {
             validate_subtree(sheet, index, &nodes, &edges)?;
+            for n in &nodes {
+                validate_node_content(n, people)?;
+            }
             let root = &nodes[0];
             let (root_id, parent) = (root.id, root.parent);
             sheet
@@ -345,6 +476,7 @@ fn apply_to_sheet(sheet: &mut Sheet, cmd: Command) -> CommandResult<Command> {
                 if !sheet.nodes.contains_key(&m.node) {
                     return Err(CommandError::NodeNotFound(m.node));
                 }
+                check_position(m.position)?;
             }
             // Undo in reverse order so repeated entries for one node restore correctly.
             let mut inverse = Vec::with_capacity(moves.len());
@@ -447,13 +579,230 @@ fn apply_to_sheet(sheet: &mut Sheet, cmd: Command) -> CommandResult<Command> {
                 label: old,
             })
         }
+        SetTask { node, task, .. } => {
+            if let Some(t) = &task {
+                validate_task(t, people)?;
+            }
+            let n = node_mut(sheet, node)?;
+            Ok(SetTask {
+                sheet: sheet_id,
+                node,
+                task: std::mem::replace(&mut n.task, task),
+            })
+        }
+        SetNodePeople {
+            node, people: list, ..
+        } => {
+            validate_people(&list, people)?;
+            let n = node_mut(sheet, node)?;
+            Ok(SetNodePeople {
+                sheet: sheet_id,
+                node,
+                people: std::mem::replace(&mut n.people, list),
+            })
+        }
+        AddLink {
+            node, index, link, ..
+        } => {
+            let n = node_mut(sheet, node)?;
+            if n.links.iter().any(|l| l.id == link.id) {
+                return Err(CommandError::LinkExists(link.id));
+            }
+            check_index(index, n.links.len())?;
+            let id = link.id;
+            n.links.insert(index, link);
+            Ok(RemoveLink {
+                sheet: sheet_id,
+                node,
+                link: id,
+            })
+        }
+        UpdateLink { node, link, .. } => {
+            let n = node_mut(sheet, node)?;
+            let slot = n
+                .links
+                .iter_mut()
+                .find(|l| l.id == link.id)
+                .ok_or(CommandError::LinkNotFound(link.id))?;
+            Ok(UpdateLink {
+                sheet: sheet_id,
+                node,
+                link: std::mem::replace(slot, link),
+            })
+        }
+        RemoveLink { node, link, .. } => {
+            let n = node_mut(sheet, node)?;
+            let index = n
+                .links
+                .iter()
+                .position(|l| l.id == link)
+                .ok_or(CommandError::LinkNotFound(link))?;
+            Ok(AddLink {
+                sheet: sheet_id,
+                node,
+                index,
+                link: n.links.remove(index),
+            })
+        }
+        AddAttachment {
+            node,
+            index,
+            attachment,
+            ..
+        } => {
+            validate_attachment(&attachment)?;
+            let n = node_mut(sheet, node)?;
+            if n.attachments.iter().any(|a| a.id == attachment.id) {
+                return Err(CommandError::AttachmentExists(attachment.id));
+            }
+            check_index(index, n.attachments.len())?;
+            let id = attachment.id;
+            n.attachments.insert(index, attachment);
+            Ok(RemoveAttachment {
+                sheet: sheet_id,
+                node,
+                attachment: id,
+            })
+        }
+        UpdateAttachment {
+            node, attachment, ..
+        } => {
+            validate_attachment(&attachment)?;
+            let n = node_mut(sheet, node)?;
+            let slot = n
+                .attachments
+                .iter_mut()
+                .find(|a| a.id == attachment.id)
+                .ok_or(CommandError::AttachmentNotFound(attachment.id))?;
+            Ok(UpdateAttachment {
+                sheet: sheet_id,
+                node,
+                attachment: std::mem::replace(slot, attachment),
+            })
+        }
+        RemoveAttachment {
+            node, attachment, ..
+        } => {
+            let n = node_mut(sheet, node)?;
+            let index = n
+                .attachments
+                .iter()
+                .position(|a| a.id == attachment)
+                .ok_or(CommandError::AttachmentNotFound(attachment))?;
+            Ok(AddAttachment {
+                sheet: sheet_id,
+                node,
+                index,
+                attachment: n.attachments.remove(index),
+            })
+        }
         SetDocumentTitle { .. }
         | AddSheet { .. }
         | RemoveSheet { .. }
         | RenameSheet { .. }
         | MoveSheet { .. }
+        | AddPerson { .. }
+        | UpdatePerson { .. }
+        | RemovePerson { .. }
         | Batch { .. } => unreachable!("document-level commands are handled in apply"),
     }
+}
+
+/// The canvas is unbounded, but coordinates must be real numbers.
+fn check_position(p: Point) -> CommandResult<()> {
+    if p.x.is_finite() && p.y.is_finite() {
+        Ok(())
+    } else {
+        Err(CommandError::InvalidValue("position must be finite"))
+    }
+}
+
+fn validate_people(list: &[PersonId], people: &People) -> CommandResult<()> {
+    for (i, p) in list.iter().enumerate() {
+        if !people.contains_key(p) {
+            return Err(CommandError::PersonNotFound(*p));
+        }
+        if list[..i].contains(p) {
+            return Err(CommandError::InvalidValue("person listed twice"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_task(task: &Task, people: &People) -> CommandResult<()> {
+    if task.priority.is_some_and(|p| !(1..=9).contains(&p)) {
+        return Err(CommandError::InvalidValue("priority must be 1 to 9"));
+    }
+    if task.progress.is_some_and(|p| p > 100) {
+        return Err(CommandError::InvalidValue("progress must be 0 to 100"));
+    }
+    for date in [&task.start, &task.due].into_iter().flatten() {
+        if !is_iso_date(date) {
+            return Err(CommandError::InvalidValue("dates must be YYYY-MM-DD"));
+        }
+    }
+    if let (Some(start), Some(due)) = (&task.start, &task.due)
+        && start > due
+    {
+        return Err(CommandError::InvalidValue("start must not be after due"));
+    }
+    validate_people(&task.assignees, people)
+}
+
+/// Accepts real calendar dates in `YYYY-MM-DD` form.
+fn is_iso_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
+        return false;
+    }
+    let num = |r: std::ops::Range<usize>| -> Option<u32> {
+        s.get(r)
+            .filter(|p| p.bytes().all(|c| c.is_ascii_digit()))?
+            .parse()
+            .ok()
+    };
+    let (Some(y), Some(m), Some(d)) = (num(0..4), num(5..7), num(8..10)) else {
+        return false;
+    };
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    let days = match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=days).contains(&d)
+}
+
+fn validate_attachment(a: &Attachment) -> CommandResult<()> {
+    if a.asset.is_empty() {
+        return Err(CommandError::InvalidValue("attachment needs an asset"));
+    }
+    Ok(())
+}
+
+/// Checks everything inside a node except its tree links.
+fn validate_node_content(node: &Node, people: &People) -> CommandResult<()> {
+    check_position(node.position)?;
+    validate_people(&node.people, people)?;
+    if let Some(t) = &node.task {
+        validate_task(t, people)?;
+    }
+    let mut links = BTreeSet::new();
+    for l in &node.links {
+        if !links.insert(l.id) {
+            return Err(CommandError::LinkExists(l.id));
+        }
+    }
+    let mut attachments = BTreeSet::new();
+    for a in &node.attachments {
+        validate_attachment(a)?;
+        if !attachments.insert(a.id) {
+            return Err(CommandError::AttachmentExists(a.id));
+        }
+    }
+    Ok(())
 }
 
 fn node_mut(sheet: &mut Sheet, id: NodeId) -> CommandResult<&mut Node> {
@@ -558,7 +907,7 @@ fn check_tree(sheet: &Sheet, nodes: &[Node], edges: &[Edge]) -> CommandResult<()
 }
 
 /// Checks the structural invariants of a sheet. Used for loading files and in tests.
-pub fn validate_sheet(sheet: &Sheet) -> CommandResult<()> {
+pub fn validate_sheet(sheet: &Sheet, people: &People) -> CommandResult<()> {
     let mut seen = BTreeSet::new();
     let mut stack: Vec<(NodeId, Option<NodeId>)> = sheet.roots.iter().map(|&r| (r, None)).collect();
     while let Some((id, parent)) = stack.pop() {
@@ -569,6 +918,7 @@ pub fn validate_sheet(sheet: &Sheet) -> CommandResult<()> {
         if !seen.insert(id) {
             return Err(CommandError::InvalidSubtree("node appears twice"));
         }
+        validate_node_content(node, people)?;
         stack.extend(node.children.iter().map(|&c| (c, Some(id))));
     }
     if seen.len() != sheet.nodes.len() {
@@ -595,12 +945,17 @@ pub fn validate_document(doc: &Document) -> CommandResult<()> {
     if doc.sheets.is_empty() {
         return Err(CommandError::LastSheet);
     }
+    for (id, p) in &doc.people {
+        if *id != p.id {
+            return Err(CommandError::InvalidValue("person key mismatch"));
+        }
+    }
     let mut ids = BTreeSet::new();
     for s in &doc.sheets {
         if !ids.insert(s.id) {
             return Err(CommandError::SheetExists(s.id));
         }
-        validate_sheet(s)?;
+        validate_sheet(s, &doc.people)?;
     }
     Ok(())
 }

@@ -45,6 +45,33 @@ impl Package {
         self.assets.entry(name.clone()).or_insert(bytes);
         name
     }
+
+    /// A copy for saving that leaves out assets no attachment refers to.
+    /// The in-memory package keeps them, so undoing a deletion still finds
+    /// its media.
+    pub fn without_unused_assets(&self) -> Package {
+        let used = self.document.referenced_assets();
+        Package {
+            document: self.document.clone(),
+            assets: self
+                .assets
+                .iter()
+                .filter(|(name, _)| used.contains(name.as_str()))
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect(),
+            preview: self.preview.clone(),
+        }
+    }
+
+    /// Attachments whose bytes are missing, e.g. after a damaged file was opened.
+    pub fn missing_assets(&self) -> Vec<String> {
+        self.document
+            .referenced_assets()
+            .into_iter()
+            .filter(|name| !self.assets.contains_key(*name))
+            .map(str::to_owned)
+            .collect()
+    }
 }
 
 #[derive(Debug, Error)]

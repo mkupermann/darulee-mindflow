@@ -27,13 +27,28 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
         "name": "…",
         "kind": "mindmap | bpmn | archimate",
         "roots": ["node-uuid", …],
-        "nodes": { "node-uuid": { "id", "parent", "children", "text", "position": {"x","y"}, "collapsed" } },
+        "nodes": { "node-uuid": {
+          "id", "parent", "children", "text", "position": {"x","y"}, "collapsed",
+          "task": null | { "status": "open|in_progress|blocked|done|cancelled",
+                           "priority": 1-9 | null, "progress": 0-100 | null,
+                           "start": "YYYY-MM-DD" | null, "due": "YYYY-MM-DD" | null,
+                           "assignees": ["person-uuid", …] },
+          "people": ["person-uuid", …],
+          "links": [ { "id", "title", "target": { "type": "url", "url" }
+                                              | { "type": "node", "sheet", "node" }
+                                              | { "type": "sheet", "sheet" } } ],
+          "attachments": [ { "id", "kind": "image|audio|video|file", "asset": "<sha256>.<ext>",
+                             "file_name", "mime_type", "size", "duration_ms" } ]
+        } },
         "edges": { "edge-uuid": { "id", "source", "target", "label" } }
       }
-    ]
+    ],
+    "people": { "person-uuid": { "id", "name", "email", "role", "color" } }
   }
 }
 ```
+
+Warum JSON und nicht XML: siehe `docs/DECISIONS.md`. XML wird nur für Austauschformate (BPMN, ArchiMate, FreeMind, OPML) verwendet.
 
 Die verbindliche Struktur sind die Rust-Typen in `crates/core/src/model.rs` (TypeScript-Abbild in `ui/src/generated/`).
 
@@ -41,6 +56,11 @@ Invarianten (geprüft beim Laden durch `validate_document`):
 - mindestens ein Blatt, Blatt-IDs eindeutig;
 - jeder Knoten ist genau einmal von `roots` aus über `children` erreichbar, `parent` passt dazu;
 - Kanten verbinden zwei verschiedene, existierende Knoten desselben Blatts; Schlüssel = `id`.
+- Positionen sind endlich (die Fläche ist unbegrenzt, NaN/∞ sind ungültig).
+- Personenverweise in `people` und `assignees` zeigen auf existierende Personen, ohne Doppelte.
+- Aufgaben: Priorität 1–9, Fortschritt ≤ 100, gültige Kalenderdaten, Start nicht nach Fälligkeit.
+- Link- und Anhang-IDs sind je Knoten eindeutig. Links auf Knoten/Blätter dürfen ins Leere zeigen.
+- Ein Anhang, dessen Asset fehlt, macht die Datei nicht unlesbar; `Package::missing_assets` meldet ihn.
 
 Eltern-Kind-Beziehungen stehen nur im Baum, nicht in `edges`. `edges` enthält Querverbindungen und Diagrammverbindungen.
 

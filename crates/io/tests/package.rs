@@ -193,3 +193,83 @@ fn truncated_or_flipped_files_never_panic() {
         let _ = read_package(Cursor::new(damaged));
     }
 }
+
+#[test]
+fn rich_node_content_roundtrips_and_unused_assets_are_dropped() {
+    let mut pkg = Package::new(sample_document());
+    let used = pkg.add_asset(b"voice memo".to_vec(), "webm");
+    pkg.add_asset(b"deleted earlier".to_vec(), "png");
+
+    let s = pkg.document.sheets[0].id;
+    let node = pkg.document.sheets[0].roots[0];
+    let anna = Person {
+        id: PersonId(Uuid::from_u128(50)),
+        name: "Anna".into(),
+        email: "anna@example.com".into(),
+        role: "PO".into(),
+        color: "#3366ff".into(),
+    };
+    for cmd in [
+        Command::AddPerson {
+            person: anna.clone(),
+        },
+        Command::SetTask {
+            sheet: s,
+            node,
+            task: Some(Task {
+                due: Some("2027-03-31".into()),
+                assignees: vec![anna.id],
+                ..Task::default()
+            }),
+        },
+        Command::SetNodePeople {
+            sheet: s,
+            node,
+            people: vec![anna.id],
+        },
+        Command::AddLink {
+            sheet: s,
+            node,
+            index: 0,
+            link: Link {
+                id: LinkId(Uuid::from_u128(51)),
+                target: LinkTarget::Url {
+                    url: "https://example.com".into(),
+                },
+                title: "Spec".into(),
+            },
+        },
+        Command::AddAttachment {
+            sheet: s,
+            node,
+            index: 0,
+            attachment: Attachment {
+                id: AttachmentId(Uuid::from_u128(52)),
+                kind: AttachmentKind::Audio,
+                asset: used.clone(),
+                file_name: "Memo.webm".into(),
+                mime_type: "audio/webm".into(),
+                size: 10,
+                duration_ms: Some(1500),
+            },
+        },
+    ] {
+        apply(&mut pkg.document, cmd).unwrap();
+    }
+    assert!(pkg.missing_assets().is_empty());
+
+    let saved = pkg.without_unused_assets();
+    assert_eq!(saved.assets.keys().collect::<Vec<_>>(), vec![&used]);
+    assert_eq!(
+        pkg.assets.len(),
+        2,
+        "in-memory package keeps assets for undo"
+    );
+
+    let back = read_package(Cursor::new(to_bytes(&saved))).unwrap();
+    assert_eq!(back, saved);
+
+    let mut damaged = saved.clone();
+    damaged.assets.clear();
+    assert_eq!(damaged.missing_assets(), vec![used]);
+}

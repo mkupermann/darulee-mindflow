@@ -43,6 +43,18 @@ id_type!(
     /// Identifies an edge within a sheet.
     EdgeId
 );
+id_type!(
+    /// Identifies a person within a document.
+    PersonId
+);
+id_type!(
+    /// Identifies a link within a node.
+    LinkId
+);
+id_type!(
+    /// Identifies an attachment within a node.
+    AttachmentId
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -73,6 +85,8 @@ pub struct Document {
     pub title: String,
     /// Sheets in display order. A valid document has at least one sheet.
     pub sheets: Vec<Sheet>,
+    /// People that nodes and tasks can refer to, shared by all sheets.
+    pub people: BTreeMap<PersonId, Person>,
 }
 
 impl Document {
@@ -81,7 +95,18 @@ impl Document {
         Self {
             title: title.into(),
             sheets: vec![first_sheet],
+            people: BTreeMap::new(),
         }
+    }
+
+    /// Asset names referenced by attachments anywhere in the document.
+    pub fn referenced_assets(&self) -> std::collections::BTreeSet<&str> {
+        self.sheets
+            .iter()
+            .flat_map(|s| s.nodes.values())
+            .flat_map(|n| n.attachments.iter())
+            .map(|a| a.asset.as_str())
+            .collect()
     }
 
     pub fn sheet(&self, id: SheetId) -> Option<&Sheet> {
@@ -160,8 +185,16 @@ pub struct Node {
     pub parent: Option<NodeId>,
     pub children: Vec<NodeId>,
     pub text: String,
+    /// Position on the unbounded canvas, in canvas units. Any finite value is valid.
     pub position: Point,
     pub collapsed: bool,
+    /// Present when the node is a task.
+    pub task: Option<Task>,
+    /// People involved with this node (stakeholders, mentions). Task
+    /// responsibility is expressed separately in [`Task::assignees`].
+    pub people: Vec<PersonId>,
+    pub links: Vec<Link>,
+    pub attachments: Vec<Attachment>,
 }
 
 impl Node {
@@ -178,8 +211,102 @@ impl Node {
             text: text.into(),
             position,
             collapsed: false,
+            task: None,
+            people: Vec::new(),
+            links: Vec::new(),
+            attachments: Vec::new(),
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Person {
+    pub id: PersonId,
+    pub name: String,
+    pub email: String,
+    pub role: String,
+    /// Avatar colour as `#rrggbb`; empty means automatic.
+    pub color: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum TaskStatus {
+    #[default]
+    Open,
+    InProgress,
+    Blocked,
+    Done,
+    Cancelled,
+}
+
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Task {
+    pub status: TaskStatus,
+    /// 1 (highest) to 9; `None` means no priority.
+    pub priority: Option<u8>,
+    /// Percent complete, 0 to 100.
+    pub progress: Option<u8>,
+    /// Calendar dates as `YYYY-MM-DD`.
+    pub start: Option<String>,
+    pub due: Option<String>,
+    pub assignees: Vec<PersonId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Link {
+    pub id: LinkId,
+    pub target: LinkTarget,
+    pub title: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum LinkTarget {
+    /// Web address, `mailto:` or `file:` URL.
+    Url {
+        url: String,
+    },
+    /// A node, possibly on another sheet.
+    Node {
+        sheet: SheetId,
+        node: NodeId,
+    },
+    Sheet {
+        sheet: SheetId,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum AttachmentKind {
+    Image,
+    Audio,
+    Video,
+    File,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Attachment {
+    pub id: AttachmentId,
+    pub kind: AttachmentKind,
+    /// Content-addressed name of the bytes in the file's `assets/` folder.
+    pub asset: String,
+    /// Original file name shown to the user.
+    pub file_name: String,
+    pub mime_type: String,
+    #[ts(type = "number")]
+    pub size: u64,
+    /// Length of audio and video recordings.
+    #[ts(type = "number | null")]
+    pub duration_ms: Option<u64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

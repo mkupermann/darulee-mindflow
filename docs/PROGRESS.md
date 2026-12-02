@@ -22,7 +22,16 @@
   - `crates/core/tests/random_sequences.rs`: 512 zufällige Folgen à bis 60 Befehle; nach jedem Schritt gültig; vollständiges Undo trifft jeden Zwischenstand, Redo ebenso; JSON-Roundtrip. Generator geprüft: ca. 75 % der Befehle gelten, im Schnitt 11 Knoten pro Dokument; Rest sind absichtlich ungültige Befehle.
   - `crates/io/tests/package.rs`: Roundtrip im Speicher und auf Platte, Deduplizierung, fehlgeschlagenes Speichern lässt alte Datei intakt, 10 Arten beschädigter Dateien werden abgelehnt, abgeschnittene/bitgekippte Dateien führen nie zur Panik.
 
+### Nachtrag zu Meilenstein 1 (2026-12-02, Wunsch des Auftraggebers)
+- Modell: `Document.people`, je Knoten `task`, `people`, `links`, `attachments` (siehe `docs/FORMAT.md`).
+- Befehle: `AddPerson`, `UpdatePerson`, `RemovePerson`, `SetTask`, `SetNodePeople`, `AddLink`/`UpdateLink`/`RemoveLink`, `AddAttachment`/`UpdateAttachment`/`RemoveAttachment`; alle umkehrbar und validiert. Positionen müssen endlich sein (unendliche Fläche).
+- `Package::without_unused_assets` und `missing_assets` in `crates/io`.
+- Tests: 9 neue Befehlstests (inkl. Datumsprüfung, Person in Verwendung, Undo eines gelöschten Asts mit Inhalt), Zufallstest um alle neuen Befehle erweitert (im Mittel ~1 Person, Aufgabe, Link, Anhang je Dokument), IO-Roundtrip mit allen Inhalten.
+- AGENTS.md um Aufgaben/Personen/Links/Anhänge und die unendliche Fläche ergänzt; Formatentscheidung JSON festgehalten.
+- Fehler behoben: `npm --prefix ui run tauri dev` startete nicht (CLI lief in `ui/`). Skript lautet jetzt `cd .. && tauri`.
+
 ## Als Nächstes (Meilenstein 2 – Zeichenfläche)
+0. Unendliche Fläche gemäß AGENTS.md (Zoom 2–4000 %, Verschieben per Leertaste/Mitteltaste/Trackpad, adaptives Raster, Rechnen relativ zum Ausschnitt, „zum Inhalt zurück“).
 1. Tauri-Schicht: `Editor` im App-State (`Mutex`), Kommandos `new_document`, `get_document`, `execute(cmd, merge_key?)`, `seal`, `undo`, `redo`, `open`, `save` (mit Dialog-Plugin). Fehler als lesbare Meldungen an die UI.
 2. UI: SVG-Zeichenfläche (Knoten, Baumverbindungen, Querkanten), Auswahl/Mehrfachauswahl, Zoom und Verschieben, Ziehen mit lokaler Vorschau → `MoveNodes` beim Loslassen.
 3. Tastatur: Tab = Kind, Enter = Geschwister, F2/Tippen = Bearbeiten, Entf, Pfeile = Navigation, Strg/Cmd+Z / Umschalt+Strg/Cmd+Z.

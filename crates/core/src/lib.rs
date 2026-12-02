@@ -8,7 +8,7 @@ pub mod model;
 
 pub use command::{Command, CommandError, NodeMove, apply, validate_document, validate_sheet};
 pub use history::{Editor, Outcome};
-pub use model::{Document, Edge, EdgeId, Node, NodeId, Point, Sheet, SheetId, SheetKind};
+pub use model::*;
 
 pub use uuid;
 

@@ -29,6 +29,20 @@ enum Op {
     RemoveSheet(u8),
     MoveSheet(u8, u8),
     RenameSheet(u8, String),
+    AddPerson,
+    RemovePerson(u8),
+    SetTask {
+        node: u8,
+        clear: bool,
+        priority: u8,
+        progress: u8,
+        assignee: Option<u8>,
+    },
+    SetPeople(u8, Vec<u8>),
+    AddLink(u8, u8),
+    RemoveLink(u8, u8),
+    AddAttachment(u8, u8),
+    RemoveAttachment(u8, u8),
     Batch(Vec<Op>),
 }
 
@@ -49,6 +63,15 @@ fn op() -> impl Strategy<Value = Op> {
         1 => any::<u8>().prop_map(Op::RemoveSheet),
         1 => (any::<u8>(), any::<u8>()).prop_map(|(s, i)| Op::MoveSheet(s, i)),
         1 => (any::<u8>(), "[a-z]{0,5}").prop_map(|(s, n)| Op::RenameSheet(s, n)),
+        1 => Just(Op::AddPerson),
+        1 => any::<u8>().prop_map(Op::RemovePerson),
+        2 => (any::<u8>(), proptest::bool::weighted(0.2), 0..11u8, 0..102u8, proptest::option::of(any::<u8>()))
+            .prop_map(|(node, clear, priority, progress, assignee)| Op::SetTask { node, clear, priority, progress, assignee }),
+        1 => (any::<u8>(), proptest::collection::vec(any::<u8>(), 0..3)).prop_map(|(n, p)| Op::SetPeople(n, p)),
+        1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::AddLink(n, i)),
+        1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::RemoveLink(n, i)),
+        1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::AddAttachment(n, i)),
+        1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::RemoveAttachment(n, i)),
     ];
     leaf.prop_recursive(1, 8, 4, |inner| {
         proptest::collection::vec(inner, 1..4).prop_map(Op::Batch)
@@ -80,7 +103,10 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
     let nodes: Vec<NodeId> = sheet.nodes.keys().copied().collect();
     let edges: Vec<EdgeId> = sheet.edges.keys().copied().collect();
     let sheets: Vec<SheetId> = doc.sheets.iter().map(|s| s.id).collect();
+    let people: Vec<PersonId> = doc.people.keys().copied().collect();
     let node = |n: u8| pick(&nodes, n).unwrap_or(NodeId(Uuid::nil()));
+    let person = |n: u8| pick(&people, n).unwrap_or(PersonId(Uuid::nil()));
+    let node_data = |n: u8| sheet.nodes.get(&node(n));
     let edge = |n: u8| pick(&edges, n).unwrap_or(EdgeId(Uuid::nil()));
     match op {
         Op::AddNode { parent, index } => {
@@ -170,6 +196,100 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
             sheet: pick(&sheets, *i).unwrap(),
             name: n.clone(),
         },
+        Op::AddPerson => {
+            let id = PersonId(ids.next());
+            Command::AddPerson {
+                person: Person {
+                    id,
+                    name: "p".into(),
+                    email: String::new(),
+                    role: String::new(),
+                    color: String::new(),
+                },
+            }
+        }
+        Op::RemovePerson(i) => Command::RemovePerson { person: person(*i) },
+        Op::SetTask {
+            node: n,
+            clear,
+            priority,
+            progress,
+            assignee,
+        } => Command::SetTask {
+            sheet: s,
+            node: node(*n),
+            // Priority 0 and 10, progress 101 are deliberately invalid.
+            task: (!clear).then(|| Task {
+                status: TaskStatus::InProgress,
+                priority: (*priority != 0 || *n % 2 == 0).then_some(*priority),
+                progress: Some(*progress),
+                start: Some("2026-12-01".into()),
+                due: Some(
+                    if *n % 7 == 0 {
+                        "2026-11-30"
+                    } else {
+                        "2027-01-31"
+                    }
+                    .into(),
+                ),
+                assignees: assignee.map(person).into_iter().collect(),
+            }),
+        },
+        Op::SetPeople(n, list) => Command::SetNodePeople {
+            sheet: s,
+            node: node(*n),
+            people: list.iter().map(|&p| person(p)).collect(),
+        },
+        Op::AddLink(n, i) => {
+            let len = node_data(*n).map_or(0, |d| d.links.len());
+            Command::AddLink {
+                sheet: s,
+                node: node(*n),
+                index: *i as usize % (len + 1),
+                link: Link {
+                    id: LinkId(ids.next()),
+                    target: LinkTarget::Sheet { sheet: s },
+                    title: "l".into(),
+                },
+            }
+        }
+        Op::RemoveLink(n, i) => {
+            let links: Vec<LinkId> = node_data(*n)
+                .map(|d| d.links.iter().map(|l| l.id).collect())
+                .unwrap_or_default();
+            Command::RemoveLink {
+                sheet: s,
+                node: node(*n),
+                link: pick(&links, *i).unwrap_or(LinkId(Uuid::nil())),
+            }
+        }
+        Op::AddAttachment(n, i) => {
+            let len = node_data(*n).map_or(0, |d| d.attachments.len());
+            Command::AddAttachment {
+                sheet: s,
+                node: node(*n),
+                index: *i as usize % (len + 1),
+                attachment: Attachment {
+                    id: AttachmentId(ids.next()),
+                    kind: AttachmentKind::Image,
+                    asset: "a.png".into(),
+                    file_name: "a.png".into(),
+                    mime_type: "image/png".into(),
+                    size: u64::from(*i),
+                    duration_ms: None,
+                },
+            }
+        }
+        Op::RemoveAttachment(n, i) => {
+            let list: Vec<AttachmentId> = node_data(*n)
+                .map(|d| d.attachments.iter().map(|a| a.id).collect())
+                .unwrap_or_default();
+            Command::RemoveAttachment {
+                sheet: s,
+                node: node(*n),
+                attachment: pick(&list, *i).unwrap_or(AttachmentId(Uuid::nil())),
+            }
+        }
         // Batches resolve each member against the document as it is before the batch;
         // later members may therefore be invalid, which exercises rollback.
         Op::Batch(ops) => Command::Batch {

@@ -15,6 +15,12 @@ Der Maßstab ist ein Produkt, das ein anspruchsvoller Nutzer gern täglich verwe
 - Schnellerfassung: ein Eingabefeld, in das der Nutzer Gedanken tippt oder eine eingerückte Liste bzw. Markdown einfügt, woraus Knoten entstehen.
 - Jeder Knoten kann Anhänge tragen: formatierte Notiz, Bilder, beliebige Dateien, Weblinks, Tonaufnahmen und Videoaufnahmen.
 - Ton und Video werden direkt in der App aufgenommen (Mikrofon, Kamera, Bildschirm) und am Knoten abgespielt. Bilder und Dateien lassen sich per Drag-and-drop und aus der Zwischenablage einfügen.
+- **Jeder Knoten und jeder Zweig** kann zusätzlich tragen:
+  - **Aufgabe:** Status (offen, in Arbeit, blockiert, erledigt, abgebrochen), Priorität 1–9, Fortschritt in Prozent, Start- und Fälligkeitsdatum, verantwortliche Personen. Aufgaben eines Zweigs lassen sich als Liste sehen und filtern (z. B. „alles Fällige von Anna“).
+  - **Personen:** Ein Personenverzeichnis je Dokument (Name, E-Mail, Rolle, Farbe). Personen werden Knoten als Beteiligte und Aufgaben als Verantwortliche zugeordnet und am Knoten als Avatar angezeigt.
+  - **Links:** beliebig viele je Knoten, auf Webadressen, E-Mail, lokale Dateien, andere Knoten (auch auf anderen Blättern) oder ganze Blätter.
+  - **Anhänge:** beliebig viele Bilder, Ton- und Videoaufnahmen und Dateien je Knoten.
+  Alles davon ist im Modell (`crates/core/src/model.rs`) und in den Befehlen bereits vorhanden; die Oberfläche muss es vollständig bedienbar machen.
 
 ### Sortieren und Ordnen
 - Knoten per Drag-and-drop umhängen, mehrere Knoten gleichzeitig verschieben, Teilbäume ein- und ausklappen.
@@ -27,7 +33,8 @@ Der Maßstab ist ein Produkt, das ein anspruchsvoller Nutzer gern täglich verwe
 ### Darstellen
 - Automatische Layouts für Mindmaps: radial, Baum nach rechts, Baum nach unten, Organigramm, Fischgräte, Zeitleiste. Dazu freie Positionierung.
 - Kantenführung: gerade, gebogen, rechtwinklig mit Hindernisumgehung (Pflicht für BPMN und ArchiMate).
-- Stufenloser Zoom, Verschieben, Übersichtskarte, Einpassen in das Fenster, Präsentationsmodus, der Äste schrittweise zeigt.
+- **Unendliche Fläche wie bei Miro:** Die Zeichenfläche hat keine Ränder. Man kann in jede Richtung beliebig weit verschieben und Inhalte überall ablegen. Zoom stufenlos von etwa 2 % bis 4000 %, zentriert auf den Mauszeiger bzw. die Mitte der Pinch-Geste. Verschieben mit Leertaste+Ziehen, mittlerer Maustaste, Zwei-Finger-Wischen auf dem Trackpad. Das Hintergrundraster wird zur Laufzeit berechnet und passt seine Dichte dem Zoom an, statt als festes Bild gezeichnet zu werden. Das Modell kennt deshalb keine Blattgröße; Koordinaten sind beliebige endliche Zahlen. Damit die Genauigkeit auch weit vom Ursprung erhalten bleibt, rechnet die Oberfläche intern relativ zum sichtbaren Ausschnitt.
+- Stufenloser Zoom, Verschieben, Übersichtskarte, Einpassen in das Fenster, „zum Inhalt zurück“, wenn man sich verirrt hat, Präsentationsmodus, der Äste schrittweise zeigt.
 - Helles und dunkles Erscheinungsbild der Oberfläche, unabhängig vom Farbschema des Dokuments.
 
 ### Formatieren
@@ -89,7 +96,7 @@ docs/        DECISIONS.md, PROGRESS.md, FORMAT.md
 
 **Leistung.** Zeichne nur, was im sichtbaren Ausschnitt liegt. Ein Blatt mit 5.000 Knoten muss sich ohne spürbares Ruckeln verschieben und zoomen lassen. Miss das mit einem generierten Testdokument, statt es anzunehmen.
 
-**Dateiformat.** Ein Dokument ist ein ZIP-Archiv mit eigener Endung: `document.json` mit Versionsnummer, ein Ordner `assets/` für Medien (über Inhalts-Hash benannt, damit doppelte Dateien nur einmal vorkommen) und ein Vorschaubild. Beschreibe das Format in `docs/FORMAT.md`. Ältere Formatversionen werden beim Öffnen migriert. Schreibe beim Speichern erst in eine temporäre Datei und benenne sie dann um, damit ein Absturz keine Datei zerstört. Speichere automatisch und biete nach einem Absturz die Wiederherstellung an.
+**Dateiformat.** JSON für das eigene Format, XML nur dort, wo ein Austauschstandard es vorschreibt (BPMN, ArchiMate, FreeMind, OPML). Begründung in `docs/DECISIONS.md`. Ein Dokument ist ein ZIP-Archiv mit eigener Endung: `document.json` mit Versionsnummer, ein Ordner `assets/` für Medien (über Inhalts-Hash benannt, damit doppelte Dateien nur einmal vorkommen) und ein Vorschaubild. Beschreibe das Format in `docs/FORMAT.md`. Ältere Formatversionen werden beim Öffnen migriert. Schreibe beim Speichern erst in eine temporäre Datei und benenne sie dann um, damit ein Absturz keine Datei zerstört. Speichere automatisch und biete nach einem Absturz die Wiederherstellung an.
 
 **Medien.** Aufnahme über die Medienschnittstellen der Webansicht (`getUserMedia`, `getDisplayMedia`, `MediaRecorder`). Die Aufnahme wird in Abschnitten an Rust übergeben und auf die Platte geschrieben, damit lange Aufnahmen nicht im Arbeitsspeicher liegen. Trage die nötigen Berechtigungen für Mikrofon, Kamera und Bildschirmaufnahme je Betriebssystem ein. Das Verhalten der Webansicht unterscheidet sich zwischen macOS, Windows und Linux, auch bei den unterstützten Containerformaten. Prüfe zur Laufzeit, welche Formate verfügbar sind, statt eines vorauszusetzen.
 
@@ -109,10 +116,10 @@ Arbeite die Meilensteine der Reihe nach ab. Am Ende jedes Meilensteins startet d
 |---|---|---|
 | 0 | Gerüst | Arbeitsbereich steht, leeres Fenster öffnet sich, Prüfbefehle laufen |
 | 1 | Kern | Dokumentmodell, Befehle, Undo/Redo, Speichern und Laden sind durch Tests abgedeckt, noch ohne Oberfläche |
-| 2 | Zeichenfläche | Knoten und Kanten anlegen, bearbeiten, verschieben, auswählen; Zoom und Verschieben; Tastaturbedienung der Mindmap |
+| 2 | Zeichenfläche | Unendliche Fläche mit Zoom und Verschieben; Knoten und Kanten anlegen, bearbeiten, verschieben, auswählen; Tastaturbedienung der Mindmap |
 | 3 | Formatierung | Stilkaskade, Formatierungsleiste für alle Objektarten, Farbschemata, Formenbibliothek, Schablonen |
 | 4 | Layout | Alle automatischen Layouts, rechtwinklige Kantenführung mit Hindernisumgehung |
-| 5 | Wissen | Notizen, Schlagworte, Suche, Filter, Gliederungsansicht, mehrere Blätter, Querverweise |
+| 5 | Wissen | Notizen, Schlagworte, Aufgaben, Personenverzeichnis, Links, Suche, Filter, Aufgabenliste, Gliederungsansicht, mehrere Blätter, Querverweise |
 | 6 | Medien | Bilder, Dateien, Ton- und Videoaufnahme, Wiedergabe am Knoten |
 | 7 | Notationen | BPMN und ArchiMate mit Palette, Regelhinweisen, Import und Export |
 | 8 | Austausch | Alle übrigen Export- und Importformate |

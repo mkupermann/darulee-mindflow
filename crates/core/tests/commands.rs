@@ -414,3 +414,406 @@ fn commands_serialize_with_type_tag() {
     assert_eq!(json["type"], "set_node_text");
     assert_eq!(serde_json::from_value::<Command>(json).unwrap(), cmd);
 }
+
+fn pid(n: u128) -> PersonId {
+    PersonId(Uuid::from_u128(9000 + n))
+}
+
+fn person(n: u128, name: &str) -> Person {
+    Person {
+        id: pid(n),
+        name: name.into(),
+        email: format!("{name}@example.com"),
+        role: String::new(),
+        color: String::new(),
+    }
+}
+
+fn link(n: u128) -> Link {
+    Link {
+        id: LinkId(Uuid::from_u128(7000 + n)),
+        target: LinkTarget::Url {
+            url: format!("https://example.com/{n}"),
+        },
+        title: format!("Link {n}"),
+    }
+}
+
+fn attachment(n: u128, kind: AttachmentKind) -> Attachment {
+    Attachment {
+        id: AttachmentId(Uuid::from_u128(8000 + n)),
+        kind,
+        asset: format!("{n:064x}.webm"),
+        file_name: format!("Aufnahme {n}.webm"),
+        mime_type: "audio/webm".into(),
+        size: 1234,
+        duration_ms: Some(5000),
+    }
+}
+
+/// The fixture plus two people, a task, a link and an attachment on node 2.
+fn rich_fixture() -> Document {
+    let mut doc = fixture();
+    for cmd in [
+        Command::AddPerson {
+            person: person(1, "anna"),
+        },
+        Command::AddPerson {
+            person: person(2, "ben"),
+        },
+        Command::SetTask {
+            sheet: sid(S),
+            node: nid(2),
+            task: Some(Task {
+                status: TaskStatus::InProgress,
+                priority: Some(1),
+                progress: Some(40),
+                start: Some("2026-12-01".into()),
+                due: Some("2026-12-24".into()),
+                assignees: vec![pid(1)],
+            }),
+        },
+        Command::SetNodePeople {
+            sheet: sid(S),
+            node: nid(2),
+            people: vec![pid(2)],
+        },
+        Command::AddLink {
+            sheet: sid(S),
+            node: nid(2),
+            index: 0,
+            link: link(1),
+        },
+        Command::AddAttachment {
+            sheet: sid(S),
+            node: nid(2),
+            index: 0,
+            attachment: attachment(1, AttachmentKind::Audio),
+        },
+    ] {
+        apply(&mut doc, cmd).unwrap();
+    }
+    validate_document(&doc).unwrap();
+    doc
+}
+
+fn rich_roundtrip(cmd: Command) -> Document {
+    let original = rich_fixture();
+    let mut doc = original.clone();
+    let inverse = apply(&mut doc, cmd.clone()).expect("command applies");
+    validate_document(&doc).expect("valid after apply");
+    assert_ne!(doc, original, "{cmd:?} should change the document");
+    apply(&mut doc, inverse).unwrap();
+    assert_eq!(doc, original, "undo of {cmd:?} restores the document");
+    let mut redone = original.clone();
+    apply(&mut redone, cmd).unwrap();
+    redone
+}
+
+fn rich_rejected(cmd: Command) -> CommandError {
+    let original = rich_fixture();
+    let mut doc = original.clone();
+    let err = apply(&mut doc, cmd).expect_err("command must fail");
+    assert_eq!(doc, original);
+    err
+}
+
+fn node2(doc: &Document) -> &Node {
+    &sheet(doc).nodes[&nid(2)]
+}
+
+#[test]
+fn people_commands() {
+    rich_roundtrip(Command::AddPerson {
+        person: person(3, "cara"),
+    });
+    rich_roundtrip(Command::UpdatePerson {
+        person: person(1, "anna-maria"),
+    });
+    let d = rich_roundtrip(Command::AddPerson {
+        person: person(4, "dora"),
+    });
+    let mut doc = d.clone();
+    let inv = apply(&mut doc, Command::RemovePerson { person: pid(4) }).unwrap();
+    apply(&mut doc, inv).unwrap();
+    assert_eq!(doc, d, "removing an unused person is undoable");
+}
+
+#[test]
+fn person_in_use_cannot_be_removed_alone() {
+    assert_eq!(
+        rich_rejected(Command::RemovePerson { person: pid(1) }),
+        CommandError::PersonInUse(pid(1))
+    );
+    assert_eq!(
+        rich_rejected(Command::RemovePerson { person: pid(2) }),
+        CommandError::PersonInUse(pid(2))
+    );
+    // Removing the references and the person together works and is undoable.
+    let d = rich_roundtrip(Command::Batch {
+        commands: vec![
+            Command::SetNodePeople {
+                sheet: sid(S),
+                node: nid(2),
+                people: vec![],
+            },
+            Command::RemovePerson { person: pid(2) },
+        ],
+    });
+    assert!(!d.people.contains_key(&pid(2)));
+}
+
+#[test]
+fn task_commands() {
+    let d = rich_roundtrip(Command::SetTask {
+        sheet: sid(S),
+        node: nid(3),
+        task: Some(Task::default()),
+    });
+    assert_eq!(sheet(&d).nodes[&nid(3)].task, Some(Task::default()));
+    let d = rich_roundtrip(Command::SetTask {
+        sheet: sid(S),
+        node: nid(2),
+        task: None,
+    });
+    assert_eq!(node2(&d).task, None);
+    rich_roundtrip(Command::SetTask {
+        sheet: sid(S),
+        node: nid(2),
+        task: Some(Task {
+            status: TaskStatus::Done,
+            progress: Some(100),
+            start: Some("2028-02-29".into()),
+            assignees: vec![pid(1), pid(2)],
+            ..Task::default()
+        }),
+    });
+}
+
+#[test]
+fn invalid_tasks_are_rejected() {
+    let bad = |task: Task| {
+        rich_rejected(Command::SetTask {
+            sheet: sid(S),
+            node: nid(3),
+            task: Some(task),
+        })
+    };
+    assert!(matches!(
+        bad(Task {
+            priority: Some(0),
+            ..Task::default()
+        }),
+        CommandError::InvalidValue(_)
+    ));
+    assert!(matches!(
+        bad(Task {
+            priority: Some(10),
+            ..Task::default()
+        }),
+        CommandError::InvalidValue(_)
+    ));
+    assert!(matches!(
+        bad(Task {
+            progress: Some(101),
+            ..Task::default()
+        }),
+        CommandError::InvalidValue(_)
+    ));
+    for date in [
+        "2026-02-29",
+        "2026-13-01",
+        "2026-1-01",
+        "26-01-01",
+        "2026-04-31",
+        "2026-01-0x",
+        "heute",
+    ] {
+        assert!(
+            matches!(
+                bad(Task {
+                    due: Some(date.into()),
+                    ..Task::default()
+                }),
+                CommandError::InvalidValue(_)
+            ),
+            "{date}"
+        );
+    }
+    assert!(matches!(
+        bad(Task {
+            start: Some("2026-12-24".into()),
+            due: Some("2026-12-01".into()),
+            ..Task::default()
+        }),
+        CommandError::InvalidValue(_)
+    ));
+    assert_eq!(
+        bad(Task {
+            assignees: vec![pid(99)],
+            ..Task::default()
+        }),
+        CommandError::PersonNotFound(pid(99))
+    );
+    assert!(matches!(
+        bad(Task {
+            assignees: vec![pid(1), pid(1)],
+            ..Task::default()
+        }),
+        CommandError::InvalidValue(_)
+    ));
+}
+
+#[test]
+fn node_people_commands() {
+    let d = rich_roundtrip(Command::SetNodePeople {
+        sheet: sid(S),
+        node: nid(3),
+        people: vec![pid(2), pid(1)],
+    });
+    assert_eq!(sheet(&d).nodes[&nid(3)].people, vec![pid(2), pid(1)]);
+    assert_eq!(
+        rich_rejected(Command::SetNodePeople {
+            sheet: sid(S),
+            node: nid(3),
+            people: vec![pid(42)]
+        }),
+        CommandError::PersonNotFound(pid(42))
+    );
+}
+
+#[test]
+fn link_commands() {
+    let d = rich_roundtrip(Command::AddLink {
+        sheet: sid(S),
+        node: nid(2),
+        index: 0,
+        link: link(2),
+    });
+    assert_eq!(node2(&d).links[0].id, link(2).id);
+    let cross_sheet = Link {
+        target: LinkTarget::Node {
+            sheet: sid(S),
+            node: nid(5),
+        },
+        ..link(1)
+    };
+    rich_roundtrip(Command::UpdateLink {
+        sheet: sid(S),
+        node: nid(2),
+        link: cross_sheet,
+    });
+    rich_roundtrip(Command::RemoveLink {
+        sheet: sid(S),
+        node: nid(2),
+        link: link(1).id,
+    });
+    assert_eq!(
+        rich_rejected(Command::AddLink {
+            sheet: sid(S),
+            node: nid(2),
+            index: 0,
+            link: link(1)
+        }),
+        CommandError::LinkExists(link(1).id)
+    );
+    assert_eq!(
+        rich_rejected(Command::RemoveLink {
+            sheet: sid(S),
+            node: nid(2),
+            link: link(9).id
+        }),
+        CommandError::LinkNotFound(link(9).id)
+    );
+}
+
+#[test]
+fn attachment_commands() {
+    let d = rich_roundtrip(Command::AddAttachment {
+        sheet: sid(S),
+        node: nid(2),
+        index: 1,
+        attachment: attachment(2, AttachmentKind::Video),
+    });
+    assert_eq!(node2(&d).attachments.len(), 2);
+    rich_roundtrip(Command::UpdateAttachment {
+        sheet: sid(S),
+        node: nid(2),
+        attachment: Attachment {
+            file_name: "Interview.webm".into(),
+            ..attachment(1, AttachmentKind::Audio)
+        },
+    });
+    rich_roundtrip(Command::RemoveAttachment {
+        sheet: sid(S),
+        node: nid(2),
+        attachment: attachment(1, AttachmentKind::Audio).id,
+    });
+    assert!(matches!(
+        rich_rejected(Command::AddAttachment {
+            sheet: sid(S),
+            node: nid(3),
+            index: 0,
+            attachment: Attachment {
+                asset: String::new(),
+                ..attachment(3, AttachmentKind::File)
+            },
+        }),
+        CommandError::InvalidValue(_)
+    ));
+    let doc = rich_fixture();
+    assert!(
+        doc.referenced_assets()
+            .contains(attachment(1, AttachmentKind::Audio).asset.as_str())
+    );
+}
+
+#[test]
+fn deleting_a_branch_restores_its_content_on_undo() {
+    let original = rich_fixture();
+    let mut ed = Editor::new(original.clone());
+    ed.execute(Command::RemoveNode {
+        sheet: sid(S),
+        node: nid(1),
+    })
+    .unwrap();
+    assert!(ed.document().referenced_assets().is_empty());
+    ed.undo().unwrap().unwrap();
+    assert_eq!(ed.document(), &original);
+}
+
+#[test]
+fn canvas_is_unbounded_but_finite() {
+    let far = Point::new(-1.0e12, 7.5e11);
+    let d = roundtrip(Command::MoveNodes {
+        sheet: sid(S),
+        moves: vec![NodeMove {
+            node: nid(2),
+            position: far,
+        }],
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].position, far);
+    for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+        assert!(matches!(
+            rejected(Command::MoveNodes {
+                sheet: sid(S),
+                moves: vec![NodeMove {
+                    node: nid(2),
+                    position: Point::new(bad, 0.0)
+                }]
+            }),
+            CommandError::InvalidValue(_)
+        ));
+        assert!(matches!(
+            rejected(Command::AddNode {
+                sheet: sid(S),
+                node: nid(50),
+                parent: None,
+                index: 0,
+                text: String::new(),
+                position: Point::new(0.0, bad)
+            }),
+            CommandError::InvalidValue(_)
+        ));
+    }
+}
