@@ -58,6 +58,15 @@ export function NotationMarks({ n, ink, paper }: { n: SceneNode; ink: string; pa
   return marks.length ? <g pointerEvents="none">{marks}</g> : null
 }
 
+/** The symbol inside an event or gateway (16 × 16), for the palette. */
+export function KindMark({ kind, ink, paper }: { kind: string; ink: string; paper: string }) {
+  const [, a, b] = kind.split('.')
+  if (!b) return null
+  if (a === 'gateway') return <>{gateway(b, ink, paper)}</>
+  if (a === 'task') return <>{taskIcon(b, ink, paper)}</>
+  return <>{trigger(b, a === 'intermediate_throw' || a === 'end', ink, paper)}</>
+}
+
 /** 16 × 16 trigger symbols. */
 function trigger(t: string, filled: boolean, ink: string, paper: string): ReactNode {
   const stroke = { stroke: ink, strokeWidth: 1.3, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const }

@@ -1,7 +1,8 @@
-import { createContext, useContext, useId, useRef, useState, type ReactNode } from 'react'
+import { useContext, useId, useRef, useState, type ReactNode } from 'react'
 import { css, rgbHex } from '../canvas/color'
 import { t } from '../i18n'
 import { MIXED, type Shared } from './formatting'
+import { PaletteContext } from './paletteContext'
 
 interface RowProps {
   label: string
@@ -46,8 +47,6 @@ interface ColorProps {
   label: string
 }
 
-/** Colours of the document's colour scheme, offered before the free colour picker. */
-export const PaletteContext = createContext<string[]>([])
 
 const RECENT_KEY = 'recentColors'
 function recentColors(): string[] {

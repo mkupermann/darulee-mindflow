@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
+import { KindMark } from '../canvas/NotationMarks'
 import { Select } from '../format/controls'
 import type { ElementInfo } from '../generated/ElementInfo'
 import type { NotationCatalog } from '../generated/NotationCatalog'
 import type { Problem } from '../generated/Problem'
 import type { Sheet } from '../generated/Sheet'
 import { locale, t } from '../i18n'
-import { labelOf, notationOf } from './notation'
+import { labelOf, notationOf, searchText } from './notation'
 
 interface Props {
   sheet: Sheet
@@ -14,27 +15,33 @@ interface Props {
   selectedEdge: string | null
   problems: Problem[]
   onAdd: (info: ElementInfo) => void
+  /** An element was dragged out of the palette and released at this point of the window. */
+  onDrop: (info: ElementInfo, clientX: number, clientY: number) => void
   onNodeKind: (node: string, info: ElementInfo) => void
   onEdgeKind: (edge: string, kind: string) => void
   onShowProblem: (p: Problem) => void
 }
 
 /** Palette of the sheet's notation, type of the selection, and rule hints. */
-export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, problems, onAdd, onNodeKind, onEdgeKind, onShowProblem }: Props) {
+export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, problems, onAdd, onDrop, onNodeKind, onEdgeKind, onShowProblem }: Props) {
   const notation = notationOf(sheet)
   const [filter, setFilter] = useState('')
   const [open, setOpen] = useState(true)
+  // Dragging an element out of the palette: a ghost follows the pointer.
+  const [ghost, setGhost] = useState<{ info: ElementInfo; x: number; y: number } | null>(null)
+  const drag = useRef<{ info: ElementInfo; x: number; y: number; moved: boolean } | null>(null)
+  const panel = useRef<HTMLElement>(null)
   if (!notation) return null
   const elements = catalog.elements.filter((e) => e.notation === notation)
   const relations = catalog.relations.filter((r) => r.notation === notation)
   const q = filter.trim().toLowerCase()
-  const shown = q ? elements.filter((e) => labelOf(e).toLowerCase().includes(q) || e.kind.toLowerCase().includes(q)) : elements
+  const shown = q ? elements.filter((e) => q.split(/\s+/).every((word) => searchText(e).includes(word))) : elements
   const groups = [...new Set(shown.map((e) => e.group))]
   const node = selectedNode ? sheet.nodes[selectedNode] : undefined
   const edge = selectedEdge ? sheet.edges[selectedEdge] : undefined
 
   return (
-    <aside className={`notation-panel overlay ${open ? '' : 'closed'}`} aria-label={t('notation.palette')} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
+    <aside ref={panel} className={`notation-panel overlay ${open ? '' : 'closed'}`} aria-label={t('notation.palette')} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
       <header>
         <button className="mini" aria-expanded={open} onClick={() => setOpen(!open)} title={t('notation.palette')}>
           {notation === 'bpmn' ? 'BPMN' : 'ArchiMate'} {open ? '▾' : '▸'}
@@ -75,7 +82,42 @@ export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, prob
                 {shown
                   .filter((e) => e.group === g)
                   .map((e) => (
-                    <button key={e.kind} className="notation-item" onClick={() => onAdd(e)} title={t('notation.addHint')}>
+                    <button
+                      key={e.kind}
+                      className="notation-item"
+                      title={t('notation.addHint')}
+                      onClick={(ev) => {
+                        // A drag ends with a click on the same button; only a real click adds in place.
+                        if (drag.current?.moved) ev.preventDefault()
+                        else onAdd(e)
+                        drag.current = null
+                      }}
+                      onPointerDown={(ev) => {
+                        if (ev.button !== 0) return
+                        drag.current = { info: e, x: ev.clientX, y: ev.clientY, moved: false }
+                        ev.currentTarget.setPointerCapture(ev.pointerId)
+                      }}
+                      onPointerMove={(ev) => {
+                        const d = drag.current
+                        if (!d) return
+                        if (!d.moved && Math.hypot(ev.clientX - d.x, ev.clientY - d.y) < 6) return
+                        d.moved = true
+                        setGhost({ info: d.info, x: ev.clientX, y: ev.clientY })
+                      }}
+                      onPointerUp={(ev) => {
+                        const d = drag.current
+                        setGhost(null)
+                        if (!d?.moved) return
+                        // Released over the palette itself: nothing happens.
+                        const r = panel.current?.getBoundingClientRect()
+                        const inside = r && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom
+                        if (!inside) onDrop(d.info, ev.clientX, ev.clientY)
+                      }}
+                      onPointerCancel={() => {
+                        drag.current = null
+                        setGhost(null)
+                      }}
+                    >
                       <Swatch info={e} />
                       {labelOf(e)}
                     </button>
@@ -90,13 +132,19 @@ export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, prob
                 {t('notation.problems')} ({problems.length})
               </h4>
               {problems.map((p, i) => (
-                <button key={i} className="notation-problem" onClick={() => onShowProblem(p)}>
+                <button key={i} className="notation-problem" title={t('notation.showProblem')} onClick={() => onShowProblem(p)}>
                   {locale === 'de' ? p.message_de : p.message_en}
                 </button>
               ))}
             </section>
           )}
         </>
+      )}
+      {ghost && (
+        <div className="notation-ghost" style={{ left: ghost.x, top: ghost.y }} aria-hidden>
+          <Swatch info={ghost.info} />
+          {labelOf(ghost.info)}
+        </div>
       )}
     </aside>
   )
@@ -108,14 +156,29 @@ function Swatch({ info }: { info: ElementInfo }) {
   const fill = s.fill?.type === 'solid' && (s.fill_opacity ?? 1) > 0 ? s.fill.color.slice(0, 7) : 'none'
   const bw = Math.min(2.2, Math.max(1, (s.border_width ?? 1) * 0.7))
   const common = { fill, stroke: 'currentColor', strokeWidth: bw, strokeDasharray: s.border_dash === 'dashed' ? '2 2' : undefined }
+  // The trigger of an event, the symbol of a gateway or the type of a task, as on the sheet.
+  const mark = (x: number, y: number, size: number) => (
+    <g transform={`translate(${x},${y}) scale(${size / 16})`}>
+      <KindMark kind={info.kind} ink="currentColor" paper={fill === 'none' ? 'var(--panel)' : fill} />
+    </g>
+  )
   return (
-    <svg width={18} height={14} viewBox="0 0 18 14" aria-hidden>
+    <svg width={24} height={20} viewBox="0 0 24 20" aria-hidden>
       {s.shape === 'ellipse' ? (
-        <circle cx={9} cy={7} r={5.5} {...common} />
+        <>
+          <circle cx={12} cy={10} r={8.5} {...common} />
+          {mark(7, 5, 10)}
+        </>
       ) : s.shape === 'diamond' ? (
-        <path d="M9,1 L15,7 L9,13 L3,7 Z" {...common} />
+        <>
+          <path d="M12,0.8 L21.2,10 L12,19.2 L2.8,10 Z" {...common} />
+          {mark(8, 6, 8)}
+        </>
       ) : (
-        <rect x={1.5} y={2} width={15} height={10} rx={Math.min(4, (s.border_radius ?? 0) / 3)} {...common} />
+        <>
+          <rect x={1.5} y={2.5} width={21} height={15} rx={Math.min(4, (s.border_radius ?? 0) / 3)} {...common} />
+          {info.kind.startsWith('bpmn.task.') && mark(3.5, 4.5, 8)}
+        </>
       )}
     </svg>
   )

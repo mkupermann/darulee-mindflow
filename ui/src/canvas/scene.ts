@@ -163,6 +163,19 @@ export function isContainer(kind: string | null | undefined): boolean {
 /** Width of the title band of pools and lanes. */
 export const BAND = 30
 
+/**
+ * A fixed-size element whose longest word is slightly too wide gets a slightly
+ * smaller type (down to 80 %), so "Benutzeraufgabe" is not torn apart in a task box.
+ */
+export function fitStyle(node: Node, style: Full, measure: MeasureFn): Full {
+  if (!node.size || style.label_position !== 'inside' || isBanded(node.kind)) return style
+  const room = Math.max(MIN_TEXT_WIDTH, node.size.x - 2 * style.padding_x)
+  const font = cssFont(style.font_family, style.font_size, style.font_weight, style.italic)
+  const longest = Math.max(0, ...node.text.split(/\s+/).map((word) => measure(word, font)))
+  if (longest <= room || longest * 0.8 > room) return style
+  return { ...style, font_size: Math.floor(((style.font_size * room) / longest) * 10) / 10 }
+}
+
 export function measureNode(node: Node, style: Full, measure: MeasureFn) {
   const fixed = node.size ?? null
   const banded = isBanded(node.kind)
@@ -261,9 +274,10 @@ export function buildScene(sheet: Sheet, resolved: ResolvedSheet | undefined, me
     const node = sheet.nodes[id]
     if (!node) return 0
     const r = resolved?.nodes[id]
-    const { style, color, role } = r
+    const { style: given, color, role } = r
       ? { style: r.style as Full, color: r.branch_color, role: r.role }
       : guess(node)
+    const style = fitStyle(node, given, measure)
     const scene: SceneNode = {
       id,
       node,

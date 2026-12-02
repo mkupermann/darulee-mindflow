@@ -55,6 +55,14 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
 
   const open = rows.filter((r) => r.node.task.status !== 'done' && r.node.task.status !== 'cancelled').length
 
+  // The pickers write the same words one could type, so both ways stay in step.
+  const people = Object.values(doc.people).sort((a, b) => a.name.localeCompare(b.name))
+  const tokens = query.split(/\s+/).filter(Boolean)
+  const personToken = tokens.find((x) => x.startsWith('@') && x.length > 1)
+  const dueToken = tokens.find((x) => /^(fällig|due):/i.test(x))
+  const replaceToken = (old: string | undefined, next: string) => onQuery([...tokens.filter((x) => x !== old), next].filter(Boolean).join(' '))
+  const firstName = (name: string) => name.split(/\s+/)[0].toLowerCase()
+
   return (
     <div className="tasks">
       <div className="tasks-head">
@@ -66,6 +74,28 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
           value={query}
           onChange={(e) => onQuery(e.target.value)}
         />
+        <div className="tasks-pick">
+          <select aria-label={t('tasks.person')} value={people.find((p) => `@${firstName(p.name)}` === personToken?.toLowerCase())?.id ?? ''} onChange={(e) => {
+            const p = doc.people[e.target.value]
+            replaceToken(personToken, p ? `@${firstName(p.name)}` : '')
+          }}>
+            <option value="">{t('tasks.anyPerson')}</option>
+            {people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+          <select aria-label={t('tasks.due')} value={dueToken?.split(':')[1]?.toLowerCase() ?? ''} onChange={(e) => replaceToken(dueToken, e.target.value ? `${t('tasks.dueWord')}:${e.target.value}` : '')}>
+            <option value="">{t('tasks.anyDue')}</option>
+            {(['overdue', 'today', 'week'] as const).map((d) => (
+              <option key={d} value={t(`tasks.dueValue.${d}`)}>
+                {t(`tasks.due.${d}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="muted small tasks-syntax">{t('tasks.syntax')}</p>
         <div className="segmented" role="radiogroup" aria-label={t('tasks.scope')}>
           {(['document', 'sheet', 'branch'] as const).map((s) => (
             <button key={s} role="radio" aria-checked={scope === s} className={scope === s ? 'on' : ''} onClick={() => onScope(s)} disabled={s === 'branch' && !branch}>

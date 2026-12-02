@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { linkAddress } from './address'
 import { assetUrl } from '../api'
 import { vault } from '../notes/vault'
 import type { RecordKind } from '../media/record'
@@ -40,20 +41,6 @@ export function DetailsPanel({ ctx, nodeId, frameId, ...media }: { ctx: Knowledg
   return <NodeDetails key={node.id} ctx={ctx} node={node} {...media} />
 }
 
-/**
- * A full address for what was typed, or null when it is neither a web
- * address, an e-mail address nor an address with a scheme (file:, tel:, …).
- */
-export function linkAddress(input: string): string | null {
-  const u = input.trim()
-  if (!u || /\s/.test(u)) return null
-  if (/^[a-z][a-z0-9+.-]*:\S+$/i.test(u)) return u
-  if (isEmail(u)) return `mailto:${u}`
-  return /^[^/@]+\.[^/.@]{2,}(\/.*)?$/.test(u) || /^localhost(:\d+)?(\/.*)?$/.test(u) ? `https://${u}` : null
-}
-
-export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)
-
 function FrameDetails({ ctx, frameId }: { ctx: KnowledgeCtx; frameId: string }) {
   const f = ctx.sheet.frames[frameId]
   return (
@@ -90,6 +77,31 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
       return n ? build(n) : null
     })
   const [noteDraft, setNoteDraft] = useState<string | null>(null)
+  const noteRef = useRef<HTMLTextAreaElement>(null)
+  /** Wraps the selection (or marks the lines) with Markdown; the note is formatted when left. */
+  const formatNote = (before: string, after = '', perLine = false) => {
+    const el = noteRef.current
+    if (!el || noteDraft === null) return
+    const { selectionStart: a, selectionEnd: b, value } = el
+    let next: string
+    let from = a + before.length
+    let to = b + before.length
+    if (perLine) {
+      const start = value.lastIndexOf('\n', a - 1) + 1
+      const block = value.slice(start, b).split('\n').map((l) => (l.startsWith(before) ? l : before + l)).join('\n')
+      next = value.slice(0, start) + block + value.slice(b)
+      from = to = start + block.length
+    } else {
+      const inner = value.slice(a, b) || t('details.noteSample')
+      next = value.slice(0, a) + before + inner + after + value.slice(b)
+      to = from + inner.length
+    }
+    setNoteDraft(next)
+    requestAnimationFrame(() => {
+      el.focus()
+      el.setSelectionRange(from, to)
+    })
+  }
   const [tagInput, setTagInput] = useState('')
   const [url, setUrl] = useState('')
   const [urlInvalid, setUrlInvalid] = useState(false)
@@ -223,7 +235,29 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
           ) : null
         ) : (
           <>
+            {/* The buttons must not take the focus: leaving the field saves the note. */}
+            <div className="note-tools" role="toolbar" aria-label={t('details.noteFormat')} onMouseDown={(e) => e.preventDefault()}>
+              <button className="mini" title={t('details.noteBold')} aria-label={t('details.noteBold')} onClick={() => formatNote('**', '**')}>
+                <b>F</b>
+              </button>
+              <button className="mini" title={t('details.noteItalic')} aria-label={t('details.noteItalic')} onClick={() => formatNote('*', '*')}>
+                <i>K</i>
+              </button>
+              <button className="mini" title={t('details.noteHeading')} aria-label={t('details.noteHeading')} onClick={() => formatNote('## ', '', true)}>
+                H
+              </button>
+              <button className="mini" title={t('details.noteList')} aria-label={t('details.noteList')} onClick={() => formatNote('- ', '', true)}>
+                •
+              </button>
+              <button className="mini" title={t('details.noteTodo')} aria-label={t('details.noteTodo')} onClick={() => formatNote('- [ ] ', '', true)}>
+                ☐
+              </button>
+              <button className="mini" title={t('details.noteLink')} aria-label={t('details.noteLink')} onClick={() => formatNote('[', '](https://)')}>
+                ↗
+              </button>
+            </div>
             <textarea
+              ref={noteRef}
               className="note-editor"
               autoFocus
               aria-label={t('details.note')}
@@ -416,7 +450,7 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
               setUrlInvalid(false)
             }}
           />
-          <button className="mini" type="submit" aria-label={t('details.addUrl')}>
+          <button className="mini" type="submit" aria-label={t('menu.addLink')} title={t('menu.addLink')}>
             +
           </button>
         </form>

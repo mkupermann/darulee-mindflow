@@ -846,6 +846,8 @@ def record_scenario(page, errors):
 
     # Sound from the context menu: bar with timer, stop attaches it.
     node_by_text(page, "Zentrales Thema").click(button="right")
+    # Recordings sit in a group of the context menu that opens in place.
+    page.get_by_role("menuitem", name="Aufnehmen", exact=True).click()
     page.get_by_role("menuitem", name="Ton aufnehmen").click()
     page.wait_for_selector(".recording-bar", timeout=15000)
     page.wait_for_timeout(2300)
@@ -1184,8 +1186,11 @@ def notes_scenario(page, errors):
 
     page.goto(URL)
     page.wait_for_selector("[data-node]")
-    page.once("dialog", lambda d: d.accept(str(folder)))
+    # Without a folder the notes first explain themselves; the folder is asked for on request.
     page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-empty")
+    page.once("dialog", lambda d: d.accept(str(folder)))
+    page.get_by_role("button", name="Notizordner wählen").click()
     page.wait_for_selector(".notes-view")
     check(page.locator(".notes-list li button").count() == 2, "note folder lists its Markdown files, also in subfolders")
 
@@ -1234,6 +1239,11 @@ def notes_scenario(page, errors):
     node_by_text(page, "Mittelstand").click()
     page.get_by_role("tab", name="Thema").click()
     page.wait_for_selector(".note-file-link")
+    # The file is read after the panel appears; give it a moment instead of racing it.
+    try:
+        page.wait_for_function("document.querySelector('[data-section=note-file]')?.innerText.includes('Fertigung und Handel')", timeout=5000)
+    except Exception:
+        pass
     check("Fertigung und Handel" in page.locator("[data-section=note-file]").inner_text(), "topic shows the text of its note file")
     page.screenshot(path=str(OUT / "notes-02-map.png"))
 

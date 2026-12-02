@@ -35,6 +35,13 @@ python3 scripts/ui_check.py /tmp/ui-check                            # Terminal 
 | Freies Thema | Doppelklick auf leere Fläche |
 | Umhängen | Thema auf anderes Thema ziehen |
 | Neu / Öffnen / Sichern | ⌘N / ⌘O / ⌘S (⇧⌘S Sichern unter) |
+| Kopieren / Ausschneiden / Einfügen / Duplizieren | ⌘C / ⌘X / ⌘V / ⌘D (eingefügte Listen werden zu Themen) |
+| Schnellerfassung | ⇧⌘K |
+| Präsentation / Übersichtskarte | ⇧⌘P / ⇧⌘M |
+| Blatt wechseln | ⇧⌘] / ⇧⌘[ |
+| Bereich wechseln (Leiste, Map, Seitenleiste) | F6, Esc zurück zur Map |
+| Alle Befehle / Hilfe mit allen Kürzeln | ⌘K / ? |
+| Sprache, Erscheinungsbild | ⌘K → „Sprache“ bzw. „Erscheinungsbild“ |
 
 ## Assistenten (MCP)
 

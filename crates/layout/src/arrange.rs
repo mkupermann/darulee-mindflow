@@ -188,6 +188,15 @@ impl Ctx<'_> {
         }
     }
 
+    /// How many leading branches lie right of the root at present, if the
+    /// branches are arranged as "first some right, then the rest left".
+    fn present_split(&self, root: NodeId, kids: &[NodeId]) -> Option<usize> {
+        let x = self.sheet.nodes.get(&root)?.position.x;
+        let right = |id: &NodeId| self.sheet.nodes.get(id).is_some_and(|n| n.position.x > x);
+        let split = kids.iter().take_while(|id| right(id)).count();
+        kids[split..].iter().all(|id| !right(id)).then_some(split)
+    }
+
     // ---- arrangements per root -------------------------------------------
 
     fn mindmap(&mut self, root: NodeId) {
@@ -207,6 +216,18 @@ impl Ctx<'_> {
             if diff <= best + 1e-9 {
                 best = diff;
                 split = k;
+            }
+        }
+        // Branches keep the side they are on. Balancing again after every small
+        // change would make a branch jump to the other side because a topic
+        // somewhere grew by a line. The present split gives way only when it
+        // is clearly lopsided (worse than the best one by 30 % of the height).
+        if kids.len() > 1
+            && let Some(present) = self.present_split(root, &kids)
+        {
+            let acc: f64 = bands[..present].iter().sum();
+            if (2.0 * acc - total).abs() <= best + 0.3 * total {
+                split = present;
             }
         }
         let y = self.pos(root).y;

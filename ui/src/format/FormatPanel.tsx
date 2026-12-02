@@ -16,7 +16,8 @@ import type { ShapeKind } from '../generated/ShapeKind'
 import type { Sheet } from '../generated/Sheet'
 import type { Style } from '../generated/Style'
 import { t } from '../i18n'
-import { ColorInput, NumberInput, PaletteContext, Row, Section, Segmented, Select, SliderInput, Toggle } from './controls'
+import { ColorInput, NumberInput, Row, Section, Segmented, Select, SliderInput, Toggle } from './controls'
+import { PaletteContext } from './paletteContext'
 import {
   MIXED,
   overrideOf,
@@ -437,9 +438,9 @@ function FormatPanelBody({ doc, sheet, resolved, catalog, selection, exec, updat
   const isDefault = currentShape && typeof template === 'string' && doc.default_templates[currentShape] === template
 
   return (
-    <aside className="format-panel" aria-label={t('format.topics')}>
+    <aside className="format-panel" aria-label={sheet.kind === 'mindmap' ? t('format.topics') : t('format.elements')}>
       <h2>
-        {targets.length > 1 ? t('format.topics') : t('format.topic')} <small>{targets.length > 1 ? `${targets.length} ${t('format.selectionCount')}` : ''}</small>
+        {sheet.kind === 'mindmap' ? (targets.length > 1 ? t('format.topics') : t('format.topic')) : targets.length > 1 ? t('format.elements') : t('format.element')} <small>{targets.length > 1 ? `${targets.length} ${t('format.selectionCount')}` : ''}</small>
       </h2>
       {header}
 

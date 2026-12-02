@@ -3,7 +3,7 @@ import { newId } from '../api'
 import type { Person } from '../generated/Person'
 import { t } from '../i18n'
 import { initials, personColor, removePersonCommand, type KnowledgeCtx } from './context'
-import { isEmail } from './DetailsPanel'
+import { isEmail } from './address'
 
 /** The document's person directory. */
 export function PeoplePanel({ ctx, onShowTasks }: { ctx: KnowledgeCtx; onShowTasks: (name: string) => void }) {

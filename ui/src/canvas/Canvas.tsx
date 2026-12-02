@@ -77,7 +77,8 @@ interface Props {
   /** How well each topic is known (learning), shown as a coloured dot. */
   mastery?: Partial<Record<string, Mastery>>
   /** Elements and lines that rule hints refer to. */
-  problems?: Set<string>
+  /** Rule hints per element: the text is shown as a tooltip on the warning mark. */
+  problems?: Map<string, string>
   /** Topics glide to new positions (after a re-arrangement) instead of jumping. */
   animate?: boolean
   /** Drawing for a file: no grid, optionally no background. */
@@ -385,7 +386,9 @@ export function Canvas(props: Props) {
       const exclude = it.kind === 'connect' ? it.source : null
       const node = nodeAt(toWorld(vp, p), new Set(exclude ? [exclude] : []))
       const n = node ? scene.nodes.get(node) : undefined
-      const target = n ? { node: n.id, anchor: nearestAnchor(screenRect(n), p, 14) } : null
+      // A side is fixed only when the line is dropped right on its anchor; anywhere
+      // else on the element the route picks the sides that face each other.
+      const target = n ? { node: n.id, anchor: nearestAnchor(screenRect(n), p, 9) } : null
       setDraft((d) => d && { ...d, to: target?.anchor && n ? anchorPoint(screenRect(n), target.anchor) : p, target })
     } else if (it.kind === 'drag') {
       const dx = p.x - it.start.x
@@ -835,7 +838,7 @@ export function Canvas(props: Props) {
                 editing={props.editingId === n.id}
                 dimmed={dimmed(n.id)}
                 pinned={props.layout !== 'free' && n.node.pinned}
-                problem={props.problems?.has(n.id)}
+                problem={props.problems?.get(n.id)}
                 mastery={props.mastery?.[n.id]}
                 sheetColor={sheetColor}
                 glide={!props.forExport}

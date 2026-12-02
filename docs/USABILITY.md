@@ -37,11 +37,11 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 | 6 | Fehler erkennen und beheben | Löschen ohne Rückmeldung | 2 | behoben (Hinweis mit „Rückgängig“) |
 | 7 | Barrierefreiheit | Kontextmenü nur mit der Maus | 2 | behoben (Kontextmenütaste, ⇧F10; Pfeiltasten im Menü) |
 | 8 | Konsistenz | Format-Reiter sagt „Themen“ auch bei einem Thema | 1 | behoben |
-| 9 | Erkennen statt Erinnern | Werkzeugleiste nur mit Symbolen; Bedeutung erst im Tooltip | 2 | offen – Beschriftungen ab Fensterbreite X erwägen; Palette mildert es |
+| 9 | Erkennen statt Erinnern | Werkzeugleiste nur mit Symbolen; Bedeutung erst im Tooltip | 2 | behoben (kurze Namen unter den Symbolen ab 1280 px) |
 | 10 | Sichtbarkeit des Systemzustands | Kein automatisches Speichern; nur „•“ im Fenstertitel | 3 | behoben (automatisches Speichern, Sicherung, Statusanzeige) |
 | 11 | Erkennen statt Erinnern | Blätter umbenennen/löschen nur per Doppel-/Rechtsklick | 2 | behoben („⋯“ am aktiven Reiter, auch per Tastatur) |
-| 12 | Übereinstimmung mit Erwartungen | Notiz wird als Markdown-Text bearbeitet, Formatierung erst in der Vorschau | 2 | offen – WYSIWYG-Editor prüfen |
-| 13 | Ästhetik | Fußleisten-Hinweis wird bei schmalen Fenstern abgeschnitten | 1 | offen |
+| 12 | Übereinstimmung mit Erwartungen | Notiz wird als Markdown-Text bearbeitet, Formatierung erst in der Vorschau | 2 | teilweise (Formatierknöpfe über der Notiz); WYSIWYG-Editor offen |
+| 13 | Ästhetik | Fußleisten-Hinweis wird bei schmalen Fenstern abgeschnitten | 1 | behoben (unter 1000 px nur „⌘K Befehle“ und „?“) |
 | 14 | Hilfe | Kein Einstieg für Erstnutzer (leere Map, keine Tour) | 2 | behoben (Willkommenskarte mit drei Tipps) |
 | 15 | Flexibilität | Rahmen lassen sich nicht direkt verschieben | 1 | offen |
 | 16 | Konsistenz | Titelfeld „Ohne Titel“ wirkt wie eine Beschriftung, nicht wie ein Eingabefeld | 1 | offen |
@@ -51,6 +51,10 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 | 20 | Flexibilität | Linien enden nur automatisch | 2 | behoben (Andockpunkte 12/3/6/9 Uhr und Mitte, Enden umhängen) |
 | 21 | Konsistenz | Ausrichten beim Verschieben nur mit Raster möglich | 2 | behoben (Einrasten mit Hilfslinien, ⌥ aus) |
 | 22 | Übereinstimmung mit Erwartungen | Fischgräte: Gräten ohne Ursachen waren Stummel; bei breiten Hauptthemen hingen Ursachen bis zu 140 px neben ihrer Gräte | 4 | behoben (Mindestlänge, Gräte wandert statt Thema, Test) |
+
+## Unabhängiges Gutachten vom 02.12.2026
+
+Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (F01 bis F35): `docs/ux-gutachten/BERICHT.md`. Stand je Befund mit dem, was offen bleibt: `docs/ux-gutachten/UMSETZUNG.md` (29 erledigt, 6 teilweise). Der Gutachter lässt sich als Agent `ux-gutachter` erneut starten; daneben gibt es die Variante mit Messskript unter `ux/`.
 
 ## Offen vor einer Veröffentlichung
 

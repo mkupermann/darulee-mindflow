@@ -216,3 +216,22 @@ Ein Kompaktheitstest (Fläche höchstens 2,5× Mindmap, Baum nach unten höchste
 
 ## 2026-12-02 – Einfache eigene i18n-Lösung
 Zwei JSON-Kataloge und eine typisierte `translate`-Funktion genügen vorerst. Wechsel zu einer Bibliothek (z. B. für Pluralformen) bei Bedarf.
+
+## 2026-12-02 – Tasten der Map gelten nur mit Fokus auf der Map
+Befund F01 des UX-Gutachtens: Tab und Enter legten Themen an, auch wenn der Fokus auf einem Knopf lag. Jetzt behandelt die App Tab, Enter, Tippen, Pfeile und Löschen nur, wenn der Fokus auf der Zeichenfläche oder auf dem Dokument liegt. Kürzel mit ⌘ gelten weiter überall. Damit Mausnutzer nach einem Klick auf einen Knopf weitertippen können, bleibt der Fokus nach einem Mausklick nicht auf dem Knopf (so verhält sich WebKit ohnehin). Ohne Auswahl verlässt Tab die Map; mit Auswahl legt Tab ein Unterthema an, Esc hebt die Auswahl auf. F6 wechselt die Bereiche.
+
+## 2026-12-02 – Hauptäste behalten ihre Seite
+Befund F15: Das Mindmap-Layout verteilte die Hauptäste bei jeder Änderung neu nach Höhe; ein Ast sprang auf die andere Seite, weil irgendwo eine Zeile dazukam. Jetzt bleibt die vorhandene Aufteilung (erste Äste rechts, übrige links) bestehen, solange sie nicht um mehr als 30 % der Gesamthöhe schlechter ist als die beste. Das Layout liest dafür die bisherigen Positionen; ein zusätzliches Feld im Modell war nicht nötig. Preis: Die Anordnung hängt vom Verlauf ab, nicht nur vom Inhalt.
+
+## 2026-12-02 – Zwischenablage für Themen in der Oberfläche
+Kopierte Zweige hält die Oberfläche selbst (mit allen Eigenschaften); in die Systemzwischenablage geht dieselbe Struktur als eingerückte Liste. Eingefügt wird über den vorhandenen Befehl `insert_subtree` mit neuen Kennungen, Lernstände werden nicht mitkopiert. Text aus anderen Programmen wird zeilenweise zu Themen (Einrückung, Markdown-Überschriften und Listenzeichen). Das Zerlegen des Textes liegt in der Oberfläche (`ui/src/clipboard.ts`), weil es Eingabe aufbereitet und kein Dokumentformat liest; der Markdown-Import von Dateien bleibt im Kern.
+
+## 2026-12-02 – ArchiMate-Elemente behalten ihre englischen Namen
+Befund F23: Die Open Group veröffentlicht nach meinem Kenntnisstand keine verbindliche deutsche Fassung der Elementnamen (nicht nachgeprüft). Architekten arbeiten mit den englischen Begriffen. Deshalb bleiben die Namen englisch; die Palettensuche kennt deutsche Begriffe als Suchwörter. Die Mischung mit deutschen Gruppen- und Beziehungsnamen bleibt als bekannter Mangel stehen.
+
+## 2026-12-02 – Sprache und Erscheinungsbild wählbar
+Sprache (System, Deutsch, Englisch) und Erscheinungsbild (System, hell, dunkel) lassen sich über ⌘K wählen und werden im Browser-Speicher gemerkt. Die Texte werden beim Start einmal geladen; beim Sprachwechsel lädt die Oberfläche deshalb neu und übernimmt das offene Dokument aus dem Kern, statt ein neues anzulegen.
+
+## 2026-12-02 – Lange Wörter in Elementen fester Größe
+Befund F31: Passt das längste Wort knapp nicht in ein Element fester Größe, wird die Schrift dieses Elements bis auf 80 % verkleinert (`fitStyle` in `ui/src/canvas/scene.ts`). Eine Silbentrennung wurde verworfen: Ohne Wörterbuch entstehen falsche Trennstellen, und der eingefügte Trennstrich stünde nicht im Text.
+

@@ -145,7 +145,7 @@ fn catalog_and_templates_through_the_json_entry_point() {
     let cat = mindmap_session::dispatch(&mut s, "catalog", json!(null)).unwrap();
     assert!(cat["styles"]["themes"].as_array().unwrap().len() >= 8);
     assert_eq!(cat["styles"]["templates"].as_array().unwrap().len(), 39);
-    assert_eq!(cat["document_templates"].as_array().unwrap().len(), 5);
+    assert_eq!(cat["document_templates"].as_array().unwrap().len(), 7);
 
     let st = mindmap_session::dispatch(
         &mut s,

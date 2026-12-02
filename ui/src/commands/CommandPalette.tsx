@@ -68,12 +68,17 @@ export interface MenuItem {
   shortcut?: string
   disabled?: boolean
   separator?: boolean
+  /** Only meaningful for mind map topics; left out on diagram sheets. */
+  topicOnly?: boolean
+  /** A group that opens in place (recordings, aligning). */
+  children?: MenuItem[]
   run: () => void
 }
 
 /** Context menu at a screen position; closes on choice, outside click or Escape. */
 export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
+  const [openGroup, setOpenGroup] = useState<number | null>(null)
   useEffect(() => {
     const el = ref.current
     if (!el) return
@@ -101,24 +106,34 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
           }
         }}
       >
-        {items.map((item, i) =>
-          item.separator ? (
-            <hr key={i} />
-          ) : (
+        {items.map((item, i) => {
+          if (item.separator) return <hr key={i} />
+          const entry = (x: MenuItem, key: string | number, nested = false) => (
             <button
-              key={i}
+              key={key}
               role="menuitem"
-              disabled={item.disabled}
+              className={nested ? 'nested' : undefined}
+              disabled={x.disabled}
               onClick={() => {
                 onClose()
-                item.run()
+                x.run()
               }}
             >
-              <span>{item.label}</span>
-              {item.shortcut && <kbd>{item.shortcut}</kbd>}
+              <span>{x.label}</span>
+              {x.shortcut && <kbd>{x.shortcut}</kbd>}
             </button>
-          ),
-        )}
+          )
+          if (!item.children) return entry(item, i)
+          return (
+            <div key={i} role="group" aria-label={item.label}>
+              <button role="menuitem" aria-haspopup="true" aria-expanded={openGroup === i} disabled={item.disabled} onClick={() => setOpenGroup(openGroup === i ? null : i)}>
+                <span>{item.label}</span>
+                <span aria-hidden>{openGroup === i ? '▾' : '▸'}</span>
+              </button>
+              {openGroup === i && item.children.map((child, j) => entry(child, `${i}-${j}`, true))}
+            </div>
+          )
+        })}
       </div>
     </div>
   )

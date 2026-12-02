@@ -13,6 +13,8 @@ import {
   fitTo,
   intersects,
   toScreen,
+  toWorld,
+  unionRects,
   visibleWorld,
   zoomAt,
   type Vec,
@@ -43,6 +45,10 @@ import { addElement, defaultRelation, freeSpot, notationOf } from './notation/no
 import type { ElementInfo } from './generated/ElementInfo'
 import type { Problem } from './generated/Problem'
 import { RecoveryDialog } from './RecoveryDialog'
+import { HelpDialog } from './HelpDialog'
+import { QuickCapture } from './QuickCapture'
+import { Minimap } from './canvas/Minimap'
+import { applyAppearance, setAppearance, storedAppearance, type Appearance } from './appearance'
 import type { RecoveryEntry } from './generated/RecoveryEntry'
 import { McpDialog } from './assistants/McpDialog'
 import { mcpStatus, watchExternalChanges, type McpStatus } from './assistants/mcp'
@@ -62,10 +68,12 @@ import type { Node } from './generated/Node'
 import type { Sheet } from './generated/Sheet'
 import { createStore, useStore } from './store'
 import { copyBranches, outlineToClip, parseOutline, pasteBranches, type Clip } from './clipboard'
-import { locale, translate, type MessageKey } from './i18n'
+import { LANGUAGE_KEY, locale, storedLanguage, translate, type MessageKey } from './i18n'
 import { deleteSelection, indexAfter, moveNodes, previewAddNode, reparentOnly, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
 
 const t = (key: MessageKey) => translate(locale, key)
+
+applyAppearance()
 
 type Editing =
   | { kind: 'node'; id: string; draft: string; original: string; selectAll: boolean; mergeKey: string | null }
@@ -91,6 +99,8 @@ const REJECTIONS: [RegExp, MessageKey][] = [
 ]
 
 const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey
+/** Set before the interface reloads itself; the open document is then kept. */
+const RESUME_KEY = 'resumeDocument'
 const ZOOM_STEP = 1.25
 
 /** Fits `bounds` into the part of the view right of a panel `left` pixels wide. */
@@ -129,6 +139,14 @@ export default function App() {
     localStorage.setItem('welcome', 'done')
     setWelcome(false)
   }
+  // The card is in the way once the map grows; its tips stay available under Help (?).
+  const firstSteps = doc?.revision ?? 0
+  useEffect(() => {
+    // Reacts to the user's first changes; there is no event to hang this on.
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (welcome && firstSteps >= 3) closeWelcome()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [firstSteps])
   const [animations, setAnimationsState] = useState(() => localStorage.getItem('animations') !== 'off')
   const [settledRevision, setSettledRevision] = useState<number | null>(null)
   const [recovery, setRecovery] = useState<RecoveryEntry[]>([])
@@ -138,6 +156,17 @@ export default function App() {
     setAutosaveFileState(v)
   }
   const [mcpOpen, setMcpOpen] = useState(false)
+  const [helpOpen, setHelpOpen] = useState(false)
+  const [quickOpen, setQuickOpen] = useState(false)
+  const [appearance, setAppearanceState] = useState<Appearance>(storedAppearance)
+  const [language, setLanguageState] = useState(storedLanguage)
+  const [minimap, setMinimapState] = useState(() => localStorage.getItem('minimap') !== 'off')
+  const setMinimap = (v: boolean) => {
+    localStorage.setItem('minimap', v ? 'on' : 'off')
+    setMinimapState(v)
+  }
+  /** Presentation: the step shown, or null when not presenting. */
+  const [present, setPresent] = useState<number | null>(null)
   const [mcp, setMcp] = useState<McpStatus | null>(null)
   const [recording, setRecording] = useState<{ recorder: Recorder; sheet: string; node: string } | null>(null)
   const [fontsReady, setFontsReady] = useState(0)
@@ -145,7 +174,7 @@ export default function App() {
   const [fitPending, setFitPending] = useState(true)
   const [catalog, setCatalog] = useState<AppCatalog | null>(null)
   // The sidebar remembers whether it was open.
-  const [panelOpen, setPanelOpenState] = useState(() => localStorage.getItem('sidebar') !== 'closed')
+  const [panelOpen, setPanelOpenState] = useState(() => (localStorage.getItem('sidebar') ?? (window.innerWidth < 1000 ? 'closed' : 'open')) !== 'closed')
   const setPanelOpen = (next: boolean | ((o: boolean) => boolean)) =>
     setPanelOpenState((o) => {
       const v = typeof next === 'function' ? next(o) : next
@@ -308,8 +337,11 @@ export default function App() {
   // Startup: a fresh document with localized names.
   useEffect(() => {
     api.catalog().then(setCatalog).catch(() => setBackendMissing(true))
-    api
-      .newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), 'blank', locale)
+    // After switching the language the interface reloads and keeps the open document.
+    const resume = sessionStorage.getItem(RESUME_KEY) === '1'
+    sessionStorage.removeItem(RESUME_KEY)
+    const first = resume ? api.state() : api.newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), 'blank', locale)
+    first
       .then((d) => {
         setDoc(d)
         setSheetId(d.document.sheets[0].id)
@@ -388,7 +420,11 @@ export default function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [doc?.revision, diagramSheet])
-  const problemIds = useMemo(() => new Set(problems.flatMap((p) => p.nodes)), [problems])
+  const problemTexts = useMemo(() => {
+    const texts = new Map<string, string>()
+    for (const p of problems) for (const id of p.nodes) texts.set(id, [texts.get(id), locale === 'de' ? p.message_de : p.message_en].filter(Boolean).join('\n'))
+    return texts
+  }, [problems])
 
   const needsRoutes = !!sheet && !!doc && Object.values(doc.resolved[sheet.id]?.edges ?? {}).some((e) => e.line_shape === 'orthogonal')
   useEffect(() => {
@@ -493,7 +529,9 @@ export default function App() {
       const id = newId()
       const origin = from ? sheet.nodes[from] : undefined
       const fromW = origin?.size?.x ?? 100
-      const spot = freeSpot(sheet, at ?? (origin ? { x: origin.position.x + fromW / 2 + 60 + info.width / 2, y: origin.position.y } : { x: viewport.cx + 116 / viewport.zoom, y: viewport.cy }), info.width, info.height)
+      // From the palette: the first free place in view, right of the palette. Dropped or double-clicked: exactly there.
+      const view = visibleWorld(viewport)
+      const spot = at ?? freeSpot(sheet, origin ? { x: origin.position.x + fromW / 2 + 60 + info.width / 2, y: origin.position.y } : { x: Math.max(viewport.cx, view.x + (paletteWidth + 40) / viewport.zoom + info.width / 2), y: viewport.cy }, info.width, info.height, origin ? Infinity : view.x + view.w - 24 / viewport.zoom)
       const commands = addElement(sheet, info, id, spot)
       if (from) {
         const kind = defaultRelation({ ...sheet, nodes: { ...sheet.nodes, [id]: { ...sheet.nodes[from], id, kind: info.kind, position: spot, size: { x: info.width, y: info.height } } } }, from, id, catalog.notation)
@@ -505,7 +543,7 @@ export default function App() {
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [sheet, catalog, viewport.cx, viewport.cy, viewport.zoom, exec],
+    [sheet, catalog, viewport, exec],
   )
 
   /** The element Tab adds next on a diagram sheet. */
@@ -651,12 +689,12 @@ export default function App() {
   }
 
   /** Inserts branches below the selected topic; `beside` puts them next to their originals. */
-  const pasteTopics = async (content: Clip | null = clip, beside = false) => {
+  const pasteTopics = async (content: Clip | null = clip, beside = false, under?: string | null) => {
     if (!sheet || !scene || !content) return
     const diagram = sheet.kind !== 'mindmap'
     const first = content.branches[0][0]
-    // Diagram elements keep their container; topics go below the selected topic.
-    const parent = diagram || beside ? (first.parent && sheet.nodes[first.parent] ? first.parent : null) : focused
+    // Diagram elements keep their container; topics go below the selected topic (or `under`).
+    const parent = under !== undefined ? under : diagram || beside ? (first.parent && sheet.nodes[first.parent] ? first.parent : null) : focused
     const siblings = parent ? sheet.nodes[parent].children : sheet.roots
     const index = beside && siblings.includes(first.id) ? siblings.indexOf(content.branches[content.branches.length - 1][0].id) + 1 : siblings.length
     const original = (n: Node) => sheet.nodes[n.id]?.position ?? n.position
@@ -681,11 +719,11 @@ export default function App() {
   }
 
   /** Text from the clipboard becomes topics: one per line, nested by indentation. */
-  const pasteText = async (text: string) => {
+  const pasteText = async (text: string, under?: string | null) => {
     const content = outlineToClip(parseOutline(text), newId)
     if (!content) return
     const count = content.branches.flat().length
-    if (await pasteTopics(content)) toast(`${count} ${count === 1 ? t('clip.pastedOne') : t('clip.pastedMany')}`, undefined, { action: t('toast.undo'), run: () => apply(api.undo) })
+    if (await pasteTopics(content, false, under)) toast(`${count} ${count === 1 ? t('clip.pastedOne') : t('clip.pastedMany')}`, undefined, { action: t('toast.undo'), run: () => apply(api.undo) })
   }
 
   /** Paste from a menu: the clipboard is read on request there. */
@@ -941,7 +979,28 @@ export default function App() {
 
   const parsedQuery = useMemo(() => parseQuery(query), [query])
   const hits: Hit[] = useMemo(() => (doc && !isEmpty(parsedQuery) ? search(doc.document, parsedQuery) : []), [doc, parsedQuery])
+  // Presentation: first the central topic, then one main branch after the other,
+  // each first by itself and then with what lies below it.
+  const presentSteps = useMemo(() => {
+    if (!sheet || sheet.kind !== 'mindmap' || !sheet.roots.length) return []
+    const shown = new Set<string>(sheet.roots)
+    const steps = [new Set(shown)]
+    for (const root of sheet.roots) {
+      for (const main of sheet.nodes[root]?.children ?? []) {
+        shown.add(main)
+        steps.push(new Set(shown))
+        const below = withDescendants(sheet, [main])
+        if (below.size > 1) {
+          below.forEach((id) => shown.add(id))
+          steps.push(new Set(shown))
+        }
+      }
+    }
+    return steps
+  }, [sheet])
+  const presentKeep = present !== null ? presentSteps[Math.min(present, presentSteps.length - 1)] : undefined
   const canvasFilter = useMemo(() => {
+    if (presentKeep) return { mode: 'hide' as const, matches: new Set<string>(), keep: presentKeep }
     // Asking for subtopics: they stay hidden until the answer is revealed.
     if (sheet && learnHide && sheet.nodes[learnHide]) {
       const below = withDescendants(sheet, [learnHide])
@@ -951,7 +1010,34 @@ export default function App() {
     if (!sheet || filterMode === 'off' || isEmpty(parsedQuery)) return null
     const matches = new Set(hits.filter((h) => h.sheet === sheet.id).map((h) => h.node))
     return { mode: filterMode, matches, keep: withAncestors(sheet, matches) }
-  }, [sheet, filterMode, parsedQuery, hits, learnHide])
+  }, [sheet, filterMode, parsedQuery, hits, learnHide, presentKeep])
+
+  // While presenting, the view follows what is shown.
+  useEffect(() => {
+    if (present === null || !scene || viewport.width < 200 || viewport.height < 200) return
+    const shown = scene.order.filter((n) => !n.hidden && (!presentKeep || presentKeep.has(n.id))).map(nodeRect)
+    const bounds = unionRects(shown)
+    // Follows the measured stage, so it cannot be derived during render.
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (bounds) setViewport((vp) => {
+      const f = fitTo(vp, bounds, 96)
+      return { ...f, zoom: Math.min(f.zoom, 1.6) }
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [present, presentKeep, viewport.width, viewport.height])
+
+  const startPresenting = () => {
+    setSelection(EMPTY_SELECTION)
+    setEditing(null)
+    setView('map')
+    setNotesOpen(false)
+    setPresent(0)
+  }
+  const stopPresenting = () => {
+    setPresent(null)
+    setFitPending(true)
+  }
+  const presentStep = (step: number) => setPresent((p) => (p === null ? p : Math.max(0, Math.min(Math.max(presentSteps.length - 1, 0), p + step))))
 
   /** Shows a topic: switches sheet, expands collapsed ancestors, selects and centres it. */
   const goTo = useCallback(
@@ -1172,44 +1258,52 @@ export default function App() {
 
   const nodeMenu = (node: string): MenuItem[] => {
     const n = sheet?.nodes[node]
-    return [
+    const diagram = !!sheet && sheet.kind !== 'mindmap'
+    const record_ = (kind: RecordKind, label: MessageKey): MenuItem => ({ label: t(label), disabled: !!recording, run: () => record(kind, node) })
+    const line: MenuItem = { label: '', separator: true, run: () => {} }
+    // The basics first; attachments and details next; rarely used groups open in place.
+    const items: MenuItem[] = [
+      { label: diagram ? t('menu.nextElement') : t('toolbar.addChild').replace(/ \(.*\)$/, ''), shortcut: 'Tab', run: () => addChild(node) },
+      { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), shortcut: '↵', topicOnly: true, run: () => addSibling(node) },
+      { label: t('menu.edit'), shortcut: 'F2', run: () => startEdit(node) },
+      line,
       { label: n?.note ? t('menu.editNote') : t('menu.addNote'), run: () => openDetails(node, 'note') },
       { label: t('menu.attach'), run: () => openDetails(node, 'attach') },
       { label: t('menu.addLink'), run: () => openDetails(node, 'links') },
-      { label: t('record.menuAudio'), disabled: !!recording, run: () => record('audio', node) },
-      { label: t('record.menuVideo'), disabled: !!recording, run: () => record('video', node) },
-      { label: t('record.menuScreen'), disabled: !!recording, run: () => record('screen', node) },
-      { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), run: () => {
+      { label: t('menu.tags'), run: () => openDetails(node, 'tags') },
+      { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), topicOnly: true, run: () => {
         if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } })
         openDetails(node, 'task')
       } },
-      { label: t('menu.tags'), run: () => openDetails(node, 'tags') },
       {
         label: n?.study ? t('learn.unmark') : t('learn.mark'),
+        topicOnly: true,
         run: () => sheet && (exec({ type: 'set_study', sheet: sheet.id, node, study: !n?.study }), setPanelOpen(true), setSideTab('learn')),
       },
-      { label: '', separator: true, run: () => {} },
-      { label: t('toolbar.addChild').replace(/ \(.*\)$/, ''), shortcut: 'Tab', run: () => addChild(node) },
-      { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), shortcut: '↵', run: () => addSibling(node) },
-      { label: t('menu.edit'), shortcut: 'F2', run: () => startEdit(node) },
-      { label: t('menu.frame'), shortcut: '⌘G', run: addFrame },
-      { label: '', separator: true, run: () => {} },
+      { label: t('menu.record'), disabled: !!recording, run: () => {}, children: [record_('audio', 'record.menuAudio'), record_('video', 'record.menuVideo'), record_('screen', 'record.menuScreen')] },
+      line,
       { label: t('clip.cut'), shortcut: '⌘X', run: () => copyTopics(true) },
       { label: t('clip.copy'), shortcut: '⌘C', run: () => copyTopics() },
       { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
       { label: t('clip.duplicate'), shortcut: '⌘D', run: duplicateTopics },
+      line,
+      { label: t('menu.frame'), shortcut: '⌘G', run: addFrame },
       ...(sheet && sheet.layout !== 'free' && n?.pinned
         ? [{ label: t('menu.unpin'), run: () => exec({ type: 'set_pinned', sheet: sheet.id, node, pinned: false }) }]
         : []),
-      ...(canArrange ? ALIGN_MODES.filter((m) => selection.nodes.length >= 3 || !m.startsWith('distribute')).map((m) => ({ label: t(`arrange.${m}`), run: () => arrangeSelection(m) })) : []),
+      ...(canArrange
+        ? [{ label: t('menu.arrange'), run: () => {}, children: ALIGN_MODES.filter((m) => selection.nodes.length >= 3 || !m.startsWith('distribute')).map((m) => ({ label: t(`arrange.${m}`), run: () => arrangeSelection(m) })) }]
+        : []),
       { label: t('menu.format'), run: () => (setPanelOpen(true), setSideTab('format')) },
-      { label: '', separator: true, run: () => {} },
+      line,
       { label: t('menu.delete'), shortcut: '⌫', run: removeSelected },
     ]
+    // Diagram elements are neither tasks to do nor learning material.
+    return diagram ? items.filter((i) => !i.topicOnly) : items
   }
 
   const canvasMenu = (world: Vec): MenuItem[] => [
-    { label: t('menu.newTopicHere'), run: () => createAt(world) },
+    { label: sheet && sheet.kind !== 'mindmap' ? t('menu.newElementHere') : t('menu.newTopicHere'), run: () => createAt(world) },
     { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
     { label: t('menu.attachHere'), run: () => {
       const input = document.createElement('input')
@@ -1314,6 +1408,30 @@ export default function App() {
         apply(e.key.toLowerCase() === 'y' || e.shiftKey ? api.redo : api.undo)
         return
       }
+      if (present !== null) {
+        // Presenting: only stepping and leaving.
+        if (['ArrowRight', 'ArrowDown', 'PageDown', ' ', 'Enter'].includes(e.key)) presentStep(1)
+        else if (['ArrowLeft', 'ArrowUp', 'PageUp', 'Backspace'].includes(e.key)) presentStep(-1)
+        else if (e.key === 'Home') setPresent(0)
+        else if (e.key === 'End') setPresent(Math.max(presentSteps.length - 1, 0))
+        else if (e.key === 'Escape') stopPresenting()
+        else return
+        e.preventDefault()
+        return
+      }
+      if (isMod(e) && e.shiftKey && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        if (sheet?.kind === 'mindmap') setQuickOpen(true)
+        return
+      }
+      if (isMod(e) && e.shiftKey && e.key.toLowerCase() === 'p') {
+        e.preventDefault()
+        return startPresenting()
+      }
+      if (isMod(e) && e.shiftKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault()
+        return setMinimap(!minimap)
+      }
       if (isMod(e) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPaletteOpen((o) => !o)
@@ -1408,6 +1526,8 @@ export default function App() {
       }
 
       if (e.shiftKey && (e.code === 'Digit1' || e.key === '!')) return e.preventDefault(), fit()
+      // "?" opens the help, unless a topic is selected (then it is typed into it).
+      if (e.key === '?' && !focused) return e.preventDefault(), setHelpOpen(true)
       // Context menu from the keyboard, at the focused topic.
       if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && focused) {
         e.preventDefault()
@@ -1497,6 +1617,30 @@ export default function App() {
     ...catalog?.document_templates.map((d) => ({ id: `new-${d.id}`, label: `${t('newDoc.title')}: ${locale === 'de' ? d.name_de : d.name_en}`, run: () => newDocument(d.id) })) ?? [],
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
+    { id: 'quick', label: t('quick.title'), shortcut: '⇧⌘K', keywords: 'schnellerfassung erfassen liste einfügen brainstorming quick capture', disabled: sheet.kind !== 'mindmap', run: () => setQuickOpen(true) },
+    { id: 'present', label: t('present.start'), shortcut: '⇧⌘P', keywords: 'präsentation präsentieren vorführen zeigen presentation slideshow', run: startPresenting },
+    { id: 'minimap', label: minimap ? t('minimap.hide') : t('minimap.show'), shortcut: '⇧⌘M', keywords: 'übersicht übersichtskarte minimap overview karte', run: () => setMinimap(!minimap) },
+    ...(['system', 'light', 'dark'] as const).map((a) => ({
+      id: `appearance-${a}`,
+      label: `${t('appearance.label')}: ${t(`appearance.${a}`)}${appearance === a ? ' ✓' : ''}`,
+      keywords: 'erscheinungsbild dunkel hell dark light theme modus darstellung',
+      run: () => (setAppearance(a), setAppearanceState(a)),
+    })),
+    ...([null, 'de', 'en'] as const).map((l) => ({
+      id: `language-${l ?? 'system'}`,
+      label: `${t('language.label')}: ${l === null ? t('language.system') : l === 'de' ? 'Deutsch' : 'English'}${language === l ? ' ✓' : ''}`,
+      keywords: 'sprache language deutsch englisch german english',
+      run: () => {
+        if (l) localStorage.setItem(LANGUAGE_KEY, l)
+        else localStorage.removeItem(LANGUAGE_KEY)
+        setLanguageState(l)
+        // Texts are read once at start, so the interface is loaded again. The document
+        // lives in the core and is picked up as it is (see the start-up effect).
+        sessionStorage.setItem(RESUME_KEY, '1')
+        window.location.reload()
+      },
+    })),
+    { id: 'help', label: t('help.open'), shortcut: '?', keywords: 'hilfe tasten tastenkürzel kürzel shortcuts keyboard help erste schritte', run: () => setHelpOpen(true) },
     { id: 'mcp', label: t('mcp.title'), keywords: 'mcp ki ai assistent claude opencode verbinden connect', run: () => setMcpOpen(true) },
     {
       id: 'animations',
@@ -1607,14 +1751,17 @@ export default function App() {
     }
   }
 
-  const button = (icon: IconName, label: MessageKey, onClick: () => void, disabled = false) => (
-    <button className="tool" title={t(label)} aria-label={t(label)} onClick={onClick} disabled={disabled}>
+  /** A tool button; with a short name below the symbol where the message catalog has one. */
+  const short = (label: MessageKey) => translate(locale, `${label}.short` as MessageKey) as string | undefined
+  const button = (icon: IconName, label: MessageKey, onClick: () => void, disabled = false, extra = false) => (
+    <button className={extra ? 'tool extra' : 'tool'} title={t(label)} aria-label={t(label)} onClick={onClick} disabled={disabled}>
       <Icon name={icon} />
+      {short(label) && <span className="tool-label">{short(label)}</span>}
     </button>
   )
 
   return (
-    <div className="app">
+    <div className={`app ${present !== null ? 'presenting' : ''}`}>
       <header className="toolbar">
         <div className="group new-group">
           {button('newDoc', 'toolbar.new', () => setNewMenu((o) => !o))}
@@ -1651,6 +1798,7 @@ export default function App() {
           {button('export', 'toolbar.export', () => setExportOpen(true))}
           <button className={`tool ${notesOpen ? 'on' : ''}`} title={t('toolbar.notes')} aria-label={t('toolbar.notes')} aria-pressed={notesOpen} onClick={() => (notesOpen ? setNotesOpen(false) : openNotes())}>
             <Icon name="note" />
+            <span className="tool-label">{short('toolbar.notes')}</span>
           </button>
         </div>
         <div className="group">
@@ -1658,13 +1806,14 @@ export default function App() {
           {button('redo', 'toolbar.redo', () => apply(api.redo), !doc.can_redo)}
         </div>
         <div className="group">
-          {button('child', 'toolbar.addChild', () => addChild(), !focused)}
-          {button('sibling', 'toolbar.addSibling', () => addSibling(), !focused)}
-          {button('connect', 'toolbar.connect', connect, selection.nodes.length !== 2)}
+          {button('child', sheet.kind === 'mindmap' ? 'toolbar.addChild' : 'toolbar.nextElement', () => addChild(), !focused)}
+          {button('sibling', 'toolbar.addSibling', () => addSibling(), !focused || sheet.kind !== 'mindmap')}
+          {button('connect', 'toolbar.connect', connect, selection.nodes.length !== 2, true)}
           {button('trash', 'toolbar.delete', removeSelected, selection.nodes.length + selection.edges.length === 0)}
         </div>
         <div className="group">
-          {button('frame', 'toolbar.frame', addFrame, !selection.nodes.length)}
+          {button('frame', 'toolbar.frame', addFrame, !selection.nodes.length, true)}
+          {button('plus', 'toolbar.quick', () => setQuickOpen(true), sheet.kind !== 'mindmap', true)}
           <button
             className={`tool ${view === 'outline' ? 'on' : ''}`}
             title={t('toolbar.outline')}
@@ -1673,8 +1822,10 @@ export default function App() {
             onClick={() => setView((v) => (v === 'map' ? 'outline' : 'map'))}
           >
             <Icon name={view === 'outline' ? 'map' : 'outline'} />
+            <span className="tool-label">{view === 'outline' ? t('toolbar.map.short') : short('toolbar.outline')}</span>
           </button>
         </div>
+        {button('target', 'toolbar.present', startPresenting, false, true)}
         <select
           className="layout-select"
           aria-label={t('layout.label')}
@@ -1697,6 +1848,7 @@ export default function App() {
           onClick={() => setPanelOpen((o) => !o)}
         >
           <Icon name="sidebar" />
+          <span className="tool-label">{short('toolbar.sidebar')}</span>
         </button>
         <input
           className="doc-title"
@@ -1845,7 +1997,7 @@ export default function App() {
           onResize={(node, size, position) =>
             exec({ type: 'batch', commands: [{ type: 'set_node_size', sheet: sheet.id, node, size }, { type: 'move_nodes', sheet: sheet.id, moves: [{ node, position }] }] })
           }
-          problems={problemIds}
+          problems={problemTexts}
           mastery={showMastery || learnSession ? study?.mastery : undefined}
           animate={gliding && Object.keys(sheet.nodes).length <= 1500}
           frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
@@ -1895,7 +2047,7 @@ export default function App() {
           )}
         </Canvas>
 
-        {scene.order.length === 0 && <div className="empty-hint">{t('canvas.emptySheet')}</div>}
+        {scene.order.length === 0 && <div className="empty-hint">{sheet.kind === 'mindmap' ? t('canvas.emptySheet') : t('canvas.emptyDiagram')}</div>}
         {scene.order.length > 0 && !anyVisible && (
           <button className="back-to-content" onClick={fit}>
             <Icon name="target" size={16} /> {t('canvas.backToContent')}
@@ -1909,7 +2061,27 @@ export default function App() {
           </button>
           {button('zoomIn', 'toolbar.zoomIn', () => zoomBy(ZOOM_STEP))}
           {button('fit', 'toolbar.fit', fit)}
+          <button className={`tool ${minimap ? 'on' : ''}`} title={t('toolbar.minimap')} aria-label={t('toolbar.minimap')} aria-pressed={minimap} onClick={() => setMinimap(!minimap)}>
+            <Icon name="map" />
+          </button>
         </div>
+        {minimap && scene.order.length > 1 && <Minimap scene={scene} viewport={viewport} onViewport={setViewport} />}
+        {present !== null && (
+          <div className="present-bar overlay" role="toolbar" aria-label={t('present.start')}>
+            <button className="mini" aria-label={t('present.back')} title={t('present.back')} disabled={present === 0} onClick={() => presentStep(-1)}>
+              ‹
+            </button>
+            <span role="status">
+              {Math.min(present + 1, Math.max(presentSteps.length, 1))} / {Math.max(presentSteps.length, 1)}
+            </span>
+            <button className="mini" aria-label={t('present.next')} title={t('present.next')} disabled={present >= presentSteps.length - 1} onClick={() => presentStep(1)}>
+              ›
+            </button>
+            <button className="mini" onClick={stopPresenting}>
+              {t('present.stop')}
+            </button>
+          </div>
+        )}
         </>
         )}
 
@@ -1935,6 +2107,11 @@ export default function App() {
             selectedEdge={selection.edges.length === 1 && !selection.nodes.length ? selection.edges[0] : null}
             problems={problems}
             onAdd={(info) => placeElement(info)}
+            onDrop={(info, x, y) => {
+              const r = stageRef.current?.getBoundingClientRect()
+              if (!r || x < r.left || x > r.right || y < r.top || y > r.bottom) return
+              placeElement(info, toWorld(viewport, { x: x - r.left, y: y - r.top }))
+            }}
             onNodeKind={(node, info) =>
               exec({
                 type: 'batch',
@@ -1976,6 +2153,14 @@ export default function App() {
           />
         )}
         {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
+        {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+        {quickOpen && (
+          <QuickCapture
+            target={(focused ?? sheet.roots[0]) ? (sheet.nodes[focused ?? sheet.roots[0]]?.text.split('\n')[0] ?? null) : null}
+            onAdd={(text) => pasteText(text, focused ?? sheet.roots[0] ?? null)}
+            onClose={() => setQuickOpen(false)}
+          />
+        )}
         {exportOpen && sheet && doc && (
           <ExportDialog ctx={{ doc, sheet, routes, focused }} onExport={exportTo} onClose={() => setExportOpen(false)} />
         )}
@@ -1994,7 +2179,7 @@ export default function App() {
           <div className="side-tabs" role="tablist">
             {(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => (
               <button key={tab} role="tab" aria-selected={sideTab === tab} className={sideTab === tab ? 'on' : ''} onClick={() => setSideTab(tab)}>
-                {t(`side.${tab}`)}
+                {t(tab === 'details' && sheet.kind !== 'mindmap' ? 'side.element' : `side.${tab}`)}
               </button>
             ))}
             <button className="side-collapse" title={t('toolbar.sidebar')} aria-label={t('side.collapse')} onClick={() => setPanelOpen(false)}>
@@ -2166,7 +2351,11 @@ export default function App() {
           </button>
         )}
         <button className="hint" onClick={() => setPaletteOpen(true)}>
-          {t('canvas.hint')} · <kbd>⌘K</kbd> {t('palette.title')}
+          <span className="hint-text">{sheet.kind === 'mindmap' ? t('canvas.hint') : t('canvas.hintDiagram')} · </span>
+          <kbd>⌘K</kbd> {t('palette.title')}
+        </button>
+        <button className="sheet-tab add help-button" title={t('help.open')} aria-label={t('help.open')} onClick={() => setHelpOpen(true)}>
+          ?
         </button>
       </footer>
       <div className="toasts" role="status">

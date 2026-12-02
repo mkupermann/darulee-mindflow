@@ -63,18 +63,89 @@ export function addElement(sheet: Sheet, info: ElementInfo, id: string, at: Vec,
   ]
 }
 
-/** A free spot near `at`: steps to the right (then to the next row) until nothing of similar size is in the way. */
-export function freeSpot(sheet: Sheet, at: Vec, w = 130, h = 60): Vec {
+/** Small elements (events, gateways) carry their name below; it needs room too. */
+const LABEL_ROOM = { x: 110, y: 26 }
+
+/**
+ * A free spot near `at`: moves right in small steps until the element and its
+ * name are clear of everything else, then to the next row. With `maxX` (the
+ * right edge of what is visible) it wraps there instead of leaving the view.
+ */
+export function freeSpot(sheet: Sheet, at: Vec, w = 130, h = 60, maxX = Infinity): Vec {
+  const box = (s: Vec) => (s.x < 70 ? { x: Math.max(s.x, LABEL_ROOM.x), y: s.y + LABEL_ROOM.y } : s)
+  const mine = box({ x: w, y: h })
   const taken = (p: Vec) =>
     Object.values(sheet.nodes).some((n) => {
-      const s = n.size ?? { x: 100, y: 60 }
+      const raw = n.size ?? { x: 100, y: 60 }
       // Large containers are surfaces to place things on, not obstacles.
-      if (s.x * s.y > 6 * w * h) return false
-      return Math.abs(n.position.x - p.x) < (s.x + w) / 2 + 10 && Math.abs(n.position.y - p.y) < (s.y + h) / 2 + 10
+      if (raw.x * raw.y > 6 * w * h && raw.x * raw.y > 40000) return false
+      const s = box(raw)
+      return Math.abs(n.position.x - p.x) < (s.x + mine.x) / 2 + 24 && Math.abs(n.position.y - p.y) < (s.y + mine.y) / 2 + 24
     })
-  for (let i = 0; i < 60; i++) {
-    const p = { x: at.x + (i % 5) * (w + 30), y: at.y + Math.floor(i / 5) * (h + 40) }
-    if (!taken(p)) return p
+  const limit = Math.max(at.x, maxX - w / 2)
+  for (let row = 0; row < 40; row++) {
+    for (let x = at.x; x <= limit && x < at.x + 4000; x += 20) {
+      const p = { x, y: at.y + row * 20 }
+      if (!taken(p)) return p
+    }
   }
   return at
+}
+
+/** German words for the standard's English element names, so "Akteur" finds "Business Actor". */
+const GERMAN_TERMS: [string, string][] = [
+  ['Business', 'geschäft'],
+  ['Application', 'anwendung applikation'],
+  ['Technology', 'technologie technik'],
+  ['Data', 'daten'],
+  ['Actor', 'akteur'],
+  ['Role', 'rolle'],
+  ['Collaboration', 'kollaboration zusammenarbeit'],
+  ['Interface', 'schnittstelle'],
+  ['Process', 'prozess'],
+  ['Function', 'funktion'],
+  ['Interaction', 'interaktion'],
+  ['Event', 'ereignis'],
+  ['Service', 'dienst'],
+  ['Object', 'objekt'],
+  ['Contract', 'vertrag'],
+  ['Representation', 'darstellung repräsentation'],
+  ['Product', 'produkt'],
+  ['Component', 'komponente'],
+  ['Node', 'knoten'],
+  ['Device', 'gerät'],
+  ['Path', 'pfad'],
+  ['Network', 'netzwerk netz'],
+  ['Artifact', 'artefakt'],
+  ['Equipment', 'ausrüstung anlage'],
+  ['Facility', 'einrichtung standort'],
+  ['Material', 'material'],
+  ['Stakeholder', 'interessent beteiligter'],
+  ['Driver', 'treiber'],
+  ['Assessment', 'bewertung'],
+  ['Goal', 'ziel'],
+  ['Outcome', 'ergebnis'],
+  ['Principle', 'prinzip grundsatz'],
+  ['Requirement', 'anforderung'],
+  ['Constraint', 'einschränkung randbedingung'],
+  ['Meaning', 'bedeutung'],
+  ['Value', 'wert'],
+  ['Resource', 'ressource'],
+  ['Capability', 'fähigkeit'],
+  ['ValueStream', 'wertstrom'],
+  ['CourseOfAction', 'maßnahme handlungsoption'],
+  ['WorkPackage', 'arbeitspaket'],
+  ['Deliverable', 'liefergegenstand ergebnis'],
+  ['Gap', 'lücke'],
+  ['Location', 'ort standort'],
+  ['Grouping', 'gruppierung gruppe'],
+  ['Junction', 'verknüpfung'],
+  ['System', 'system'],
+]
+
+/** Everything a palette search may match for an element, in lower case. */
+export function searchText(e: { kind: string; label_de: string; label_en: string }): string {
+  const type = e.kind.split('.').slice(1).join('.')
+  const german = e.kind.startsWith('archimate.') ? GERMAN_TERMS.filter(([en]) => type.includes(en)).map(([, de]) => de) : []
+  return [e.label_de, e.label_en, e.kind, ...german].join(' ').toLowerCase()
 }

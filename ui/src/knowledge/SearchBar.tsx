@@ -64,7 +64,8 @@ export const SearchBar = forwardRef<HTMLInputElement, Props>(function SearchBar(
           {hits.length ? `${Math.min(index + 1, hits.length)}/${hits.length}` : t('search.none')}
         </span>
       )}
-      <select className="filter-mode" aria-label={t('search.mode')} title={t('search.mode')} value={mode} onChange={(e) => onMode(e.target.value as FilterMode)}>
+      {/* What to do with the rest of the map matters only while something is searched. */}
+      <select className="filter-mode" hidden={!query} aria-label={t('search.mode')} title={t('search.mode')} value={mode} onChange={(e) => onMode(e.target.value as FilterMode)}>
         <option value="off">{t('search.mode.off')}</option>
         <option value="dim">{t('search.mode.dim')}</option>
         <option value="hide">{t('search.mode.hide')}</option>

@@ -31,7 +31,8 @@ interface Props {
   /** Placed by hand in an automatic layout. */
   pinned: boolean
   /** A rule hint refers to this element. */
-  problem?: boolean
+  /** Rule hint for this element, if any. */
+  problem?: string
   /** How well the topic is known (learning). */
   mastery?: Mastery
   /** Position changes may be animated (not while exporting). */
@@ -176,7 +177,8 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
         </g>
       )}
       {problem && (
-        <g transform={`translate(${w},0) scale(${inv})`} className="problem-mark">
+        <g transform={`translate(${w},0) scale(${inv})`} className="problem-mark" role="img" aria-label={problem}>
+          <title>{problem}</title>
           <path d="M0,-9 L9,7 H-9 Z" fill="#f59f00" stroke="#fff" strokeWidth={1.5} strokeLinejoin="round" />
           <path d="M0,-3 V2 M0,4.4 V4.6" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" />
         </g>

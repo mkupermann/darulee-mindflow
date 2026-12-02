@@ -1,8 +1,8 @@
 //! Document templates offered when creating a new document.
 
 use mindmap_core::{
-    Document, Node, NodeId, Point, Sheet, SheetId, SheetKind, Style, Task, TaskStatus,
-    validate_document,
+    Document, Edge, EdgeId, Node, NodeId, Point, Sheet, SheetId, SheetKind, Style, Task,
+    TaskStatus, validate_document,
 };
 use serde::Serialize;
 use ts_rs::TS;
@@ -15,12 +15,18 @@ pub struct DocumentTemplateInfo {
     pub name_en: String,
 }
 
-pub const KINDS: [(&str, &str, &str); 5] = [
+pub const KINDS: [(&str, &str, &str); 7] = [
     ("blank", "Leere Mindmap", "Blank mind map"),
     ("brainstorming", "Brainstorming", "Brainstorming"),
     ("project_plan", "Projektplan", "Project plan"),
     ("meeting_notes", "Besprechungsnotiz", "Meeting notes"),
     ("swot", "SWOT-Analyse", "SWOT analysis"),
+    ("bpmn_process", "BPMN-Prozess", "BPMN process"),
+    (
+        "archimate_layers",
+        "ArchiMate-Schichtensicht",
+        "ArchiMate layered view",
+    ),
 ];
 
 pub fn list() -> Vec<DocumentTemplateInfo> {
@@ -109,6 +115,236 @@ impl Builder {
     }
 }
 
+/// A diagram sheet under construction: elements by notation type, placed by hand.
+struct Diagram {
+    sheet: Sheet,
+}
+
+impl Diagram {
+    /// Diagram sheets are plain white with a dot grid to align to.
+    fn new(name: &str, kind: SheetKind) -> Self {
+        let mut sheet = Sheet::new(SheetId::new(), name, kind);
+        sheet.style = Style {
+            fill: Some(mindmap_core::Fill::Solid {
+                color: mindmap_core::Color::hex("#ffffffff"),
+            }),
+            grid: Some(mindmap_core::GridKind::Dots),
+            grid_spacing: Some(10.0),
+            snap_to_grid: Some(true),
+            ..Style::default()
+        };
+        Self { sheet }
+    }
+
+    /// Adds an element in its standard size, or in `size` (pools, lanes, groups).
+    fn el(&mut self, kind: &str, text: &str, x: f64, y: f64, size: Option<(f64, f64)>) -> NodeId {
+        let info = mindmap_notation::element(kind).expect("template uses catalog types");
+        let id = NodeId::new();
+        let mut node = Node::new(id, None, text, Point::new(x, y));
+        node.kind = Some(kind.into());
+        let (w, h) = size.unwrap_or((info.width, info.height));
+        node.size = Some(Point::new(w, h));
+        self.sheet.nodes.insert(id, node);
+        self.sheet.roots.push(id);
+        id
+    }
+
+    fn link(&mut self, kind: &str, source: NodeId, target: NodeId, label: &str) {
+        let id = EdgeId::new();
+        let mut edge = Edge::new(id, source, target, label);
+        edge.kind = Some(kind.into());
+        self.sheet.edges.insert(id, edge);
+    }
+}
+
+/// A small order process in one pool with two lanes: enough to show how
+/// events, tasks, a gateway and sequence flows go together.
+fn bpmn_process(name: &str, de: bool) -> Sheet {
+    let t = |d: &'static str, e: &'static str| if de { d } else { e };
+    let mut d = Diagram::new(name, SheetKind::Bpmn);
+    // Containers first: they are drawn behind the flow elements.
+    d.el(
+        "bpmn.pool",
+        t("Unternehmen", "Company"),
+        0.0,
+        0.0,
+        Some((900.0, 360.0)),
+    );
+    d.el(
+        "bpmn.lane",
+        t("Vertrieb", "Sales"),
+        15.0,
+        -90.0,
+        Some((870.0, 180.0)),
+    );
+    d.el(
+        "bpmn.lane",
+        t("Lager", "Warehouse"),
+        15.0,
+        90.0,
+        Some((870.0, 180.0)),
+    );
+    let start = d.el(
+        "bpmn.start",
+        t("Bestellung\neingegangen", "Order\nreceived"),
+        -340.0,
+        -90.0,
+        None,
+    );
+    let check = d.el(
+        "bpmn.task.user",
+        t("Bestellung prüfen", "Check order"),
+        -220.0,
+        -90.0,
+        None,
+    );
+    let ok = d.el(
+        "bpmn.gateway.exclusive",
+        t("Lieferbar?", "In stock?"),
+        -90.0,
+        -90.0,
+        None,
+    );
+    let pick = d.el(
+        "bpmn.task.manual",
+        t("Ware kommissionieren", "Pick goods"),
+        40.0,
+        90.0,
+        None,
+    );
+    let ship = d.el(
+        "bpmn.task.service",
+        t("Versand anstoßen", "Start shipping"),
+        190.0,
+        90.0,
+        None,
+    );
+    let done = d.el(
+        "bpmn.end",
+        t("Bestellung erledigt", "Order completed"),
+        330.0,
+        90.0,
+        None,
+    );
+    let refuse = d.el(
+        "bpmn.task.send",
+        t("Absage senden", "Send refusal"),
+        40.0,
+        -90.0,
+        None,
+    );
+    let refused = d.el(
+        "bpmn.end",
+        t("Bestellung abgelehnt", "Order refused"),
+        190.0,
+        -90.0,
+        None,
+    );
+    let flow = "bpmn.sequence_flow";
+    d.link(flow, start, check, "");
+    d.link(flow, check, ok, "");
+    d.link(flow, ok, pick, t("ja", "yes"));
+    d.link(flow, pick, ship, "");
+    d.link(flow, ship, done, "");
+    d.link(flow, ok, refuse, t("nein", "no"));
+    d.link(flow, refuse, refused, "");
+    d.sheet
+}
+
+/// Business, application and technology layer below each other, with the
+/// relationships that carry a layered view: serving upwards, realization.
+fn archimate_layers(name: &str, de: bool) -> Sheet {
+    let t = |d: &'static str, e: &'static str| if de { d } else { e };
+    let mut d = Diagram::new(name, SheetKind::Archimate);
+    let group = Some((640.0, 150.0));
+    d.el(
+        "archimate.Grouping",
+        t("Geschäft", "Business"),
+        0.0,
+        -190.0,
+        group,
+    );
+    d.el(
+        "archimate.Grouping",
+        t("Anwendung", "Application"),
+        0.0,
+        0.0,
+        group,
+    );
+    d.el(
+        "archimate.Grouping",
+        t("Technologie", "Technology"),
+        0.0,
+        190.0,
+        group,
+    );
+    // Each row reads from right to left: what realizes, the service, who is served.
+    let actor = d.el(
+        "archimate.BusinessActor",
+        t("Kunde", "Customer"),
+        -200.0,
+        -180.0,
+        None,
+    );
+    let b_service = d.el(
+        "archimate.BusinessService",
+        t("Bestellservice", "Ordering service"),
+        0.0,
+        -180.0,
+        None,
+    );
+    let process = d.el(
+        "archimate.BusinessProcess",
+        t("Auftrag abwickeln", "Handle order"),
+        200.0,
+        -180.0,
+        None,
+    );
+    let data = d.el(
+        "archimate.DataObject",
+        t("Auftrag", "Order"),
+        -200.0,
+        10.0,
+        None,
+    );
+    let component = d.el(
+        "archimate.ApplicationComponent",
+        t("Shop-System", "Shop system"),
+        0.0,
+        10.0,
+        None,
+    );
+    let a_service = d.el(
+        "archimate.ApplicationService",
+        t("Auftragsverwaltung", "Order management"),
+        200.0,
+        10.0,
+        None,
+    );
+    let t_service = d.el(
+        "archimate.TechnologyService",
+        t("Datenbankdienst", "Database service"),
+        0.0,
+        200.0,
+        None,
+    );
+    let node = d.el(
+        "archimate.Node",
+        t("Anwendungsserver", "Application server"),
+        200.0,
+        200.0,
+        None,
+    );
+    d.link("archimate.Serving", b_service, actor, "");
+    d.link("archimate.Realization", process, b_service, "");
+    d.link("archimate.Serving", a_service, process, "");
+    d.link("archimate.Realization", component, a_service, "");
+    d.link("archimate.Access", component, data, "");
+    d.link("archimate.Serving", t_service, component, "");
+    d.link("archimate.Realization", node, t_service, "");
+    d.sheet
+}
+
 /// A new document of the given kind with texts in German (`de`) or English.
 pub fn build(
     kind: &str,
@@ -117,6 +353,20 @@ pub fn build(
     root_text: &str,
     de: bool,
 ) -> Option<Document> {
+    // Diagram templates start with a notation sheet instead of a mind map.
+    let diagram = match kind {
+        "bpmn_process" => Some(bpmn_process(if de { "Prozess" } else { "Process" }, de)),
+        "archimate_layers" => Some(archimate_layers(
+            if de { "Schichtensicht" } else { "Layered view" },
+            de,
+        )),
+        _ => None,
+    };
+    if let Some(sheet) = diagram {
+        let doc = Document::new(title, sheet);
+        debug_assert!(validate_document(&doc).is_ok());
+        return Some(doc);
+    }
     let mut b = Builder::new(sheet_name, de);
     let mut theme = "classic";
     match kind {
@@ -235,5 +485,34 @@ mod tests {
             }
         }
         assert!(build("nope", "", "", "", true).is_none());
+    }
+
+    #[test]
+    fn diagram_templates_use_known_types_and_raise_no_rule_hints() {
+        for kind in ["bpmn_process", "archimate_layers"] {
+            let doc = build(kind, "", "S", "Root", true).expect(kind);
+            let sheet = &doc.sheets[0];
+            assert_ne!(sheet.kind, SheetKind::Mindmap);
+            for edge in sheet.edges.values() {
+                let relation = edge.kind.as_deref().expect("typed relationship");
+                assert!(
+                    mindmap_notation::catalog()
+                        .relations
+                        .iter()
+                        .any(|r| r.kind == relation),
+                    "{kind}: unknown relationship {relation}"
+                );
+            }
+            let sizes: mindmap_notation::Sizes = sheet
+                .nodes
+                .values()
+                .map(|n| {
+                    let s = n.size.expect("diagram elements have a size");
+                    (n.id, (s.x, s.y))
+                })
+                .collect();
+            let problems = mindmap_notation::check(sheet, &sizes);
+            assert!(problems.is_empty(), "{kind}: {problems:?}");
+        }
     }
 }

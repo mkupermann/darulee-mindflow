@@ -148,6 +148,28 @@
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).
 3. Offene Usability-Befunde (Werkzeugleiste beschriften, WYSIWYG-Notizen), Dateizuordnung `.mindmap` im Finder, Signierung/Notarisierung der Pakete.
 
+## UX-Gutachten vom 02.12.2026 und seine Umsetzung
+
+Ein unabhängiger Gutachter-Agent (`.claude/agents/ux-gutachter.md`) hat die App im Browser begangen: `docs/ux-gutachten/BERICHT.md`, 35 Befunde (5 mit Grad 3, 22 mit Grad 2, 8 mit Grad 1). Die Umsetzung steht je Befund in `docs/ux-gutachten/UMSETZUNG.md`: 29 erledigt, 6 teilweise, keiner offen.
+
+Neu in der App dadurch: Kopieren/Einfügen/Duplizieren von Themen, Einfügen von Listen, Schnellerfassung (⇧⌘K), Präsentation (⇧⌘P), Übersichtskarte (⇧⌘M), Hilfe mit Kürzeln (?), Vorlagen „BPMN-Prozess“ und „ArchiMate-Schichtensicht“, Ziehen aus der Element-Palette, Sprache und Erscheinungsbild wählbar, Werkzeugleiste mit Beschriftung, Seitenleiste als Überlagerung in kleinen Fenstern.
+
+Teilweise umgesetzt und damit offen:
+- F09: unbekannte Ablehnungsgründe des Kerns erscheinen weiter mit englischem Detail.
+- F16: Notiz ist Markdown mit Formatierknöpfen, kein Editor, der die Formatierung beim Tippen zeigt.
+- F21: Beschriftungen sind für die Linienführung kein Hindernis.
+- F23: ArchiMate-Elementnamen englisch, Gruppen und Beziehungen deutsch.
+- F27: Kontrast und Klickflächen nicht erneut vollständig gemessen.
+- F28: Kontextmenü ohne Symbole.
+
+Nicht geprüft: alles davon in der echten Tauri-App (nur Chromium gegen den Kern). Nur im Code, nicht im Browser nachgestellt: F07, F21, F22, F30, F32, F33 und die E-Mail-Prüfung aus F11.
+
+## Als Nächstes (vom Auftraggeber am 02.12.2026 genannt)
+
+1. **Personen verantworten auch Themen und Zweige**, nicht nur Aufgaben. Heute gibt es an Themen nur „Beteiligte“ (`Node.people`) und Verantwortliche nur an Aufgaben (`Task.assignees`).
+2. **Drei Ablageformen**: einzelne Datei (vorhanden), Projektdatei, die mehrere Maps und die Markdown-Notizen zusammenfasst, und Projektordner mit Konfigurationsdatei (wie ein Obsidian-Vault).
+3. **Veröffentlichung vorbereiten**: englisches Readme, Tutorials und Videos auf Englisch, Lizenz, die private Nutzung erlaubt und geschäftliche untersagt (Vorschlag: PolyForm Noncommercial plus kommerzielle Lizenz auf Anfrage; Entscheidung des Auftraggebers steht aus). Vorher Lizenzen der Abhängigkeiten und Schriften prüfen.
+
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
 - Stil, Notizen, Schlagworte, Anhänge fehlen im Modell noch; kommen mit Meilenstein 3, 5, 6 inklusive Formatversion 2 und Migration.

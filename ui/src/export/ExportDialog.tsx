@@ -48,7 +48,27 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
       const first = pages[0]
       if (!first) return setPreview(null)
       const size = /width="([\d.]+)" height="([\d.]+)"/.exec(first)
-      const shown = first.replace(/href="asset:([^"]+)"/g, (_, a: string) => `href="${assetUrl(a)}"`)
+      // An SVG shown as an image may not load other files, so pictures are embedded.
+      const assets = [...new Set([...first.matchAll(/href="asset:([^"]+)"/g)].map((m) => m[1]))]
+      const embedded = new Map<string, string>()
+      await Promise.all(
+        assets.map(async (a) => {
+          try {
+            const blob = await (await fetch(assetUrl(a))).blob()
+            const data = await new Promise<string>((resolve, reject) => {
+              const reader = new FileReader()
+              reader.onload = () => resolve(String(reader.result))
+              reader.onerror = () => reject(reader.error)
+              reader.readAsDataURL(blob)
+            })
+            embedded.set(a, data)
+          } catch {
+            // The preview shows the placeholder for this picture; the export itself is not affected.
+          }
+        }),
+      )
+      if (cancelled) return
+      const shown = first.replace(/href="asset:([^"]+)"/g, (_, a: string) => `href="${embedded.get(a) ?? assetUrl(a)}"`)
       setPreview({ url: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(shown)}`, count: pages.length, w: Number(size?.[1] ?? 0), h: Number(size?.[2] ?? 0) })
     }, 150)
     return () => {

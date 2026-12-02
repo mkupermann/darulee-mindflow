@@ -163,6 +163,39 @@ fn mindmap_balances_both_sides_and_tree_right_stays_right() {
     );
 }
 
+#[test]
+fn main_branches_keep_their_side_when_a_topic_grows() {
+    let (mut sheet, mut map) = build(&[0, 0, 0, 0], &[(80.0, 30.0); 5], &[false; 5]);
+    let moves = arrange(&sheet, LayoutKind::Mindmap, &map);
+    apply_moves(&mut sheet, &moves);
+    let root_id = sheet.roots[0];
+    let sides = |sheet: &Sheet| -> Vec<bool> {
+        let root = sheet.nodes[&root_id].position;
+        sheet.nodes[&root_id]
+            .children
+            .iter()
+            .map(|c| sheet.nodes[c].position.x > root.x)
+            .collect()
+    };
+    let before = sides(&sheet);
+    assert_eq!(before, [true, true, false, false]);
+
+    // The first branch gets taller (a task badge, a second line): nobody changes sides.
+    let first = sheet.nodes[&root_id].children[0];
+    map.get_mut(&first).unwrap().h = 58.0;
+    let moves = arrange(&sheet, LayoutKind::Mindmap, &map);
+    apply_moves(&mut sheet, &moves);
+    assert_eq!(sides(&sheet), before);
+
+    // Clearly lopsided (both branches on the left become very tall): balanced anew.
+    for c in &sheet.nodes[&root_id].children[2..] {
+        map.get_mut(c).unwrap().h = 600.0;
+    }
+    let moves = arrange(&sheet, LayoutKind::Mindmap, &map);
+    apply_moves(&mut sheet, &moves);
+    assert_eq!(sides(&sheet), [true, true, true, false]);
+}
+
 // ---- routing ---------------------------------------------------------------
 
 fn segments_ok(path: &[Point], rects: &[Rect]) -> Result<(), String> {
