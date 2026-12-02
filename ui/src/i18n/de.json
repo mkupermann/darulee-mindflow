@@ -1,5 +1,5 @@
 {
-  "app.title": "Mindmap",
+  "app.title": "D'arulee MindMap",
   "app.untitled": "Ohne Titel",
   "app.loading": "Wird geladen …",
   "app.backendMissing": "Der App-Kern ist nicht erreichbar. Im Browser zuerst den Entwicklungsserver starten: cargo run -p mindmap-session --features devserver --bin devserver",
@@ -26,7 +26,7 @@
   "edge.labelPlaceholder": "Beschriftung",
   "sheet.default": "Blatt",
   "sheet.add": "Blatt hinzufügen",
-  "file.filterName": "Mindmap-Dokument",
+  "file.filterName": "D'arulee-MindMap-Dokument",
   "file.pathPrompt": "Dateipfad (Browser-Modus):",
   "confirm.discard": "Ungesicherte Änderungen verwerfen?",
   "error.command_rejected": "Diese Änderung ist nicht möglich.",

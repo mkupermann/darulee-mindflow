@@ -1,4 +1,4 @@
-# Mindmap
+# D'arulee MindMap
 
 Desktop-App für Mindmaps, Wissensorganisation, BPMN und ArchiMate. Rust-Kern, Tauri 2, React-Oberfläche.
 

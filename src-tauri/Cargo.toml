@@ -1,6 +1,6 @@
 [package]
 name = "mindmap-app"
-description = "Mindmap and modelling app"
+description = "D'arulee MindMap: mind maps, BPMN and ArchiMate"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

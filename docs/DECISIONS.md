@@ -143,6 +143,9 @@ Ein Thema zeigt sein erstes Bild über dem Text (höchstens 240 × 180, Seitenve
 ## 2026-12-02 – Mehrere Wege zu jeder Funktion
 Nach der Usability-Prüfung (`docs/USABILITY.md`): jede Funktion am Thema ist über Kontextmenü (auch Kontextmenütaste/⇧F10), Befehlspalette ⌘K und – wo sinnvoll – Klick auf das Symbol am Thema erreichbar. Die Seitenleiste lässt sich über einen sichtbaren Knopf und ⌘\ einklappen und hinterlässt eine Symbolleiste mit den Reitern.
 
+## 2026-12-02 – Name „D'arulee MindMap“
+Auf Wunsch des Auftraggebers. Angezeigt überall als „D'arulee MindMap“ (Fenster, Menü, Info, Dateidialog). Die App-Kennung ist `com.darulee.mindmap` (vorher `dev.mindmap.app`); macOS führt Einstellungen und Browser-Speicher je Kennung, gemerkte Einstellungen der Entwicklungsversion (Seitenleiste, Export) beginnen deshalb neu. Interne Namen (Crates `mindmap-*`, Dateiendung `.mindmap`) bleiben, weil sie nicht sichtbar sind bzw. bestehende Dateien sonst nicht mehr zugeordnet würden.
+
 ## 2026-12-02 – Export: ein Zeichenweg, PDF mit krilla, Schriften als variable TTF
 - Die Oberfläche zeichnet das Blatt für den Export mit derselben `Canvas`-Komponente wie am Bildschirm (unsichtbar, 100 %, ohne Raster/Auswahl/Griffe) und gibt das SVG an Rust. Bilder verweisen dort auf `asset:<name>`, der Kern bettet sie ein. CSS-Variablen werden beim Serialisieren aufgelöst.
 - PNG/JPG mit `resvg`, PDF mit `krilla` + `krilla-svg` statt `svg2pdf`: `svg2pdf` 0.13 hängt an einer älteren `usvg`-Version und kann nur eine Seite; `krilla` erzeugt mehrseitige PDFs mit eingebetteten, auswählbaren Schriften. `resvg` ist auf 0.47 festgelegt, damit beide denselben `usvg`-Baum nutzen.

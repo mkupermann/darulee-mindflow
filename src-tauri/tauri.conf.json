@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Mindmap",
+  "productName": "D'arulee MindMap",
   "version": "0.1.0",
-  "identifier": "dev.mindmap.app",
+  "identifier": "com.darulee.mindmap",
   "build": {
     "frontendDist": "../ui/dist",
     "devUrl": "http://localhost:5173",
@@ -19,7 +19,7 @@
   "app": {
     "windows": [
       {
-        "title": "Mindmap",
+        "title": "D'arulee MindMap",
         "width": 1280,
         "height": 800,
         "resizable": true,
