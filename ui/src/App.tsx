@@ -46,6 +46,9 @@ import type { ElementInfo } from './generated/ElementInfo'
 import type { Problem } from './generated/Problem'
 import { RecoveryDialog } from './RecoveryDialog'
 import { HelpDialog } from './HelpDialog'
+import { ProjectDialog } from './project/ProjectDialog'
+import { inFolder, PACKED_EXT, PROJECT_KEY, projects } from './project/project'
+import type { ProjectInfo } from './generated/ProjectInfo'
 import { QuickCapture } from './QuickCapture'
 import { Minimap } from './canvas/Minimap'
 import { applyAppearance, setAppearance, storedAppearance, type Appearance } from './appearance'
@@ -157,6 +160,8 @@ export default function App() {
   }
   const [mcpOpen, setMcpOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  const [project, setProject] = useState<ProjectInfo | null>(null)
+  const [projectOpen, setProjectOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
   const [appearance, setAppearanceState] = useState<Appearance>(storedAppearance)
   const [language, setLanguageState] = useState(storedLanguage)
@@ -348,7 +353,14 @@ export default function App() {
         api.recoveryList().then(setRecovery).catch(() => {})
         // The note folder of the last session, if it still exists.
         const lastVault = localStorage.getItem(VAULT_KEY)
-        if (lastVault) vaultApi.open(lastVault).then(setVault).catch(() => localStorage.removeItem(VAULT_KEY))
+        const lastProject = localStorage.getItem(PROJECT_KEY)
+        // The project of the last session brings its notes along; otherwise the note folder alone.
+        if (lastProject) {
+          projects
+            .open(lastProject)
+            .then((st) => (setProject(st.project), vaultApi.list().then(setVault)))
+            .catch(() => localStorage.removeItem(PROJECT_KEY))
+        } else if (lastVault) vaultApi.open(lastVault).then(setVault).catch(() => localStorage.removeItem(VAULT_KEY))
       })
       .catch(() => setBackendMissing(true))
     document.fonts?.ready.then(() => {
@@ -791,7 +803,7 @@ export default function App() {
       const picked = await open({
         multiple: false,
         filters: [
-          { name: t('file.filterAll'), extensions: ['mindmap', 'md', 'markdown', 'opml', 'mm', 'txt', 'bpmn', 'archimate', 'xml'] },
+          { name: t('file.filterAll'), extensions: ['mindmap', PACKED_EXT, 'md', 'markdown', 'opml', 'mm', 'txt', 'bpmn', 'archimate', 'xml'] },
           { name: t('file.filterName'), extensions: ['mindmap'] },
         ],
       })
@@ -800,6 +812,7 @@ export default function App() {
       path = window.prompt(t('file.pathPrompt'))
     }
     if (!path) return
+    if (new RegExp(`\\.${PACKED_EXT}$`, 'i').test(path)) return void unpackProject(path)
     if (/\.mindmap$/i.test(path)) return showDocument(await apply(() => api.open(path)))
     // Other formats are imported into a new, unsaved document and arranged.
     const imported = await apply(() => api.importFile(path, `${t('sheet.default')} 1`))
@@ -811,7 +824,9 @@ export default function App() {
     if (!doc) return
     let path: string | undefined
     if (saveAs || !doc.path) {
-      const suggested = `${doc.document.title || t('app.untitled')}.mindmap`
+      // With a project open, new maps go into its folder unless another place is chosen.
+      const fileName = `${(doc.document.title || t('app.untitled')).replace(/[\\/:*?"<>|]/g, '-')}.mindmap`
+      const suggested = project ? inFolder(project.path, fileName) : fileName
       if (isTauri) {
         const { save } = await import('@tauri-apps/plugin-dialog')
         path = (await save({ defaultPath: suggested, filters: [{ name: t('file.filterName'), extensions: ['mindmap'] }] })) ?? undefined
@@ -821,6 +836,7 @@ export default function App() {
       if (!path) return
     }
     await apply(() => api.save(path))
+    if (project) projects.state().then((st) => setProject(st.project)).catch(() => {})
   }
 
   // Autosave: into the file when it has one (unless switched off), otherwise
@@ -1057,6 +1073,94 @@ export default function App() {
   )
 
   const refreshVault = () => vaultApi.list().then(setVault).catch(() => {})
+
+  // ----- projects: a folder with maps and notes, and its packed form -----
+
+  /** Asks for a folder (folder dialog, or a path prompt in the browser). */
+  const askFolder = async (title: string, preset = ''): Promise<string | null> => {
+    if (isTauri) {
+      const { open } = await import('@tauri-apps/plugin-dialog')
+      const picked = await open({ directory: true, multiple: false, title })
+      return typeof picked === 'string' ? picked : null
+    }
+    return window.prompt(title, preset)
+  }
+
+  const enterProject = async (load: () => Promise<{ project: ProjectInfo | null }>) => {
+    try {
+      const st = await load()
+      setProject(st.project)
+      if (st.project) {
+        localStorage.setItem(PROJECT_KEY, st.project.path)
+        localStorage.setItem(VAULT_KEY, st.project.path)
+      }
+      await refreshVault()
+      return st.project
+    } catch (error) {
+      report(error)
+      return null
+    }
+  }
+
+  const openProjectFolder = async () => {
+    const path = await askFolder(t('project.chooseFolder'), localStorage.getItem(PROJECT_KEY) ?? '')
+    if (path) await enterProject(() => projects.open(path))
+  }
+
+  /** A project file is unpacked into a folder of the user's choice, which then is the project. */
+  const unpackProject = async (file?: string) => {
+    let packed = file ?? null
+    if (!packed) {
+      if (isTauri) {
+        const { open } = await import('@tauri-apps/plugin-dialog')
+        const picked = await open({ multiple: false, filters: [{ name: t('project.fileKind'), extensions: [PACKED_EXT] }] })
+        packed = typeof picked === 'string' ? picked : null
+      } else {
+        packed = window.prompt(t('project.choosePacked'))
+      }
+    }
+    if (!packed) return
+    const target = await askFolder(t('project.chooseTarget'), packed.replace(new RegExp(`\\.${PACKED_EXT}$`, 'i'), ''))
+    if (!target) return
+    const opened = await enterProject(() => projects.unpack(packed, target))
+    if (opened) {
+      toast(t('project.unpacked'), opened.path)
+      setProjectOpen(true)
+    }
+  }
+
+  const packProject = async () => {
+    if (!project) return
+    const path = await askPath(`${(project.name || t('project.title')).replace(/[\\/:*?"<>|]/g, '-')}.${PACKED_EXT}`, t('project.fileKind'), PACKED_EXT)
+    if (!path) return
+    try {
+      // Unsaved changes of the open map belong into the packed project.
+      if (doc?.dirty && doc.path) await apply(() => api.save())
+      const done = await projects.pack(path)
+      toast(`${t('project.packed')} (${done.files} ${t('project.files')})`, done.path)
+    } catch (error) {
+      report(error)
+    }
+  }
+
+  const openProjectMap = async (relative: string) => {
+    if (!project || !(await confirmDiscard())) return
+    setProjectOpen(false)
+    setNotesOpen(false)
+    showDocument(await apply(() => api.open(inFolder(project.path, relative))))
+  }
+
+  /** Opens the project dialog with the folder as it is now (files may have changed outside the app). */
+  const showProject = () => {
+    setProjectOpen(true)
+    if (project) projects.state().then((st) => setProject(st.project)).catch(() => {})
+  }
+
+  const leaveProject = async () => {
+    await projects.close().catch(() => {})
+    localStorage.removeItem(PROJECT_KEY)
+    setProject(null)
+  }
 
   /** Lets the user pick the note folder; returns whether one is open afterwards. */
   const chooseVault = async (): Promise<boolean> => {
@@ -1641,6 +1745,10 @@ export default function App() {
         window.location.reload()
       },
     })),
+    { id: 'project', label: t('project.title'), keywords: 'projekt projektordner projektdatei ordner project folder workspace', run: showProject },
+    { id: 'project-open', label: t('project.openFolder'), keywords: 'projekt ordner öffnen project folder', run: openProjectFolder },
+    { id: 'project-unpack', label: t('project.openPacked'), keywords: 'projektdatei entpacken öffnen mindproject', run: () => unpackProject() },
+    { id: 'project-pack', label: t('project.pack'), keywords: 'projektdatei packen weitergeben archiv mindproject', disabled: !project, run: packProject },
     { id: 'help', label: t('help.open'), shortcut: '?', keywords: 'hilfe tasten tastenkürzel kürzel shortcuts keyboard help erste schritte', run: () => setHelpOpen(true) },
     { id: 'mcp', label: t('mcp.title'), keywords: 'mcp ki ai assistent claude opencode verbinden connect', run: () => setMcpOpen(true) },
     {
@@ -2156,6 +2264,24 @@ export default function App() {
         )}
         {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
         {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+        {projectOpen && (
+          <ProjectDialog
+            key={project?.path ?? 'none'}
+            project={project}
+            currentPath={doc.path}
+            unsaved={doc.dirty || !doc.path}
+            noteFolder={vault.path}
+            onOpenFolder={openProjectFolder}
+            onOpenPacked={() => unpackProject()}
+            onPack={packProject}
+            onOpenMap={openProjectMap}
+            onSaveHere={() => saveDocument(true)}
+            onNotes={() => (setProjectOpen(false), void openNotes())}
+            onRename={(name) => projects.rename(name).then((st) => setProject(st.project)).catch(report)}
+            onLeave={leaveProject}
+            onClose={() => setProjectOpen(false)}
+          />
+        )}
         {quickOpen && (
           <QuickCapture
             target={(focused ?? sheet.roots[0]) ? (sheet.nodes[focused ?? sheet.roots[0]]?.text.split('\n')[0] ?? null) : null}
@@ -2277,6 +2403,9 @@ export default function App() {
       </div>
 
       <footer className="sheetbar">
+        <button className={`project-chip ${project ? 'on' : ''}`} title={project ? `${t('project.title')}: ${project.path}` : t('project.chipHint')} onClick={showProject}>
+          <Icon name="frame" size={14} /> {project ? project.name || t('project.title') : t('project.title')}
+        </button>
         {doc.document.sheets.map((s) =>
           renamingSheet === s.id ? (
             <input

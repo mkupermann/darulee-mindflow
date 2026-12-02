@@ -44,6 +44,7 @@ pub struct AppCatalog {
 }
 
 pub mod media;
+pub mod project;
 pub mod study;
 pub mod templates;
 pub mod vault;
@@ -80,6 +81,8 @@ pub struct Session {
     snapshot_revision: Option<u64>,
     /// The open note folder; kept when another document is opened.
     vault: Option<vault::Vault>,
+    /// The open project folder; its notes are the note folder.
+    project: Option<PathBuf>,
 }
 
 /// Folder for crash-recovery snapshots, set once by the host (app or dev server).
@@ -148,6 +151,7 @@ impl Session {
             instance: mindmap_core::uuid::Uuid::new_v4().simple().to_string(),
             snapshot_revision: None,
             vault: None,
+            project: None,
         }
     }
 
@@ -906,6 +910,61 @@ struct VaultParams {
     node: Option<NodeId>,
 }
 
+/// Project calls: a folder with maps and notes, and its packed form.
+fn project_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Value, ApiError> {
+    let fail = |e: project::ProjectError| ApiError::new("project_failed", e);
+    let state = |s: &Session| -> Result<Value, ApiError> {
+        let info = match &s.project {
+            Some(root) => project::list(root).map_err(fail)?,
+            None => None,
+        };
+        Ok(serde_json::json!({ "project": info }))
+    };
+    let enter = |s: &mut Session, root: &Path| -> Result<(), ApiError> {
+        // The notes of a project are the Markdown files of its folder.
+        s.set_vault(Some(
+            vault::Vault::open(root).map_err(|e| ApiError::new("vault_failed", e))?,
+        ));
+        s.project = Some(root.to_owned());
+        Ok(())
+    };
+    match method {
+        "project_open" => {
+            let root = PathBuf::from(&p.path);
+            project::open(&root).map_err(fail)?;
+            enter(session, &root)?;
+            state(session)
+        }
+        "project_unpack" => {
+            let root = PathBuf::from(&p.to);
+            project::unpack(Path::new(&p.path), &root).map_err(fail)?;
+            enter(session, &root)?;
+            state(session)
+        }
+        "project_close" => {
+            session.project = None;
+            state(session)
+        }
+        "project_rename" => {
+            let root = session
+                .project
+                .clone()
+                .ok_or_else(|| ApiError::new("no_project", "no project is open"))?;
+            project::rename(&root, &p.name).map_err(fail)?;
+            state(session)
+        }
+        "project_pack" => {
+            let root = session
+                .project
+                .clone()
+                .ok_or_else(|| ApiError::new("no_project", "no project is open"))?;
+            let files = project::pack(&root, Path::new(&p.path)).map_err(fail)?;
+            Ok(serde_json::json!({ "files": files, "path": p.path }))
+        }
+        _ => state(session),
+    }
+}
+
 /// Note folder calls that answer with data instead of the document.
 fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Value, ApiError> {
     let fail = |e: vault::VaultError| ApiError::new("vault_failed", e);
@@ -1111,6 +1170,15 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             let sizes: mindmap_notation::Sizes =
                 p.sizes.iter().map(|(k, v)| (*k, (v.w, v.h))).collect();
             Ok(serde_json::to_value(mindmap_notation::check(sheet, &sizes)).expect("serializes"))
+        }
+        "project_open" | "project_unpack" | "project_close" | "project_rename" | "project_pack"
+        | "project_state" => {
+            let p: VaultParams = if p.is_null() {
+                VaultParams::default()
+            } else {
+                params(p)?
+            };
+            project_call(session, method, p)
         }
         "vault_open" | "vault_close" | "vault_list" | "vault_read" | "vault_write"
         | "vault_create" | "vault_delete" | "vault_search" => {

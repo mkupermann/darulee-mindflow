@@ -105,3 +105,20 @@ Beim Öffnen wird eine ältere Version schrittweise auf die aktuelle gehoben. Ei
 ## Speichern
 
 Es wird in `.<name>.tmp-<pid>` im selben Verzeichnis geschrieben, auf die Platte synchronisiert und dann per `rename` an die Zielstelle verschoben. Bei einem Fehler bleibt die vorherige Datei unverändert, und die temporäre Datei wird entfernt.
+
+## Projektordner und Projektdatei
+
+Neben der einzelnen `.mindmap`-Datei gibt es zwei Formen, die mehrere Maps und Notizen zusammenhalten.
+
+**Projektordner.** Ein gewöhnlicher Ordner. Er wird zum Projekt durch die Datei `.darulee/project.json`:
+
+```json
+{ "version": 1, "name": "Kundenprojekt" }
+```
+
+Alles Weitere ergibt sich aus dem Inhalt des Ordners und wird nicht in der Datei geführt: Maps sind alle `.mindmap`-Dateien (auch in Unterordnern), Notizen alle `.md`-Dateien. Der Projektordner ist zugleich der Notizordner. Versteckte Ordner (Name beginnt mit `.`) und `node_modules` gehören nicht zum Projekt; `.darulee` ist die Ausnahme. Wer den Ordner mit Obsidian öffnet, sieht dieselben Notizen.
+
+**Projektdatei** (`.mindproject`). Ein ZIP-Archiv mit dem Inhalt des Projektordners in derselben Struktur, einschließlich `.darulee/project.json`. Andere Projektdateien im Ordner werden nicht mit eingepackt, Verknüpfungen (Symlinks) auch nicht. Die App arbeitet nie in der Projektdatei: Beim Öffnen wird sie in einen leeren Ordner entpackt, der danach der Projektordner ist. Geprüft wird vor dem Schreiben, dass das Archiv eine `project.json` enthält, dass kein Pfad den Zielordner verlässt und dass Zahl und Größe der Einträge die Grenzen einhalten (50 000 Einträge, 8 GB entpackt).
+
+Geschrieben wird wie bei Dokumenten erst in eine temporäre Datei, die dann umbenannt wird.
+

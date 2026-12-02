@@ -43,6 +43,12 @@ python3 scripts/ui_check.py /tmp/ui-check                            # Terminal 
 | Alle Befehle / Hilfe mit allen Kürzeln | ⌘K / ? |
 | Sprache, Erscheinungsbild | ⌘K → „Sprache“ bzw. „Erscheinungsbild“ |
 
+## Ablage: Datei, Projektordner, Projektdatei
+
+- **Einzelne Datei** (`.mindmap`): eine Map mit allen Bildern und Aufnahmen.
+- **Projektordner**: ein gewöhnlicher Ordner mit mehreren Maps und Markdown-Notizen; `.darulee/project.json` macht ihn zum Projekt. Öffnen über den Knopf „Projekt“ links unten oder ⌘K → „Projektordner öffnen“.
+- **Projektdatei** (`.mindproject`): der gepackte Projektordner zum Weitergeben. Beim Öffnen wird sie in einen leeren Ordner entpackt.
+
 ## Assistenten (MCP)
 
 In der App: ⌘K → „Assistenten verbinden (MCP)“ → einschalten. Der Dialog zeigt die fertige Konfiguration für Claude Desktop (stdio-Brücke: App-Programm mit `--mcp-stdio`), OpenCode und Claude Code (HTTP mit Schlüssel). Der Server lauscht nur auf `127.0.0.1:47431`.
