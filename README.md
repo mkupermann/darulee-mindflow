@@ -54,3 +54,12 @@ python3 scripts/ux_audit.py        # Belege: ux/out/shots, report.json, summary.
 ```
 
 Danach einen Agenten mit dem Auftrag aus `ux/EXPERT.md` starten; er schreibt das Gutachten nach `ux/out/REVIEW.md`.
+
+## Lizenz / License
+
+**Deutsch.** D'arulee MindMap steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE.md). Private Nutzung, Lernen, Forschung und die Nutzung durch gemeinnützige Organisationen, Bildungseinrichtungen und Behörden sind erlaubt. Jede geschäftliche oder sonst kommerzielle Nutzung ist ohne gesonderte Lizenz nicht gestattet. Eine kommerzielle Lizenz gibt es auf Anfrage beim Rechteinhaber (über ein Issue in diesem Repository). Der Quelltext ist einsehbar, die App ist aber keine Open-Source-Software im Sinne der OSI. Maßgeblich ist allein der englische Lizenztext.
+
+**English.** D'arulee MindMap is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and government bodies are permitted. Any business or other commercial use requires a separate licence, available on request from the copyright holder (open an issue in this repository). The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding.
+
+Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
+

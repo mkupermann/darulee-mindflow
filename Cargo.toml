@@ -5,7 +5,8 @@ members = ["crates/core", "crates/layout", "crates/notation", "crates/io", "crat
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "MIT"
+license = "PolyForm-Noncommercial-1.0.0"
+publish = false
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
