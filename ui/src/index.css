@@ -1831,3 +1831,133 @@ label.inline {
     animation: none;
   }
 }
+
+.mini.primary {
+  border-color: var(--selection);
+  background: var(--selection);
+  color: #fff;
+}
+
+.mini.primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+  background: var(--selection);
+}
+
+.export-dialog {
+  position: absolute;
+  top: 8vh;
+  left: 50%;
+  width: min(860px, 94vw);
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(-50%);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.25);
+}
+
+.export-dialog header,
+.export-dialog footer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+}
+
+.export-dialog header {
+  border-bottom: 1px solid var(--border);
+  justify-content: space-between;
+}
+
+.export-dialog footer {
+  border-top: 1px solid var(--border);
+}
+
+.export-dialog footer .spacer {
+  flex: 1;
+}
+
+.export-dialog h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.export-dialog h3 {
+  margin: 14px 0 6px;
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.export-body {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  gap: 16px;
+  padding: 12px 16px;
+  overflow: auto;
+}
+
+.export-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 30px;
+  font-size: 13px;
+}
+
+.export-row select {
+  width: 190px;
+}
+
+.export-content {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px 12px;
+  font-size: 13px;
+}
+
+.export-content.disabled {
+  opacity: 0.5;
+}
+
+.export-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.export-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 360px;
+  padding: 16px;
+  border-radius: 8px;
+  background: var(--hover);
+}
+
+.export-preview img {
+  max-width: 100%;
+  max-height: 52vh;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
+  background-image: linear-gradient(45deg, #eee 25%, transparent 25%), linear-gradient(-45deg, #eee 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #eee 75%), linear-gradient(-45deg, transparent 75%, #eee 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+
+.export-summary {
+  margin-top: 10px;
+}
+
+.export-md-hint {
+  max-width: 360px;
+  font-size: 13px;
+  line-height: 1.5;
+}

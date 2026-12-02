@@ -7,6 +7,7 @@ license.workspace = true
 [dependencies]
 base64 = "0.23.1"
 mindmap-core = { version = "0.1.0", path = "../core" }
+mindmap-export = { version = "0.1.0", path = "../export" }
 mindmap-io = { version = "0.1.0", path = "../io" }
 mindmap-layout = { version = "0.1.0", path = "../layout" }
 serde = { version = "1.0.229", features = ["derive"] }

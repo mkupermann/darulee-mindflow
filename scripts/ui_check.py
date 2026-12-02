@@ -145,6 +145,13 @@ def main() -> int:
         record_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[export] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[export] {e}"))
+        export_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -834,6 +841,78 @@ def record_scenario(page, errors):
     check(fill.get("type") == "image" and fill.get("fit") == "cover", f"image fill set: {fill}")
     check(page.locator("[data-node] pattern image").count() >= 1, "image fill is drawn")
     page.screenshot(path=str(OUT / "record-04-image-fill.png"))
+
+
+def export_scenario(page, errors):
+    import tempfile
+    import zlib
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[export] {what}")
+
+    out = Path(tempfile.mkdtemp(prefix="mindmap-export-"))
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    sh = core_state(page)["document"]["sheets"][0]
+    root = sh["roots"][0]
+    page.evaluate(
+        """([s, r]) => fetch('http://127.0.0.1:5174/rpc', {method:'POST', body: JSON.stringify({method:'execute', params:{command:{type:'batch', commands:[
+          {type:'add_node', sheet:s, node:'00000000-0000-4000-8000-000000000001', parent:r, index:0, text:'Ziele', position:{x:0,y:0}},
+          {type:'set_note', sheet:s, node:'00000000-0000-4000-8000-000000000001', note:'Mehr **Umsatz**'},
+          {type:'set_tags', sheet:s, node:'00000000-0000-4000-8000-000000000001', tags:['wichtig']},
+        ]}}})})""",
+        [sh["id"], root],
+    )
+    page.get_by_label("Anordnung").select_option("free")
+    page.get_by_label("Anordnung").select_option("mindmap")
+    page.wait_for_timeout(400)
+
+    page.keyboard.press(f"{MOD}+e")
+    page.wait_for_selector(".export-dialog img", timeout=10000)
+    check("2 Seiten" in page.locator(".export-summary").inner_text(), "PDF preview with map and detail page")
+    page.screenshot(path=str(OUT / "export-01-dialog.png"))
+    page.get_by_label("Seitenformat").select_option("a3")
+    page.get_by_label("Ausrichtung").select_option("portrait")
+    page.wait_for_timeout(400)
+
+    def run(fmt_label, name):
+        if not page.locator(".export-dialog").count():
+            page.keyboard.press(f"{MOD}+e")
+            page.wait_for_selector(".export-dialog")
+        page.locator(".export-dialog").get_by_role("radio", name=fmt_label, exact=True).click()
+        page.wait_for_timeout(500)
+        page.once("dialog", lambda d: d.accept(str(out / name)))
+        page.get_by_role("button", name="Exportieren …", exact=True).click()
+        page.wait_for_function("document.querySelector('.export-dialog') === null")
+        for _ in range(50):
+            if (out / name).exists():
+                break
+            page.wait_for_timeout(100)
+        page.wait_for_timeout(200)
+        return out / name
+
+    pdf = run("PDF", "karte.pdf").read_bytes()
+    check(pdf.startswith(b"%PDF"), "PDF written")
+    png = run("PNG", "karte.png").read_bytes()
+    check(png.startswith(b"\x89PNG"), "PNG written")
+    import struct
+    w, h = struct.unpack(">II", png[16:24])
+    check((w, h) == (3508, 4961), f"PNG on A3 portrait at 300 dpi: {w}×{h}")
+    check(run("JPG", "karte.jpg").read_bytes()[:2] == b"\xff\xd8", "JPG written")
+    svg = run("SVG", "karte.svg").read_text()
+    check(svg.startswith("<svg") and "Ziele" in svg and "data-node" not in svg, "SVG is clean and standalone")
+    page.keyboard.press(f"{MOD}+e")
+    page.wait_for_selector(".export-dialog")
+    page.locator(".export-dialog").get_by_role("radio", name="Markdown", exact=True).click()
+    page.get_by_label("Schlagworte").uncheck()
+    md = run("Markdown", "karte.md").read_text()
+    check(md.startswith("# Zentrales Thema") and "## Ziele" in md and "Mehr **Umsatz**" in md and "#wichtig" not in md, f"Markdown with chosen contents: {md!r}")
+    page.keyboard.press(f"{MOD}+e")
+    page.wait_for_selector(".export-dialog")
+    check(page.locator(".export-dialog").get_by_role("radio", name="Markdown", exact=True).get_attribute("aria-checked") == "true" and not page.get_by_label("Schlagworte").is_checked(), "export settings are remembered")
+    page.keyboard.press("Escape")
 
 
 if __name__ == "__main__":

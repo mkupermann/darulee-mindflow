@@ -27,6 +27,8 @@ import { DetailsPanel, type DetailsFocus } from './knowledge/DetailsPanel'
 import { prepareAttachment } from './media/attach'
 import { canRecord, startRecording, type Recorder, type RecordKind } from './media/record'
 import { RecordingBar } from './media/RecordingBar'
+import { ExportDialog } from './export/ExportDialog'
+import { EXTENSIONS, runExport, type ExportSettings } from './export/exporter'
 import { Outline } from './knowledge/Outline'
 import { PeoplePanel } from './knowledge/PeoplePanel'
 import { isEmpty, parseQuery, search, withAncestors, type Hit } from './knowledge/query'
@@ -73,6 +75,7 @@ export default function App() {
   const setEditing = editingStore.set
   const [panMode, setPanMode] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [exportOpen, setExportOpen] = useState(false)
   const [recording, setRecording] = useState<{ recorder: Recorder; sheet: string; node: string } | null>(null)
   const [fontsReady, setFontsReady] = useState(0)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -517,6 +520,28 @@ export default function App() {
     await apply(() => api.save(path))
   }
 
+  const exportTo = async (settings: ExportSettings) => {
+    if (!doc || !sheet) return
+    setExportOpen(false)
+    const ext = EXTENSIONS[settings.format]
+    const base = (settings.scope === 'branch' && focused ? sheet.nodes[focused]?.text.split('\n')[0] : '') || doc.document.title || sheet.name || t('app.untitled')
+    const suggested = `${base.replace(/[\\/:*?"<>|]/g, '-')}.${ext}`
+    let path: string | null
+    if (isTauri) {
+      const { save } = await import('@tauri-apps/plugin-dialog')
+      path = await save({ defaultPath: suggested, filters: [{ name: t(`export.fmt.${settings.format}`), extensions: [ext] }] })
+    } else {
+      path = window.prompt(t('file.pathPrompt'), `/tmp/${suggested}`)
+    }
+    if (!path) return
+    try {
+      const files = await runExport(settings, { doc, sheet, routes, focused }, path)
+      toast(t('export.done'), files.join('\n'))
+    } catch (error) {
+      report(error)
+    }
+  }
+
   const addSheet = async () => {
     if (!doc) return
     const id = newId()
@@ -840,6 +865,7 @@ export default function App() {
         if (k === 'i') return handled(), toggleTopicStyle('italic')
         if (k === 'u') return handled(), toggleTopicStyle('underline')
         if (k === 's') return handled(), saveDocument(e.shiftKey)
+        if (k === 'e') return handled(), setExportOpen(true)
         if (k === 'o') return handled(), openDocument()
         if (k === 'n') return handled(), newDocument()
         if (k === 'l') return handled(), connect()
@@ -941,6 +967,7 @@ export default function App() {
     ...catalog?.document_templates.map((d) => ({ id: `new-${d.id}`, label: `${t('newDoc.title')}: ${locale === 'de' ? d.name_de : d.name_en}`, run: () => newDocument(d.id) })) ?? [],
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
+    { id: 'export', label: t('export.title'), shortcut: '⌘E', keywords: 'export pdf png jpg bild markdown drucken print svg', run: () => setExportOpen(true) },
     { id: 'save-as', label: t('palette.saveAs'), shortcut: '⇧⌘S', run: () => saveDocument(true) },
     { id: 'undo', label: plain('toolbar.undo'), shortcut: '⌘Z', disabled: !doc.can_undo, run: () => apply(api.undo) },
     { id: 'redo', label: plain('toolbar.redo'), shortcut: '⇧⌘Z', disabled: !doc.can_redo, run: () => apply(api.redo) },
@@ -1027,6 +1054,7 @@ export default function App() {
           )}
           {button('open', 'toolbar.open', openDocument)}
           {button('save', 'toolbar.save', () => saveDocument())}
+          {button('export', 'toolbar.export', () => setExportOpen(true))}
         </div>
         <div className="group">
           {button('undo', 'toolbar.undo', () => apply(api.undo), !doc.can_undo)}
@@ -1221,6 +1249,9 @@ export default function App() {
         </>
         )}
 
+        {exportOpen && sheet && doc && (
+          <ExportDialog ctx={{ doc, sheet, routes, focused }} onExport={exportTo} onClose={() => setExportOpen(false)} />
+        )}
         {recording && (
           <RecordingBar
             recorder={recording.recorder}

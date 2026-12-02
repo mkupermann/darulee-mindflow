@@ -112,6 +112,8 @@ export const api = {
   appendRecording: async (id: string, chunk: Blob) => rpc<null>('append_recording', { id, data: await toBase64(chunk) }),
   finishRecording: (id: string) => rpc<{ asset: string; size: number }>('finish_recording', { id }),
   cancelRecording: (id: string) => rpc<null>('cancel_recording', { id }),
+  /** Writes an export file (see `export` in the session); returns the files written. */
+  exportFile: (params: Record<string, unknown>) => rpc<{ files: string[] }>('export', params),
   saveAsset: (asset: string, path: string) => rpc<null>('save_asset', { asset, path }),
   open: (path: string) => rpc('open', { path }),
   save: (path?: string) => rpc('save', { path: path ?? null }),

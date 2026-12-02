@@ -334,6 +334,50 @@ struct RecordingParams {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum ExportFormat {
+    Png,
+    Jpg,
+    Pdf,
+    Svg,
+    Markdown,
+}
+
+#[derive(Deserialize)]
+struct ExportParams {
+    format: ExportFormat,
+    path: PathBuf,
+    /// The drawing (PNG, JPG, SVG), from the UI's renderer.
+    #[serde(default)]
+    svg: String,
+    /// One SVG per page (PDF), each sized in points.
+    #[serde(default)]
+    pages: Vec<String>,
+    /// Pixels per drawing unit (PNG, JPG).
+    #[serde(default = "one")]
+    scale: f32,
+    #[serde(default = "jpeg_quality")]
+    quality: u8,
+    /// Markdown: sheets in order; branch limits it to one subtree.
+    #[serde(default)]
+    sheets: Vec<SheetId>,
+    #[serde(default)]
+    branch: Option<NodeId>,
+    #[serde(default)]
+    content: mindmap_export::ExportContent,
+    #[serde(default)]
+    locale: String,
+}
+
+fn one() -> f32 {
+    1.0
+}
+
+fn jpeg_quality() -> u8 {
+    90
+}
+
+#[derive(Deserialize)]
 struct BeginRecordingParams {
     extension: String,
 }
@@ -394,6 +438,7 @@ pub fn catalog() -> AppCatalog {
 /// | `routes` | `{ sheet, sizes }` – returns `{ edge id: [points] }` for orthogonal cross-links |
 /// | `add_asset` | `{ data (base64), extension }` – returns `{ asset }` |
 /// | `save_asset` | `{ asset, path }` – writes the bytes to a file |
+/// | `export` | `{ format, path, svg?, pages?, scale?, quality?, sheets?, branch?, content?, locale? }` – returns `{ files }` |
 /// | `begin_recording` | `{ extension }` – returns `{ id }` |
 /// | `append_recording` | `{ id, data (base64) }` |
 /// | `finish_recording` | `{ id }` – returns `{ asset, size }` |
@@ -410,6 +455,11 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
                 .decode(p.data.as_bytes())
                 .map_err(|e| ApiError::new("bad_request", e))?;
             Ok(serde_json::json!({ "asset": session.add_asset(bytes, &p.extension) }))
+        }
+        "export" => {
+            let p: ExportParams = params(p)?;
+            let files = export(session, p)?;
+            Ok(serde_json::json!({ "files": files }))
         }
         "begin_recording" => {
             let p: BeginRecordingParams = params(p)?;
@@ -514,4 +564,95 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
         other => return Err(ApiError::new("unknown_method", other)),
     }
     Ok(session.state())
+}
+
+/// The renderer loads fonts once; that takes a moment.
+fn renderer() -> &'static mindmap_export::Renderer {
+    static R: std::sync::OnceLock<mindmap_export::Renderer> = std::sync::OnceLock::new();
+    R.get_or_init(mindmap_export::Renderer::new)
+}
+
+/// Writes an export; returns the paths of all files written.
+fn export(session: &Session, p: ExportParams) -> Result<Vec<PathBuf>, ApiError> {
+    use mindmap_export::Raster;
+    let fail = |e: &dyn std::fmt::Display| ApiError::new("export_failed", e);
+    let assets = |name: &str| session.asset(name).map(<[u8]>::to_vec);
+    let write = |path: &Path, bytes: &[u8]| std::fs::write(path, bytes).map_err(|e| fail(&e));
+    match p.format {
+        ExportFormat::Png | ExportFormat::Jpg => {
+            let format = if matches!(p.format, ExportFormat::Png) {
+                Raster::Png
+            } else {
+                Raster::Jpeg { quality: p.quality }
+            };
+            let bytes = renderer()
+                .raster(&p.svg, &assets, p.scale, format)
+                .map_err(|e| fail(&e))?;
+            write(&p.path, &bytes)?;
+        }
+        ExportFormat::Pdf => {
+            let bytes = renderer().pdf(&p.pages, &assets).map_err(|e| fail(&e))?;
+            write(&p.path, &bytes)?;
+        }
+        ExportFormat::Svg => write(&p.path, inline_assets(&p.svg, &assets).as_bytes())?,
+        ExportFormat::Markdown => {
+            let stem = p
+                .path
+                .file_stem()
+                .and_then(|s| s.to_str())
+                .unwrap_or("export")
+                .to_string();
+            let dir_name = format!("{stem}-assets");
+            let (md, used) = mindmap_export::markdown(
+                session.editor.document(),
+                &mindmap_export::MarkdownOptions {
+                    sheets: &p.sheets,
+                    branch: p.branch,
+                    content: &p.content,
+                    asset_dir: &dir_name,
+                    locale: &p.locale,
+                },
+            );
+            write(&p.path, md.as_bytes())?;
+            let mut files = vec![p.path.clone()];
+            if !used.is_empty() {
+                let dir = p.path.with_file_name(&dir_name);
+                std::fs::create_dir_all(&dir).map_err(|e| fail(&e))?;
+                for name in used {
+                    if let Some(bytes) = session.asset(&name) {
+                        let f = dir.join(&name);
+                        write(&f, bytes)?;
+                        files.push(f);
+                    }
+                }
+            }
+            return Ok(files);
+        }
+    }
+    Ok(vec![p.path])
+}
+
+/// A self-contained SVG: `asset:` image references become data URLs.
+fn inline_assets(svg: &str, assets: &dyn Fn(&str) -> Option<Vec<u8>>) -> String {
+    use base64::Engine;
+    let mut out = String::with_capacity(svg.len());
+    let mut rest = svg;
+    while let Some(i) = rest.find("\"asset:") {
+        out.push_str(&rest[..=i]);
+        let after = &rest[i + 7..];
+        let end = after.find('"').unwrap_or(after.len());
+        let name = &after[..end];
+        match assets(name) {
+            Some(bytes) => {
+                out.push_str("data:");
+                out.push_str(mime_for(name));
+                out.push_str(";base64,");
+                out.push_str(&base64::engine::general_purpose::STANDARD.encode(bytes));
+            }
+            None => out.push_str(&rest[i + 1..i + 7 + end]),
+        }
+        rest = &after[end..];
+    }
+    out.push_str(rest);
+    out
 }

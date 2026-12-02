@@ -143,6 +143,14 @@ Ein Thema zeigt sein erstes Bild über dem Text (höchstens 240 × 180, Seitenve
 ## 2026-12-02 – Mehrere Wege zu jeder Funktion
 Nach der Usability-Prüfung (`docs/USABILITY.md`): jede Funktion am Thema ist über Kontextmenü (auch Kontextmenütaste/⇧F10), Befehlspalette ⌘K und – wo sinnvoll – Klick auf das Symbol am Thema erreichbar. Die Seitenleiste lässt sich über einen sichtbaren Knopf und ⌘\ einklappen und hinterlässt eine Symbolleiste mit den Reitern.
 
+## 2026-12-02 – Export: ein Zeichenweg, PDF mit krilla, Schriften als variable TTF
+- Die Oberfläche zeichnet das Blatt für den Export mit derselben `Canvas`-Komponente wie am Bildschirm (unsichtbar, 100 %, ohne Raster/Auswahl/Griffe) und gibt das SVG an Rust. Bilder verweisen dort auf `asset:<name>`, der Kern bettet sie ein. CSS-Variablen werden beim Serialisieren aufgelöst.
+- PNG/JPG mit `resvg`, PDF mit `krilla` + `krilla-svg` statt `svg2pdf`: `svg2pdf` 0.13 hängt an einer älteren `usvg`-Version und kann nur eine Seite; `krilla` erzeugt mehrseitige PDFs mit eingebetteten, auswählbaren Schriften. `resvg` ist auf 0.47 festgelegt, damit beide denselben `usvg`-Baum nutzen.
+- Die vier mitgelieferten Schriften liegen zusätzlich als variable TTF (Google Fonts, OFL) in `crates/export/fonts`; `fontdb` liest kein WOFF2. `resvg` 0.47 wählt die Strichstärke variabler Schriften nur über `font-variation-settings`, deshalb setzt der Export dieses Attribut zu jedem `font-weight`. Systemschriften dienen nur als Ersatz für fehlende Zeichen; Kästchen für Aufgaben werden deshalb gezeichnet statt als Zeichen gesetzt.
+- Seiten entstehen in der Oberfläche (Maße in Punkt): Karte eingepasst oder gekachelt in Originalgröße (1 px = 0,75 pt), danach Detailseiten (Gliederung mit Notizen, Aufgaben, Personen, Links, Schlagworten, Bildern). Text wird dort mit denselben Schriftmetriken umbrochen wie am Bildschirm.
+- Markdown entsteht in Rust aus dem Modell: Ebenen 0–2 als Überschriften, tiefer als Liste; Überschriften in Notizen werden unter die Themenüberschrift verschoben; Anhänge werden in `<Name>-assets/` neben die Datei kopiert.
+- Exporteinstellungen werden im Browser-Speicher gemerkt, nicht im Dokument.
+
 ## 2026-12-02 – Frei verschieben in automatischen Layouts durch Anheften
 Auf Wunsch des Auftraggebers: Ein gezogenes Thema (samt Zweig) bleibt genau dort, wo es abgelegt wird, auch auf der anderen Seite. `Node.pinned` markiert es; das Layout lässt angeheftete Themen stehen, ordnet nur ihren Teilbaum um sie herum an (weg vom Elternthema) und lässt die Geschwister nachrücken. Ziehen auf ein Thema hängt weiterhin um und löst das Anheften. „Automatisch anordnen“ (Kontextmenü, ⌘K) hebt es auf. Das frühere Umsortieren durch Ziehen entfällt, weil es dem Wunsch „überall hin“ widersprach. Angeheftete Themen sind von der Überschneidungsgarantie ausgenommen – die Position ist eine bewusste Entscheidung des Nutzers.
 

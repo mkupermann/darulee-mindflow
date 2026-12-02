@@ -95,10 +95,19 @@
 - Behoben: Base64 für Blobs, deren MIME-Typ ein Komma enthält (`video/webm;codecs=vp9,opus`).
 - Tests: Sitzung +1, Ende-zu-Ende +8 (insgesamt 99, mit simulierter Kamera/Mikrofon in Chromium).
 
+### Export (Auftrag 2026-12-02, Teil von Meilenstein 8 vorgezogen)
+- Dialog „Exportieren“ (⌘E, Werkzeugleiste, ⌘K) mit Vorschau der ersten Seite und Seitenzahl/Pixelmaß.
+- Formate: PDF (mehrseitig, Text auswählbar, Schriften eingebettet), PNG (transparent möglich), JPG (Qualität), SVG (eigenständig, Bilder eingebettet), Markdown (mit Anhang-Ordner).
+- Umfang: aktuelles Blatt, alle Blätter (PDF/Markdown), ausgewählter Zweig.
+- Seite: A3, A4, A5, US Letter, US Legal oder an Inhalt anpassen; Hoch/Quer/automatisch; Rand; Karte eingepasst oder gekachelt in Originalgröße; Titel und Seitenzahlen. Bilder auf Papier mit 72–600 dpi, sonst 1–4×.
+- Inhalte (PDF-Detailseiten, Markdown): Notizen, Anhänge und Bilder, Aufgaben, Personen, Links, Schlagworte, eingeklappte Zweige.
+- Neues Crate `crates/export` (resvg, krilla); Sitzung: Methode `export`.
+- Tests: Export-Crate 6, Sitzung +1, Vitest +5, Ende-zu-Ende +9 (insgesamt 107).
+
 ## Als Nächstes
-1. Export: Markdown, PDF, JPG/PNG mit Seitenformat und Auswahl der Inhalte (Notizen, Anhänge, Personen, Aufgaben, Links, Schlagworte).
-2. Umbenennung in „D'arulee MindMap“.
-3. MCP-Server in der App.
+1. Umbenennung in „D'arulee MindMap“.
+2. MCP-Server in der App.
+3. Übrige Formate aus Meilenstein 8 (OPML, FreeMind, HTML, Import).
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -108,6 +117,8 @@
 - keine
 
 ## Nicht geprüft
+- Export in der echten App (Sichern-Dialog von Tauri) nicht durchgeklickt; im Browser-Modus mit Pfadabfrage geprüft. PDF-Darstellung nur mit `pdftoppm` angesehen, nicht in Acrobat/Vorschau.
+- Export großer Karten (Grenze 16 384 px je Kante für PNG/JPG) nicht gemessen.
 - Aufnahme in der echten App (WKWebView): Bildschirmaufnahme per `getDisplayMedia` braucht neuere macOS-Versionen; die App meldet dann „wird hier nicht unterstützt“. Nur in Chromium mit simulierten Geräten geprüft; Bildschirmaufnahme gar nicht automatisch.
 - Anhänge liegen im Kern im Arbeitsspeicher; die Aufnahme selbst wird beim Aufnehmen auf die Platte gestreamt, erst beim Beenden geladen.
 - Bildfüllungen (`fill: image`) für Themen und Hintergrund: im Modell vorhanden, Darstellung folgt mit den Medien (Meilenstein 6).

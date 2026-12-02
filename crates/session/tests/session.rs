@@ -309,3 +309,72 @@ fn recordings_stream_to_disk_and_become_assets() {
     mindmap_session::dispatch(&mut s, "cancel_recording", json!({ "id": id })).unwrap();
     assert!(mindmap_session::dispatch(&mut s, "finish_recording", json!({ "id": id })).is_err());
 }
+
+#[test]
+fn exports_markdown_with_assets_png_jpg_svg_and_pdf() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = session();
+    let st = s.state();
+    let sheet = st.document.sheets[0].id;
+    let root = st.document.sheets[0].roots[0];
+    // 1×1 PNG
+    let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
+    let asset = mindmap_session::dispatch(
+        &mut s,
+        "add_asset",
+        json!({ "data": png, "extension": "png" }),
+    )
+    .unwrap()["asset"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let att = json!({ "id": mindmap_core::AttachmentId::new(), "kind": "image", "asset": asset, "file_name": "bild.png",
+        "mime_type": "image/png", "size": 70, "duration_ms": null, "width": 1, "height": 1 });
+    dispatch(&mut s, "execute", json!({ "command": { "type": "add_attachment", "sheet": sheet, "node": root, "index": 0, "attachment": att } })).unwrap();
+
+    let md = dir.path().join("Karte.md");
+    let r = mindmap_session::dispatch(
+        &mut s,
+        "export",
+        json!({ "format": "markdown", "path": md, "sheets": [sheet], "locale": "de" }),
+    )
+    .unwrap();
+    assert_eq!(r["files"].as_array().unwrap().len(), 2);
+    let text = std::fs::read_to_string(&md).unwrap();
+    assert!(
+        text.contains(&format!("![bild.png](<Karte-assets/{asset}>)")),
+        "{text}"
+    );
+    assert!(dir.path().join("Karte-assets").join(&asset).exists());
+
+    let svg = format!(
+        r#"<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><image href="asset:{asset}" width="10" height="10"/></svg>"#
+    );
+    for (format, name, magic) in [
+        ("png", "a.png", &b"\x89PNG"[..]),
+        ("jpg", "a.jpg", &b"\xFF\xD8"[..]),
+        ("svg", "a.svg", &b"<svg"[..]),
+    ] {
+        let path = dir.path().join(name);
+        mindmap_session::dispatch(
+            &mut s,
+            "export",
+            json!({ "format": format, "path": path, "svg": svg, "scale": 2 }),
+        )
+        .unwrap();
+        assert!(std::fs::read(&path).unwrap().starts_with(magic), "{format}");
+    }
+    assert!(
+        std::fs::read_to_string(dir.path().join("a.svg"))
+            .unwrap()
+            .contains("href=\"data:image/png;base64,iVBOR")
+    );
+    let pdf = dir.path().join("a.pdf");
+    mindmap_session::dispatch(
+        &mut s,
+        "export",
+        json!({ "format": "pdf", "path": pdf, "pages": [svg, svg] }),
+    )
+    .unwrap();
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+}

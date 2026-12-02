@@ -1,0 +1,23 @@
+[package]
+name = "mindmap-export"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
+krilla = { version = "0.8.2", default-features = false, features = ["raster-images", "simple-text"] }
+krilla-svg = { version = "0.8.1", default-features = false }
+mindmap-core = { version = "0.1.0", path = "../core" }
+resvg = { version = "=0.47.0", default-features = false, features = ["memmap-fonts", "raster-images", "system-fonts", "text"] }
+serde = { version = "1.0.229", features = ["derive"] }
+thiserror = "2.0.21"
+ts-rs = { version = "12.0.1", features = ["uuid-impl"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+lopdf = "0.47.0"
+resvg = { version = "=0.47.0", default-features = false }

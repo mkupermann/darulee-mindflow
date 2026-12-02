@@ -71,6 +71,8 @@ interface Props {
   onToggleCollapse: (id: string) => void
   onCreateAt: (world: Vec) => void
   children?: React.ReactNode
+  /** Drawing for a file: no grid, optionally no background. */
+  forExport?: { transparent: boolean }
 }
 
 type Interaction =
@@ -635,8 +637,8 @@ export function Canvas(props: Props) {
           {edgeDefs}
           {frameDefs}
         </defs>
-        <rect width={vp.width} height={vp.height} fill={background === 'none' ? '#ffffff' : background} />
-        {sheetStyle.grid !== 'none' && <rect width={vp.width} height={vp.height} fill="url(#grid)" />}
+        {!props.forExport?.transparent && <rect width={vp.width} height={vp.height} fill={background === 'none' ? '#ffffff' : background} />}
+        {sheetStyle.grid !== 'none' && !props.forExport && <rect width={vp.width} height={vp.height} fill="url(#grid)" />}
 
         <g className="frames">
           {frames.map(({ f, style, screen, titleH }) => {
