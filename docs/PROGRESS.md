@@ -2,7 +2,7 @@
 
 ## Stand
 
-**Aktueller Meilenstein:** 3 – Formatierung (noch nicht begonnen)
+**Aktueller Meilenstein:** 4 – Layout (noch nicht begonnen)
 
 ### Meilenstein 0 – Gerüst: fertig (2026-12-02)
 - Cargo-Workspace (Edition 2024): `crates/{core,layout,notation,io}` (Pakete `mindmap-*`), `src-tauri` (Paket `mindmap-app`).
@@ -40,11 +40,21 @@
 - Echte Tauri-App unter macOS geprüft per Fernsteuerung + Protokoll: Tab, Tippen, Enter, ⌘Z, ⇧⌘Z kommen korrekt an; ⌘Z nimmt neues Thema samt Text in einem Schritt zurück; Fenstertitel stimmt.
 - Behobene Fehler aus der Ansichtsprüfung: verlorene Zeichen nach Tab/Enter, Rückgängig nur halb wirksam, Absturz beim Anlegen unter einem gerade erst angelegten Thema, umgehängte Themen lagen deckungsgleich auf dem Ziel, Einklapp-Symbol bei kleinem Zoom zu groß.
 
-## Als Nächstes (Meilenstein 3 – Formatierung)
-1. Stilmodell in `crates/core`: Eigenschaften für Form, Füllung, Rahmen, Text, Kante, Blatt-Hintergrund, alle optional; Kaskade Farbschema → Schablone → Objekt; Befehle `SetStyle`/`ResetStyle`; Formatversion bleibt 1 bis zur ersten Veröffentlichung.
-2. Die festen Ebenenstile und Astfarben aus `ui/src/canvas/scene.ts` werden zum Standard-Farbschema; CSS-Variablen in der Zeichnung durch aufgelöste Farben ersetzen (Voraussetzung für identischen Export).
-3. Formenbibliothek (13 Formen, siehe AGENTS.md) als SVG-Pfadgeneratoren, Schablonen je Form, Farbschemata (≥ 8).
-4. Formatierungsleiste mit Anzeige gemischter Werte bei Mehrfachauswahl; Format übertragen.
+### Meilenstein 3 – Formatierung: fertig (2026-12-02)
+- Kern: `style.rs` (Stil mit 50 Eigenschaften, Farben mit Asttoken, Füllungen, Pfeile, Linienformen, Raster), `theme.rs` (9 Farbschemata inkl. Hoher Kontrast und Druckfreundlich; 39 eingebaute Schablonen = 13 Formen × gefüllt/Umriss/weich), `resolve.rs` (Kaskade), `spans.rs` (formatierte Textteile).
+- Befehle: `SetStyle`, `SetTemplate`, `Add/Update/RemoveTemplate`, `SetTheme`, `SetDefaultTemplate`, `SetTextSpans`, `FormatText`; `SetNodeText` verschiebt Textformatierung mit.
+- Sitzung: `catalog`, aufgelöste Stile in `DocState`, Dokumentvorlagen (Leer, Brainstorming, Projektplan, Besprechungsnotiz, SWOT).
+- Oberfläche: 15 Formen, Füllungen (Farbe, Verlauf, radial, Muster), Rahmen (Strich, Doppellinie, Radius), Schatten/Leuchten, Symbol, Beschriftung außen, Textformat inkl. Textteile, Texthintergrund und Kontur, Astlinien (gerade/gebogen/rechtwinklig, verjüngt), Verbindungen mit 9 Pfeilspitzen und Beschriftungsstil, Hintergrund und Raster aus dem Farbschema, Fang am Raster.
+- Formatierungsleiste (⇧⌘F) für Themen, Verbindungen und Blatt: gemischte Werte bei Mehrfachauswahl, ↺ je Eigenschaft zurück zur Vorgabe, Schablonen-Galerie je Form, eigene Schablonen speichern, Standard je Form, Format kopieren/einfügen (⌥⌘C/⌥⌘V), Formatierung zurücksetzen. ⌘B/⌘I/⌘U wirken auf ganze Themen bzw. beim Bearbeiten auf die Markierung.
+- „Neu“ öffnet ein Menü mit Dokumentvorlagen.
+- Tests: 10 Kaskadentests (inkl. Property-Test „jede Stufe überschreibt nur, was sie setzt“), Zufallsfolgen um Stilbefehle und Emoji-Texte erweitert, 6 Sitzungstests, 39 Vitest-Tests, 24 Ende-zu-Ende-Prüfungen (10 neu für Formatierung).
+- Behobene Fehler: Doppelklick auf ein Thema legte seit Meilenstein 2 ein neues freies Thema an, statt zu bearbeiten (Zeigererfassung); Knöpfe K/U/S hatten keinen zugänglichen Namen; React-Warnung im Texteditor; Aufgabensymbole im Schema „Nacht“ kaum sichtbar.
+
+## Als Nächstes (Meilenstein 4 – Layout)
+1. Layout-Algorithmen in `crates/layout`: radial, Baum rechts, Baum unten, Organigramm, Fischgräte, Zeitleiste; freie Positionierung bleibt. Knotengrößen: Rust braucht sie – Entscheidung treffen (Oberfläche misst und sendet Größen mit `ApplyLayout`, oder Rust misst mit denselben Schriftdateien).
+2. Rechtwinklige Kantenführung mit Hindernisumgehung; Linienbrücken (`line_jumps`) an Kreuzungen.
+3. `margin` aus dem Stil als Abstand im Layout nutzen.
+4. Tests: keine Überlappungen, Kanten nicht durch fremde Knoten.
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -54,6 +64,10 @@
 - keine
 
 ## Nicht geprüft
+- Bildfüllungen (`fill: image`) für Themen und Hintergrund: im Modell vorhanden, Darstellung folgt mit den Medien (Meilenstein 6).
+- Rahmen/Gruppen und ihre Formatierung: Rahmen gibt es noch nicht (Meilenstein 5).
+- Linienbrücken an Kreuzungen: Eigenschaft vorhanden, Darstellung folgt mit der Kantenführung (Meilenstein 4).
+- Schatten und Leuchten nutzen `feDropShadow`; in Chromium geprüft, in WKWebView nicht.
 - Ansichtsprüfung lief in Chromium, nicht in WebKit (passende WebKit-Version fehlt). In der echten App sind nur Tastatur und Titel per Protokoll geprüft, nicht das Aussehen.
 - Zwei-Finger-Zoom und Trackpad-Wischen in WKWebView: Code vorhanden (Safari-`gesture`-Ereignisse), aber nicht mit echtem Trackpad getestet.
 - Dateidialoge „Öffnen“/„Sichern“ der echten App: nicht durchgeklickt (Speichern/Öffnen selbst ist im Kern getestet).

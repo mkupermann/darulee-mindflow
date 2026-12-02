@@ -32,12 +32,7 @@ fn sample_document() -> Document {
         },
         Command::AddEdge {
             sheet: s,
-            edge: Edge {
-                id: EdgeId(Uuid::from_u128(4)),
-                source: b,
-                target: a,
-                label: "zurück".into(),
-            },
+            edge: Edge::new(EdgeId(Uuid::from_u128(4)), b, a, "zurück"),
         },
         Command::AddSheet {
             sheet: Sheet::new(SheetId(Uuid::from_u128(5)), "Prozess", SheetKind::Bpmn),

@@ -5,6 +5,7 @@ import type { Node } from "./Node";
 import type { NodeId } from "./NodeId";
 import type { SheetId } from "./SheetId";
 import type { SheetKind } from "./SheetKind";
+import type { Style } from "./Style";
 
 export type Sheet = { id: SheetId, name: string, kind: SheetKind, 
 /**
@@ -16,4 +17,8 @@ roots: Array<NodeId>, nodes: { [key in NodeId]: Node },
  * Cross-links and diagram connections. Parent/child links are implied
  * by the node tree and are not stored here.
  */
-edges: { [key in EdgeId]: Edge }, };
+edges: { [key in EdgeId]: Edge }, 
+/**
+ * Background and grid overrides.
+ */
+style: Style, };

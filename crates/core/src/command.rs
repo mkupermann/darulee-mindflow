@@ -6,10 +6,62 @@ use ts_rs::TS;
 
 use crate::model::{
     Attachment, AttachmentId, Document, Edge, EdgeId, Link, LinkId, Node, NodeId, Person, PersonId,
-    Point, Sheet, SheetId, Task,
+    Point, Sheet, SheetId, Task, Template,
 };
+use crate::spans;
+use crate::style::{ShapeKind, SpanStyle, Style, TextSpan};
+use crate::theme::{BUILTIN_PREFIX, builtin_templates, theme};
 
 type People = BTreeMap<PersonId, Person>;
+type Templates = BTreeMap<String, Template>;
+
+/// Document-level data that node and edge contents refer to.
+struct Refs<'a> {
+    people: &'a People,
+    templates: &'a Templates,
+}
+
+impl Refs<'_> {
+    fn of(doc: &Document) -> Refs<'_> {
+        Refs {
+            people: &doc.people,
+            templates: &doc.templates,
+        }
+    }
+
+    fn template(&self, id: &str) -> CommandResult<()> {
+        let exists = if id.starts_with(BUILTIN_PREFIX) {
+            builtin_templates().contains_key(id)
+        } else {
+            self.templates.contains_key(id)
+        };
+        if exists {
+            Ok(())
+        } else {
+            Err(CommandError::TemplateNotFound(id.to_owned()))
+        }
+    }
+}
+
+/// An object that can carry a style.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum StyleTarget {
+    Node { sheet: SheetId, node: NodeId },
+    Edge { sheet: SheetId, edge: EdgeId },
+    Sheet { sheet: SheetId },
+}
+
+impl StyleTarget {
+    pub fn sheet(&self) -> SheetId {
+        match self {
+            StyleTarget::Node { sheet, .. }
+            | StyleTarget::Edge { sheet, .. }
+            | StyleTarget::Sheet { sheet } => *sheet,
+        }
+    }
+}
 
 /// Every change to a document is a command. Applying a command returns its
 /// inverse, which is again a command. Commands either apply completely or
@@ -151,6 +203,49 @@ pub enum Command {
         node: NodeId,
         attachment: AttachmentId,
     },
+    /// Replaces the per-object style overrides. An empty style resets the formatting.
+    SetStyle {
+        target: StyleTarget,
+        style: Style,
+    },
+    /// Assigns a template (user or built-in) to a node or edge, or removes it.
+    SetTemplate {
+        target: StyleTarget,
+        template: Option<String>,
+    },
+    AddTemplate {
+        template: Template,
+    },
+    /// Replaces the user template with the same id.
+    UpdateTemplate {
+        template: Template,
+    },
+    /// Fails while any object or shape default still uses the template.
+    RemoveTemplate {
+        template: String,
+    },
+    SetTheme {
+        theme: String,
+    },
+    /// Template used for nodes of `shape` that have no explicit template.
+    SetDefaultTemplate {
+        shape: ShapeKind,
+        template: Option<String>,
+    },
+    /// Replaces the formatting of parts of a node's text (must be in normal form).
+    SetTextSpans {
+        sheet: SheetId,
+        node: NodeId,
+        spans: Vec<TextSpan>,
+    },
+    /// Applies `style` to characters `start..end` of a node's text.
+    FormatText {
+        sheet: SheetId,
+        node: NodeId,
+        start: u32,
+        end: u32,
+        style: SpanStyle,
+    },
     /// Applies all commands in order, atomically.
     Batch {
         commands: Vec<Command>,
@@ -204,6 +299,14 @@ pub enum CommandError {
     AttachmentExists(AttachmentId),
     #[error("invalid value: {0}")]
     InvalidValue(&'static str),
+    #[error("template {0} does not exist")]
+    TemplateNotFound(String),
+    #[error("template {0} already exists")]
+    TemplateExists(String),
+    #[error("template {0} is still in use")]
+    TemplateInUse(String),
+    #[error("theme {0} does not exist")]
+    ThemeNotFound(String),
 }
 
 pub type CommandResult<T> = Result<T, CommandError>;
@@ -223,7 +326,15 @@ impl Command {
             SetDocumentTitle { .. }
             | AddPerson { .. }
             | UpdatePerson { .. }
-            | RemovePerson { .. } => {}
+            | RemovePerson { .. }
+            | AddTemplate { .. }
+            | UpdateTemplate { .. }
+            | RemoveTemplate { .. }
+            | SetTheme { .. }
+            | SetDefaultTemplate { .. } => {}
+            SetStyle { target, .. } | SetTemplate { target, .. } => {
+                out.insert(target.sheet());
+            }
             AddSheet { sheet, .. } => {
                 out.insert(sheet.id);
             }
@@ -248,7 +359,9 @@ impl Command {
             | RemoveLink { sheet, .. }
             | AddAttachment { sheet, .. }
             | UpdateAttachment { sheet, .. }
-            | RemoveAttachment { sheet, .. } => {
+            | RemoveAttachment { sheet, .. }
+            | SetTextSpans { sheet, .. }
+            | FormatText { sheet, .. } => {
                 out.insert(*sheet);
             }
         }
@@ -269,7 +382,7 @@ pub fn apply(doc: &mut Document, cmd: Command) -> CommandResult<Command> {
                 return Err(CommandError::SheetExists(sheet.id));
             }
             check_index(index, doc.sheets.len())?;
-            validate_sheet(&sheet, &doc.people)?;
+            validate_sheet(&sheet, &Refs::of(doc))?;
             let id = sheet.id;
             doc.sheets.insert(index, sheet);
             Ok(RemoveSheet { sheet: id })
@@ -337,18 +450,80 @@ pub fn apply(doc: &mut Document, cmd: Command) -> CommandResult<Command> {
                 person: doc.people.remove(&person).expect("checked"),
             })
         }
+        AddTemplate { template } => {
+            if template.id.starts_with(BUILTIN_PREFIX) || doc.templates.contains_key(&template.id) {
+                return Err(CommandError::TemplateExists(template.id));
+            }
+            validate_style(&template.style)?;
+            let id = template.id.clone();
+            doc.templates.insert(id.clone(), template);
+            Ok(RemoveTemplate { template: id })
+        }
+        UpdateTemplate { template } => {
+            validate_style(&template.style)?;
+            let slot = doc
+                .templates
+                .get_mut(&template.id)
+                .ok_or_else(|| CommandError::TemplateNotFound(template.id.clone()))?;
+            Ok(UpdateTemplate {
+                template: std::mem::replace(slot, template),
+            })
+        }
+        RemoveTemplate { template } => {
+            if !doc.templates.contains_key(&template) {
+                return Err(CommandError::TemplateNotFound(template));
+            }
+            let used = |t: &Option<String>| t.as_deref() == Some(template.as_str());
+            let in_use = doc.default_templates.values().any(|t| *t == template)
+                || doc.sheets.iter().any(|s| {
+                    s.nodes.values().any(|n| used(&n.template))
+                        || s.edges.values().any(|e| used(&e.template))
+                });
+            if in_use {
+                return Err(CommandError::TemplateInUse(template));
+            }
+            Ok(AddTemplate {
+                template: doc.templates.remove(&template).expect("checked"),
+            })
+        }
+        SetTheme { theme: id } => {
+            if theme(&id).is_none() {
+                return Err(CommandError::ThemeNotFound(id));
+            }
+            Ok(SetTheme {
+                theme: std::mem::replace(&mut doc.theme, id),
+            })
+        }
+        SetDefaultTemplate { shape, template } => {
+            if let Some(t) = &template {
+                Refs::of(doc).template(t)?;
+            }
+            let old = match template {
+                Some(t) => doc.default_templates.insert(shape, t),
+                None => doc.default_templates.remove(&shape),
+            };
+            Ok(SetDefaultTemplate {
+                shape,
+                template: old,
+            })
+        }
         Batch { commands } => apply_batch(doc, commands),
         other => {
             let sheet_id = *other
                 .touched_sheets()
                 .first()
                 .expect("sheet commands touch exactly one sheet");
-            let Document { sheets, people, .. } = doc;
+            let Document {
+                sheets,
+                people,
+                templates,
+                ..
+            } = doc;
             let sheet = sheets
                 .iter_mut()
                 .find(|s| s.id == sheet_id)
                 .ok_or(CommandError::SheetNotFound(sheet_id))?;
-            apply_to_sheet(sheet, people, other)
+            apply_to_sheet(sheet, &Refs { people, templates }, other)
         }
     }
 }
@@ -370,7 +545,8 @@ fn apply_batch(doc: &mut Document, commands: Vec<Command>) -> CommandResult<Comm
     Ok(Command::Batch { commands: inverses })
 }
 
-fn apply_to_sheet(sheet: &mut Sheet, people: &People, cmd: Command) -> CommandResult<Command> {
+fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult<Command> {
+    let people = refs.people;
     use Command::*;
     let sheet_id = sheet.id;
     match cmd {
@@ -443,7 +619,10 @@ fn apply_to_sheet(sheet: &mut Sheet, people: &People, cmd: Command) -> CommandRe
         } => {
             validate_subtree(sheet, index, &nodes, &edges)?;
             for n in &nodes {
-                validate_node_content(n, people)?;
+                validate_node_content(n, refs)?;
+            }
+            for e in &edges {
+                validate_edge_content(e, refs)?;
             }
             let root = &nodes[0];
             let (root_id, parent) = (root.id, root.parent);
@@ -464,11 +643,22 @@ fn apply_to_sheet(sheet: &mut Sheet, people: &People, cmd: Command) -> CommandRe
         }
         SetNodeText { node, text, .. } => {
             let n = node_mut(sheet, node)?;
+            let old_spans = n.spans.clone();
+            n.spans = spans::remap(&n.spans, &n.text, &text);
             let old = std::mem::replace(&mut n.text, text);
-            Ok(SetNodeText {
-                sheet: sheet_id,
-                node,
-                text: old,
+            Ok(Batch {
+                commands: vec![
+                    SetNodeText {
+                        sheet: sheet_id,
+                        node,
+                        text: old,
+                    },
+                    SetTextSpans {
+                        sheet: sheet_id,
+                        node,
+                        spans: old_spans,
+                    },
+                ],
             })
         }
         MoveNodes { moves, .. } => {
@@ -550,6 +740,7 @@ fn apply_to_sheet(sheet: &mut Sheet, people: &People, cmd: Command) -> CommandRe
         }
         AddEdge { edge, .. } => {
             validate_edge(sheet, &edge)?;
+            validate_edge_content(&edge, refs)?;
             let id = edge.id;
             sheet.edges.insert(id, edge);
             Ok(RemoveEdge {
@@ -696,6 +887,73 @@ fn apply_to_sheet(sheet: &mut Sheet, people: &People, cmd: Command) -> CommandRe
                 attachment: n.attachments.remove(index),
             })
         }
+        SetStyle { target, style } => {
+            validate_style(&style)?;
+            let slot = style_slot(sheet, target)?;
+            Ok(SetStyle {
+                target,
+                style: std::mem::replace(slot, style),
+            })
+        }
+        SetTemplate { target, template } => {
+            if let Some(t) = &template {
+                refs.template(t)?;
+            }
+            let slot = match target {
+                StyleTarget::Node { node, .. } => &mut node_mut(sheet, node)?.template,
+                StyleTarget::Edge { edge, .. } => {
+                    &mut sheet
+                        .edges
+                        .get_mut(&edge)
+                        .ok_or(CommandError::EdgeNotFound(edge))?
+                        .template
+                }
+                StyleTarget::Sheet { .. } => {
+                    return Err(CommandError::InvalidValue("sheets have no template"));
+                }
+            };
+            Ok(SetTemplate {
+                target,
+                template: std::mem::replace(slot, template),
+            })
+        }
+        SetTextSpans {
+            node, spans: list, ..
+        } => {
+            let n = node_mut(sheet, node)?;
+            if !spans::is_normal(&list, spans::char_len(&n.text)) {
+                return Err(CommandError::InvalidValue(
+                    "text spans must be sorted, merged and within the text",
+                ));
+            }
+            Ok(SetTextSpans {
+                sheet: sheet_id,
+                node,
+                spans: std::mem::replace(&mut n.spans, list),
+            })
+        }
+        FormatText {
+            node,
+            start,
+            end,
+            style,
+            ..
+        } => {
+            let n = node_mut(sheet, node)?;
+            let len = spans::char_len(&n.text);
+            if start >= end || end > len {
+                return Err(CommandError::InvalidValue(
+                    "text range is empty or outside the text",
+                ));
+            }
+            validate_span_style(&style)?;
+            let new = spans::format_range(&n.spans, len, start, end, &style);
+            Ok(SetTextSpans {
+                sheet: sheet_id,
+                node,
+                spans: std::mem::replace(&mut n.spans, new),
+            })
+        }
         SetDocumentTitle { .. }
         | AddSheet { .. }
         | RemoveSheet { .. }
@@ -704,8 +962,51 @@ fn apply_to_sheet(sheet: &mut Sheet, people: &People, cmd: Command) -> CommandRe
         | AddPerson { .. }
         | UpdatePerson { .. }
         | RemovePerson { .. }
+        | AddTemplate { .. }
+        | UpdateTemplate { .. }
+        | RemoveTemplate { .. }
+        | SetTheme { .. }
+        | SetDefaultTemplate { .. }
         | Batch { .. } => unreachable!("document-level commands are handled in apply"),
     }
+}
+
+fn style_slot(sheet: &mut Sheet, target: StyleTarget) -> CommandResult<&mut Style> {
+    Ok(match target {
+        StyleTarget::Node { node, .. } => &mut node_mut(sheet, node)?.style,
+        StyleTarget::Edge { edge, .. } => {
+            &mut sheet
+                .edges
+                .get_mut(&edge)
+                .ok_or(CommandError::EdgeNotFound(edge))?
+                .style
+        }
+        StyleTarget::Sheet { .. } => &mut sheet.style,
+    })
+}
+
+fn validate_style(style: &Style) -> CommandResult<()> {
+    style.validate().map_err(CommandError::InvalidValue)
+}
+
+fn validate_span_style(style: &SpanStyle) -> CommandResult<()> {
+    if [&style.color, &style.highlight]
+        .into_iter()
+        .flatten()
+        .all(|c| c.is_valid())
+    {
+        Ok(())
+    } else {
+        Err(CommandError::InvalidValue("invalid colour"))
+    }
+}
+
+fn validate_edge_content(edge: &Edge, refs: &Refs) -> CommandResult<()> {
+    validate_style(&edge.style)?;
+    if let Some(t) = &edge.template {
+        refs.template(t)?;
+    }
+    Ok(())
 }
 
 /// The canvas is unbounded, but coordinates must be real numbers.
@@ -783,8 +1084,21 @@ fn validate_attachment(a: &Attachment) -> CommandResult<()> {
 }
 
 /// Checks everything inside a node except its tree links.
-fn validate_node_content(node: &Node, people: &People) -> CommandResult<()> {
+fn validate_node_content(node: &Node, refs: &Refs) -> CommandResult<()> {
+    let people = refs.people;
     check_position(node.position)?;
+    validate_style(&node.style)?;
+    if let Some(t) = &node.template {
+        refs.template(t)?;
+    }
+    if !spans::is_normal(&node.spans, spans::char_len(&node.text)) {
+        return Err(CommandError::InvalidValue(
+            "text spans are not in normal form",
+        ));
+    }
+    for s in &node.spans {
+        validate_span_style(&s.style)?;
+    }
     validate_people(&node.people, people)?;
     if let Some(t) = &node.task {
         validate_task(t, people)?;
@@ -907,7 +1221,8 @@ fn check_tree(sheet: &Sheet, nodes: &[Node], edges: &[Edge]) -> CommandResult<()
 }
 
 /// Checks the structural invariants of a sheet. Used for loading files and in tests.
-pub fn validate_sheet(sheet: &Sheet, people: &People) -> CommandResult<()> {
+fn validate_sheet(sheet: &Sheet, refs: &Refs) -> CommandResult<()> {
+    validate_style(&sheet.style)?;
     let mut seen = BTreeSet::new();
     let mut stack: Vec<(NodeId, Option<NodeId>)> = sheet.roots.iter().map(|&r| (r, None)).collect();
     while let Some((id, parent)) = stack.pop() {
@@ -918,7 +1233,7 @@ pub fn validate_sheet(sheet: &Sheet, people: &People) -> CommandResult<()> {
         if !seen.insert(id) {
             return Err(CommandError::InvalidSubtree("node appears twice"));
         }
-        validate_node_content(node, people)?;
+        validate_node_content(node, refs)?;
         stack.extend(node.children.iter().map(|&c| (c, Some(id))));
     }
     if seen.len() != sheet.nodes.len() {
@@ -936,6 +1251,7 @@ pub fn validate_sheet(sheet: &Sheet, people: &People) -> CommandResult<()> {
                 return Err(CommandError::NodeNotFound(end));
             }
         }
+        validate_edge_content(e, refs)?;
     }
     Ok(())
 }
@@ -950,12 +1266,25 @@ pub fn validate_document(doc: &Document) -> CommandResult<()> {
             return Err(CommandError::InvalidValue("person key mismatch"));
         }
     }
+    if theme(&doc.theme).is_none() {
+        return Err(CommandError::ThemeNotFound(doc.theme.clone()));
+    }
+    for (id, t) in &doc.templates {
+        if *id != t.id || id.starts_with(BUILTIN_PREFIX) {
+            return Err(CommandError::InvalidValue("template key mismatch"));
+        }
+        validate_style(&t.style)?;
+    }
+    let refs = Refs::of(doc);
+    for t in doc.default_templates.values() {
+        refs.template(t)?;
+    }
     let mut ids = BTreeSet::new();
     for s in &doc.sheets {
         if !ids.insert(s.id) {
             return Err(CommandError::SheetExists(s.id));
         }
-        validate_sheet(s, &doc.people)?;
+        validate_sheet(s, &refs)?;
     }
     Ok(())
 }

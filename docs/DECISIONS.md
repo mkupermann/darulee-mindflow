@@ -80,5 +80,26 @@ Jedes neue Thema bekommt einen eigenen Zusammenfassungsschlüssel (`new:<id>`); 
 ## 2026-12-02 – Ansichtsprüfung mit Chromium statt WebKit
 Python-Playwright erwartet WebKit 2287, installiert ist 2336; ein Nachladen hätte außerhalb des Projekts installiert. Geprüft wird daher mit Chromium. Unterschiede zu WKWebView (Tauri unter macOS) sind möglich, deshalb wird zusätzlich die echte App per Tastendruck-Fernsteuerung und Protokoll geprüft.
 
+## 2026-12-02 – Ein flacher Stiltyp für alle Objekte
+`Style` enthält alle Eigenschaften (Themen, Kanten, Blatt) als Optionen; nicht passende werden ignoriert. Ein Makro erzeugt Struktur, Zusammenführung und Feldliste aus einer einzigen Aufzählung. So ist die Kaskade trivial (`merged`), der Property-Test kann jede Eigenschaft generisch prüfen, und die Formatierungsleiste kann jede Eigenschaft gleich behandeln („gemischt“, „↺ auf Vorgabe“).
+
+## 2026-12-02 – Kaskade in Rust, aufgelöste Stile im Zustand
+Rust löst die Kaskade auf und schickt vollständige, konkrete Stile (`DocState.resolved`) mit. Die Oberfläche rechnet nichts nach; der spätere Export nutzt dieselbe Auflösung. Kosten: mehr Daten je Antwort (wie das ganze Dokument, siehe oben); in Meilenstein 9 messen.
+
+## 2026-12-02 – Astfarben als Farbtoken
+Schablonen und Farbschemata verwenden `branch` bzw. `branch:NN`. Eine Schablone sieht so auf jedem Ast und in jedem Farbschema stimmig aus; erst die Auflösung setzt die konkrete Farbe ein.
+
+## 2026-12-02 – Formen in der Oberfläche
+Pfadgeometrie (`ui/src/canvas/shapes.ts`) liegt in TypeScript, weil sie zum Zeichenweg gehört; der Export rendert dasselbe SVG. Formen wachsen um ihren Inhalt (Ellipse, Raute, Stern usw. größer als der Textblock). „Beschriftung außen“ macht die Form zu einer kompakten Marke mit Text daneben.
+
+## 2026-12-02 – Formatierte Textteile ohne Rich-Text-Editor
+Teile werden im Kern als Zeichenbereiche gespeichert (`spans`) und von `SetNodeText` automatisch mitverschoben (gemeinsames Präfix/Suffix). Bearbeitet wird weiter in einer `textarea`; ⌘B/⌘I/⌘U/⇧⌘X formatieren die Markierung über `FormatText`. Nachteil: Während der Bearbeitung ist die Formatierung nicht sichtbar. Ein `contenteditable`-Editor wäre WYSIWYG, aber deutlich fehleranfälliger (Umbruch muss exakt mit dem SVG-Layout übereinstimmen). Später neu bewerten.
+
+## 2026-12-02 – Schriften
+Mitgeliefert (alle OFL, über `@fontsource-variable`): Inter, Source Serif 4, JetBrains Mono, Caveat. Für den Rust-Export (Meilenstein 8) müssen dieselben Dateien geladen werden.
+
+## 2026-12-02 – Hintergrund kommt aus dem Farbschema
+Die Zeichenfläche zeigt den Hintergrund des Farbschemas, nicht die Oberflächenfarbe. Hell/Dunkel der Oberfläche ist damit unabhängig vom Dokument (Vorgabe aus AGENTS.md); für dunkle Flächen gibt es das Schema „Nacht“.
+
 ## 2026-12-02 – Einfache eigene i18n-Lösung
 Zwei JSON-Kataloge und eine typisierte `translate`-Funktion genügen vorerst. Wechsel zu einer Bibliothek (z. B. für Pluralformen) bei Bedarf.

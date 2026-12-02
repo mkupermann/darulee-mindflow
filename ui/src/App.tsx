@@ -1,4 +1,3 @@
-import '@fontsource-variable/inter'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, isTauri, newId, RpcError } from './api'
 import { Canvas } from './canvas/Canvas'
@@ -6,9 +5,9 @@ import { EMPTY_SELECTION, type Selection } from './canvas/selection'
 import { crossEdge } from './canvas/geometry'
 import { Icon } from './canvas/Icons'
 import type { IconName } from './canvas/iconPaths'
-import { InlineEditor, type AfterCommit } from './canvas/InlineEditor'
+import { InlineEditor, type AfterCommit, type TextFormatKey } from './canvas/InlineEditor'
 import { neighbour, placeChild, placeSiblingBelow, SIBLING_GAP_Y, type Direction } from './canvas/navigation'
-import { buildScene, contentBounds, estimateSize, nodeRect, withDescendants } from './canvas/scene'
+import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, withDescendants } from './canvas/scene'
 import { clearMeasureCache, measureWithCanvas } from './canvas/text'
 import {
   fitTo,
@@ -19,15 +18,17 @@ import {
   type Vec,
   type Viewport,
 } from './canvas/viewport'
+import { FormatPanel } from './format/FormatPanel'
+import { copyFormat, pasteFormat, patchStyle, targetsFor, toggleSpanPatch, type CopiedFormat } from './format/formatting'
+import type { AppCatalog } from './generated/AppCatalog'
 import type { Command } from './generated/Command'
 import type { DocState } from './generated/DocState'
 import type { Node } from './generated/Node'
 import type { Sheet } from './generated/Sheet'
 import { createStore, useStore } from './store'
-import { detectLocale, translate, type MessageKey } from './i18n'
+import { locale, translate, type MessageKey } from './i18n'
 import { deleteSelection, indexAfter, moveNodes, previewAddNode, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
 
-const locale = detectLocale()
 const t = (key: MessageKey) => translate(locale, key)
 
 type Editing =
@@ -58,18 +59,23 @@ export default function App() {
   const [fontsReady, setFontsReady] = useState(0)
   const stageRef = useRef<HTMLDivElement>(null)
   const [fitPending, setFitPending] = useState(true)
+  const [catalog, setCatalog] = useState<AppCatalog | null>(null)
+  const [panelOpen, setPanelOpen] = useState(true)
+  const [copied, setCopied] = useState<CopiedFormat | null>(null)
+  const [newMenu, setNewMenu] = useState(false)
 
   const sheet: Sheet | null = doc?.document.sheets.find((s) => s.id === sheetId) ?? doc?.document.sheets[0] ?? null
 
   // Build the scene with the editing draft so the node grows while typing.
   const scene = useMemo(() => {
     if (!sheet) return null
-    if (editing?.kind !== 'node' || !sheet.nodes[editing.id]) return buildScene(sheet, measureWithCanvas)
+    const resolved = doc?.resolved[sheet.id]
+    if (editing?.kind !== 'node' || !sheet.nodes[editing.id]) return buildScene(sheet, resolved, measureWithCanvas)
     const node: Node = { ...sheet.nodes[editing.id], text: editing.draft }
-    return buildScene({ ...sheet, nodes: { ...sheet.nodes, [editing.id]: node } }, measureWithCanvas)
+    return buildScene({ ...sheet, nodes: { ...sheet.nodes, [editing.id]: node } }, resolved, measureWithCanvas)
     // fontsReady forces re-measuring once the web font is available.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet, editing, fontsReady])
+  }, [sheet, doc, editing, fontsReady])
 
   // Ignore selected ids that no longer exist (after undo, delete, sheet switch).
   const selection = useMemo<Selection>(() => {
@@ -122,8 +128,9 @@ export default function App() {
 
   // Startup: a fresh document with localized names.
   useEffect(() => {
+    api.catalog().then(setCatalog).catch(() => setBackendMissing(true))
     api
-      .newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'))
+      .newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), 'blank', locale)
       .then((d) => {
         setDoc(d)
         setSheetId(d.document.sheets[0].id)
@@ -174,7 +181,15 @@ export default function App() {
 
   // ----- topic creation and editing -----
 
-  const sizeOf = (text: string, depth: number) => estimateSize(text, depth, measureWithCanvas)
+  /** Size of a new topic, styled like its future siblings. */
+  const sizeOf = (text: string, parentId: string | null) => {
+    if (!scene || !sheet) return { w: 120, h: 32 }
+    const siblings = parentId ? sheet.nodes[parentId]?.children ?? [] : sheet.roots
+    const sibling = siblings.map((id) => scene.nodes.get(id)).find(Boolean)
+    const parent = parentId ? scene.nodes.get(parentId) : undefined
+    const style = sibling?.style ?? (parent && !parent.isCentral ? parent.style : FALLBACK_STYLE)
+    return estimateSize(text, style, measureWithCanvas)
+  }
 
   const startEdit = useCallback(
     (id: string, opts: { replace?: string; selectAll?: boolean; mergeKey?: string | null } = {}) => {
@@ -220,7 +235,7 @@ export default function App() {
       if (!parent) return
       if (sheet.nodes[parentId].collapsed) exec({ type: 'set_collapsed', sheet: sheet.id, node: parentId, collapsed: false })
       const text = t('node.newTopic')
-      const size = sizeOf(text, parent.depth + 1)
+      const size = sizeOf(text, parentId)
       addTopic(parentId, sheet.nodes[parentId].children.length, placeChild(scene, sheet, parentId, size), text)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -235,7 +250,7 @@ export default function App() {
       if (!n.node.parent) return addChild(id)
       const { parent, index } = indexAfter(sheet, id)
       const text = t('node.newTopic')
-      addTopic(parent, index, placeSiblingBelow(scene, id, sizeOf(text, n.depth)), text)
+      addTopic(parent, index, placeSiblingBelow(scene, id, sizeOf(text, parent)), text)
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sheet, scene, focused, addTopic, addChild],
@@ -279,7 +294,7 @@ export default function App() {
     if (!sheet || selection.nodes.length !== 2) return
     const [source, target] = selection.nodes
     const id = newId()
-    exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '' } }).then((d) => {
+    exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '', template: null, style: {} } }).then((d) => {
       if (d) setSelection({ nodes: [], edges: [id] })
     })
   }, [sheet, selection, exec])
@@ -316,9 +331,57 @@ export default function App() {
     setSelection(EMPTY_SELECTION)
   }
 
-  const newDocument = async () => {
+  const newDocument = async (template = 'blank') => {
+    setNewMenu(false)
     if (!(await confirmDiscard())) return
-    showDocument(await apply(() => api.newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'))))
+    showDocument(await apply(() => api.newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), template, locale)))
+  }
+
+  // ----- formatting -----
+
+  const formatTargets = () => (sheet ? targetsFor(sheet, selection.nodes, selection.edges) : [])
+
+  const copyFormatNow = () => {
+    const [first] = formatTargets()
+    if (sheet && first && first.type !== 'sheet') setCopied(copyFormat(sheet, first))
+  }
+
+  const pasteFormatNow = () => {
+    const command = copied && pasteFormat(formatTargets(), copied)
+    if (command) exec(command)
+  }
+
+  /** Toggles bold/italic/… for whole topics (outside text editing). */
+  const toggleTopicStyle = (key: 'bold' | 'italic' | 'underline' | 'strike') => {
+    if (!sheet || !doc || selection.nodes.length === 0) return
+    const targets = formatTargets()
+    const resolved = doc.resolved[sheet.id]
+    const styles = selection.nodes.map((id) => resolved?.nodes[id]?.style)
+    if (key === 'bold') {
+      const allBold = styles.every((st) => (st?.font_weight ?? 400) >= 600)
+      exec(patchStyle(sheet, targets, { font_weight: allBold ? 400 : 700 }))
+    } else {
+      const allOn = styles.every((st) => st?.[key] === true)
+      exec(patchStyle(sheet, targets, { [key]: !allOn }))
+    }
+  }
+
+  /** Formats a character range of the topic being edited. */
+  const formatText = async (start: number, end: number, key: TextFormatKey) => {
+    const current = editingStore.get()
+    if (!sheet || current?.kind !== 'node' || !sheet.nodes[current.id]) return
+    let latest = doc
+    if (current.draft !== sheet.nodes[current.id].text) {
+      // Commit the draft first so the range refers to the stored text.
+      latest = await exec({ type: 'set_node_text', sheet: sheet.id, node: current.id, text: current.draft }, current.mergeKey ?? undefined)
+      setEditing({ ...current, original: current.draft })
+    }
+    const node = latest?.document.sheets.find((x) => x.id === sheet.id)?.nodes[current.id]
+    const style = latest?.resolved[sheet.id]?.nodes[current.id]?.style
+    if (!node || !style) return
+    const base = key === 'bold' ? (style.font_weight ?? 400) >= 600 : !!style[key]
+    const patch = toggleSpanPatch(node.spans, start, end, key, base)
+    exec({ type: 'format_text', sheet: sheet.id, node: current.id, start, end, style: patch })
   }
 
   const openDocument = async () => {
@@ -354,7 +417,7 @@ export default function App() {
     if (!doc) return
     const id = newId()
     const name = `${t('sheet.default')} ${doc.document.sheets.length + 1}`
-    const sheetData: Sheet = { id, name, kind: 'mindmap', roots: [], nodes: {}, edges: {} }
+    const sheetData: Sheet = { id, name, kind: 'mindmap', roots: [], nodes: {}, edges: {}, style: {} }
     if (await exec({ type: 'add_sheet', sheet: sheetData, index: doc.document.sheets.length })) {
       setFitPending(true)
       setSheetId(id)
@@ -423,6 +486,12 @@ export default function App() {
         const handled = () => e.preventDefault()
         if (k === 'z' && !e.shiftKey) return handled(), apply(api.undo)
         if ((k === 'z' && e.shiftKey) || k === 'y') return handled(), apply(api.redo)
+        if (k === 'f' && e.shiftKey) return handled(), setPanelOpen((o) => !o)
+        if (e.altKey && (k === 'c' || e.code === 'KeyC')) return handled(), copyFormatNow()
+        if (e.altKey && (k === 'v' || e.code === 'KeyV')) return handled(), pasteFormatNow()
+        if (k === 'b') return handled(), toggleTopicStyle('bold')
+        if (k === 'i') return handled(), toggleTopicStyle('italic')
+        if (k === 'u') return handled(), toggleTopicStyle('underline')
         if (k === 's') return handled(), saveDocument(e.shiftKey)
         if (k === 'o') return handled(), openDocument()
         if (k === 'n') return handled(), newDocument()
@@ -531,8 +600,18 @@ export default function App() {
   return (
     <div className="app">
       <header className="toolbar">
-        <div className="group">
-          {button('newDoc', 'toolbar.new', newDocument)}
+        <div className="group new-group">
+          {button('newDoc', 'toolbar.new', () => setNewMenu((o) => !o))}
+          {newMenu && catalog && (
+            <div className="menu" role="menu" onPointerLeave={() => setNewMenu(false)}>
+              <div className="menu-title">{t('newDoc.title')}</div>
+              {catalog.document_templates.map((d) => (
+                <button key={d.id} role="menuitem" onClick={() => newDocument(d.id)}>
+                  {locale === 'de' ? d.name_de : d.name_en}
+                </button>
+              ))}
+            </div>
+          )}
           {button('open', 'toolbar.open', openDocument)}
           {button('save', 'toolbar.save', () => saveDocument())}
         </div>
@@ -546,6 +625,15 @@ export default function App() {
           {button('connect', 'toolbar.connect', connect, selection.nodes.length !== 2)}
           {button('trash', 'toolbar.delete', removeSelected, selection.nodes.length + selection.edges.length === 0)}
         </div>
+        <button
+          className={`tool format-toggle ${panelOpen ? 'on' : ''}`}
+          title={t('toolbar.format')}
+          aria-label={t('toolbar.format')}
+          aria-pressed={panelOpen}
+          onClick={() => setPanelOpen((o) => !o)}
+        >
+          <Icon name="brush" />
+        </button>
         <input
           className="doc-title"
           aria-label={t('toolbar.title')}
@@ -559,10 +647,12 @@ export default function App() {
         />
       </header>
 
+      <div className="workspace">
       <main className="stage" ref={stageRef}>
         <Canvas
           sheet={sheet}
           scene={scene}
+          edgeStyles={doc.resolved[sheet.id]?.edges ?? {}}
           viewport={viewport}
           onViewport={setViewport}
           selection={selection}
@@ -585,6 +675,7 @@ export default function App() {
               selectAll={editing.selectAll}
               onCommit={commitEdit}
               onCancel={() => setEditing(null)}
+              onFormat={formatText}
             />
           )}
           {editing?.kind === 'edge' && edgeLabelPos && (
@@ -636,6 +727,21 @@ export default function App() {
           ))}
         </div>
       </main>
+      {panelOpen && catalog && (
+        <FormatPanel
+          doc={doc.document}
+          sheet={sheet}
+          resolved={doc.resolved[sheet.id]}
+          catalog={catalog}
+          selection={selection}
+          exec={exec}
+          seal={() => apply(api.seal)}
+          onCopy={copyFormatNow}
+          onPaste={pasteFormatNow}
+          canPaste={!!copied && formatTargets().some((x) => x.type === copied.kind)}
+        />
+      )}
+      </div>
 
       <footer className="sheetbar">
         {doc.document.sheets.map((s) => (

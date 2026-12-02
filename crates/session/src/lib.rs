@@ -3,7 +3,10 @@
 
 use std::path::{Path, PathBuf};
 
-use mindmap_core::{Command, Document, Editor, Node, NodeId, Point, Sheet, SheetId, SheetKind};
+use std::collections::BTreeMap;
+
+use mindmap_core::resolve::resolve_document;
+use mindmap_core::{Command, Document, Editor, ResolvedSheet, SheetId};
 use mindmap_io::Package;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -21,7 +24,19 @@ pub struct DocState {
     /// True when there are changes since the last save or open.
     pub dirty: bool,
     pub path: Option<String>,
+    /// Complete, concrete styles of every object, ready to draw.
+    pub resolved: BTreeMap<SheetId, ResolvedSheet>,
 }
+
+/// Everything static the UI needs once: themes, templates, fonts, document templates.
+#[derive(Debug, Clone, Serialize, TS)]
+#[ts(export)]
+pub struct AppCatalog {
+    pub styles: mindmap_core::Catalog,
+    pub document_templates: Vec<templates::DocumentTemplateInfo>,
+}
+
+pub mod templates;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
@@ -51,13 +66,13 @@ pub struct Session {
 impl Session {
     /// A new document with one mindmap sheet and a central topic at the origin.
     pub fn new_document(title: &str, sheet_name: &str, root_text: &str) -> Self {
-        let mut sheet = Sheet::new(SheetId::new(), sheet_name, SheetKind::Mindmap);
-        let root = NodeId::new();
-        sheet.roots.push(root);
-        sheet
-            .nodes
-            .insert(root, Node::new(root, None, root_text, Point::default()));
-        Self::from_package(Package::new(Document::new(title, sheet)), None)
+        let doc =
+            templates::build("blank", title, sheet_name, root_text, true).expect("blank exists");
+        Self::from_document(doc)
+    }
+
+    pub fn from_document(doc: Document) -> Self {
+        Self::from_package(Package::new(doc), None)
     }
 
     fn from_package(mut package: Package, path: Option<PathBuf>) -> Self {
@@ -107,6 +122,7 @@ impl Session {
             revision: self.editor.revision(),
             dirty: self.editor.revision() != self.saved_revision,
             path: self.path.as_ref().map(|p| p.display().to_string()),
+            resolved: resolve_document(self.editor.document()),
         }
     }
 
@@ -140,6 +156,14 @@ struct NewParams {
     title: String,
     sheet_name: String,
     root_text: String,
+    #[serde(default = "blank")]
+    template: String,
+    #[serde(default)]
+    locale: String,
+}
+
+fn blank() -> String {
+    "blank".into()
 }
 
 #[derive(Deserialize)]
@@ -157,20 +181,49 @@ fn params<T: for<'de> Deserialize<'de>>(value: Value) -> Result<T, ApiError> {
     serde_json::from_value(value).map_err(|e| ApiError::new("bad_request", e))
 }
 
-/// Handles one UI call. Every method returns the new [`DocState`].
+pub fn catalog() -> AppCatalog {
+    AppCatalog {
+        styles: mindmap_core::catalog(),
+        document_templates: templates::list(),
+    }
+}
+
+/// Handles one UI call and returns its JSON result: the new [`DocState`]
+/// for every method except `catalog`, which returns the [`AppCatalog`].
 ///
 /// | method | params |
 /// |---|---|
-/// | `new_document` | `{ title, sheet_name, root_text }` |
+/// | `catalog` | none |
+/// | `new_document` | `{ title, sheet_name, root_text, template?, locale? }` |
 /// | `state`, `undo`, `redo`, `seal` | none |
 /// | `execute` | `{ command, merge_key? }` |
 /// | `open` | `{ path }` |
 /// | `save` | `{ path? }` (uses the current path if omitted) |
-pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<DocState, ApiError> {
+pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, ApiError> {
+    dispatch_state(session, method, p)
+        .map(|s| serde_json::to_value(s).expect("state serializes"))
+        .or_else(|e| match method {
+            "catalog" => Ok(serde_json::to_value(catalog()).expect("catalog serializes")),
+            _ => Err(e),
+        })
+}
+
+/// Like [`dispatch`], typed, for all methods that return a [`DocState`].
+pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<DocState, ApiError> {
     match method {
         "new_document" => {
             let p: NewParams = params(p)?;
-            *session = Session::new_document(&p.title, &p.sheet_name, &p.root_text);
+            let doc = templates::build(
+                &p.template,
+                &p.title,
+                &p.sheet_name,
+                &p.root_text,
+                p.locale != "en",
+            )
+            .ok_or_else(|| {
+                ApiError::new("bad_request", format!("unknown template {}", p.template))
+            })?;
+            *session = Session::from_document(doc);
         }
         "state" => {}
         "execute" => {

@@ -43,10 +43,30 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
         "edges": { "edge-uuid": { "id", "source", "target", "label" } }
       }
     ],
-    "people": { "person-uuid": { "id", "name", "email", "role", "color" } }
+    "people": { "person-uuid": { "id", "name", "email", "role", "color" } },
+    "theme": "classic",
+    "templates": { "<id>": { "id", "name", "style": Style } },
+    "default_templates": { "<shape>": "<template id>" }
   }
 }
 ```
+
+Zusätzlich tragen Knoten `spans` (formatierte Textteile), `template` (Schablonen-ID oder `null`) und `style` (Überschreibungen); Kanten `template` und `style`; Blätter `style` (Hintergrund, Raster).
+
+### Stil
+
+`Style` (`crates/core/src/style.rs`) ist ein flaches Objekt mit ausschließlich optionalen Eigenschaften: Form, Größe, Rahmen, Schatten, Leuchten, Füllung, Innenabstand, Symbol, Text, Linie und Pfeile, Raster. Nicht gesetzte Eigenschaften werden weggelassen. Farben: `#rrggbb`, `#rrggbbaa`, `branch` (Astfarbe) oder `branch:NN` (Astfarbe mit NN % Deckkraft). Füllungen: `none`, `solid`, `linear`, `radial`, `pattern`, `image`.
+
+Kaskade beim Zeichnen (`crates/core/src/resolve.rs`):
+- Thema: Grundwerte → Farbschema-Rolle (zentral, Hauptast, Unterthema, frei) → Standardschablone der Form (nur ohne eigene Schablone) → Schablone → Überschreibung.
+- Kante: Grundwerte → Farbschema „Verbindung“ → Schablone → Überschreibung.
+- Blatt: Grundwerte → Farbschema „Blatt“ → Überschreibung.
+
+Eingebaute Schablonen haben IDs `builtin:<form>:<filled|outline|soft>` und stehen nicht in der Datei.
+
+### Formatierte Textteile
+
+`spans` ist eine sortierte, überlappungsfreie Liste `{ start, end, style }`. Positionen zählen Unicode-Zeichen (nicht Bytes, nicht UTF-16). Benachbarte Teile mit gleichem Stil sind zusammengefasst, leere entfallen. Textänderungen verschieben die Teile mit.
 
 Warum JSON und nicht XML: siehe `docs/DECISIONS.md`. XML wird nur für Austauschformate (BPMN, ArchiMate, FreeMind, OPML) verwendet.
 
@@ -60,6 +80,7 @@ Invarianten (geprüft beim Laden durch `validate_document`):
 - Personenverweise in `people` und `assignees` zeigen auf existierende Personen, ohne Doppelte.
 - Aufgaben: Priorität 1–9, Fortschritt ≤ 100, gültige Kalenderdaten, Start nicht nach Fälligkeit.
 - Link- und Anhang-IDs sind je Knoten eindeutig. Links auf Knoten/Blätter dürfen ins Leere zeigen.
+- Stile sind gültig (Farbsyntax, Wertebereiche), Schablonen-IDs existieren, `theme` ist bekannt, `spans` sind in Normalform.
 - Ein Anhang, dessen Asset fehlt, macht die Datei nicht unlesbar; `Package::missing_assets` meldet ihn.
 
 Eltern-Kind-Beziehungen stehen nur im Baum, nicht in `edges`. `edges` enthält Querverbindungen und Diagrammverbindungen.
@@ -70,7 +91,7 @@ Zahlen werden bitgenau gespeichert (serde_json mit `float_roundtrip`).
 
 | Version | Änderung |
 |---|---|
-| 1 | Erste Fassung |
+| 1 | Erste Fassung (inkl. Stilen, Schablonen, Textformatierung; vor der ersten Veröffentlichung erweitert) |
 
 Beim Öffnen wird eine ältere Version schrittweise auf die aktuelle gehoben. Eine neuere Version wird mit einer verständlichen Meldung abgelehnt, statt Daten zu verlieren. Vorgehen für eine neue Version: siehe Kopfkommentar in `migrate.rs`.
 

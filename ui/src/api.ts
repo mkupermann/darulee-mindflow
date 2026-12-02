@@ -1,4 +1,5 @@
 import type { ApiError } from './generated/ApiError'
+import type { AppCatalog } from './generated/AppCatalog'
 import type { Command } from './generated/Command'
 import type { DocState } from './generated/DocState'
 
@@ -32,17 +33,17 @@ function toApiError(error: unknown): ApiError {
  */
 let queue: Promise<unknown> = Promise.resolve()
 
-function rpc(method: string, params: unknown = null): Promise<DocState> {
-  const call = queue.then(() => send(method, params))
+function rpc<T = DocState>(method: string, params: unknown = null): Promise<T> {
+  const call = queue.then(() => send<T>(method, params))
   queue = call.catch(() => undefined)
   return call
 }
 
-async function send(method: string, params: unknown): Promise<DocState> {
+async function send<T>(method: string, params: unknown): Promise<T> {
   try {
     if (isTauri) {
       const { invoke } = await import('@tauri-apps/api/core')
-      return await invoke<DocState>('rpc', { method, params })
+      return await invoke<T>('rpc', { method, params })
     }
     const response = await fetch(DEV_SERVER, {
       method: 'POST',
@@ -51,15 +52,16 @@ async function send(method: string, params: unknown): Promise<DocState> {
     })
     const body = await response.json()
     if (!response.ok) throw body
-    return body as DocState
+    return body as T
   } catch (error) {
     throw new RpcError(toApiError(error))
   }
 }
 
 export const api = {
-  newDocument: (title: string, sheetName: string, rootText: string) =>
-    rpc('new_document', { title, sheet_name: sheetName, root_text: rootText }),
+  catalog: () => rpc<AppCatalog>('catalog'),
+  newDocument: (title: string, sheetName: string, rootText: string, template = 'blank', locale = 'de') =>
+    rpc('new_document', { title, sheet_name: sheetName, root_text: rootText, template, locale }),
   state: () => rpc('state'),
   execute: (command: Command, mergeKey?: string) =>
     rpc('execute', { command, merge_key: mergeKey ?? null }),

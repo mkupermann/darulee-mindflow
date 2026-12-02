@@ -13,3 +13,8 @@ export function detectLocale(language: string = navigator.language): Locale {
 export function translate(locale: Locale, key: MessageKey): string {
   return catalogs[locale][key] ?? catalogs.en[key]
 }
+
+export const locale: Locale = typeof navigator === 'undefined' ? 'en' : detectLocale()
+
+/** Translates in the detected UI language. Dynamic keys must exist in en.json. */
+export const t = (key: MessageKey | string): string => translate(locale, key as MessageKey) ?? key

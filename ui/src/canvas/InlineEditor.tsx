@@ -1,8 +1,13 @@
 import { useLayoutEffect, useRef } from 'react'
-import { BADGE_GAP, badgeSize, fontFor, LINE_HEIGHT, type SceneNode } from './scene'
+import { css } from './color'
+import { fontStack } from './fonts'
+import { textBox, type SceneNode } from './scene'
 import { toScreen, type Viewport } from './viewport'
 
 export type AfterCommit = 'none' | 'child' | 'sibling'
+
+/** Formatting shortcuts available while editing. */
+export type TextFormatKey = 'bold' | 'italic' | 'underline' | 'strike'
 
 interface Props {
   /** The node as measured with the current draft text. */
@@ -14,13 +19,18 @@ interface Props {
   selectAll: boolean
   onCommit: (then: AfterCommit) => void
   onCancel: () => void
+  /** Format the selected characters (Unicode scalar offsets). */
+  onFormat: (start: number, end: number, key: TextFormatKey) => void
 }
+
+/** UTF-16 offset (DOM selection) → Unicode scalar offset (core). */
+const toCharIndex = (text: string, utf16: number) => Array.from(text.slice(0, utf16)).length
 
 /**
  * Text editor laid exactly over the node's text block. The scene is built
  * with the draft text, so the node grows live and committing causes no jump.
  */
-export function InlineEditor({ n, viewport: vp, value, onChange, selectAll, onCommit, onCancel }: Props) {
+export function InlineEditor({ n, viewport: vp, value, onChange, selectAll, onCommit, onCancel, onFormat }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null)
   const done = useRef(false)
 
@@ -31,11 +41,10 @@ export function InlineEditor({ n, viewport: vp, value, onChange, selectAll, onCo
     else el.setSelectionRange(el.value.length, el.value.length)
   }, [selectAll])
 
-  const style = n.style
+  const s = n.style
   const z = vp.zoom
-  const center = toScreen(vp, n.node.position)
-  const prefixW = n.prefix.length * (badgeSize(style) + BADGE_GAP)
-  const textH = n.lines.length * style.fontSize * LINE_HEIGHT
+  const origin = toScreen(vp, { x: n.node.position.x - n.w / 2, y: n.node.position.y - n.h / 2 })
+  const tb = textBox(n)
 
   const commit = (then: AfterCommit) => {
     if (done.current) return
@@ -57,6 +66,27 @@ export function InlineEditor({ n, viewport: vp, value, onChange, selectAll, onCo
       onKeyDown={(e) => {
         e.stopPropagation()
         if (e.nativeEvent.isComposing) return
+        const mod = e.metaKey || e.ctrlKey
+        const key = e.key.toLowerCase()
+        const format: TextFormatKey | null = !mod
+          ? null
+          : key === 'b'
+            ? 'bold'
+            : key === 'i'
+              ? 'italic'
+              : key === 'u'
+                ? 'underline'
+                : key === 'x' && e.shiftKey
+                  ? 'strike'
+                  : null
+        if (format) {
+          e.preventDefault()
+          const el = e.currentTarget
+          const start = toCharIndex(value, el.selectionStart)
+          const end = toCharIndex(value, el.selectionEnd)
+          if (end > start) onFormat(start, end, format)
+          return
+        }
         if (e.key === 'Escape') {
           done.current = true
           onCancel()
@@ -69,14 +99,17 @@ export function InlineEditor({ n, viewport: vp, value, onChange, selectAll, onCo
         }
       }}
       style={{
-        left: center.x - (n.w * z) / 2 + (style.padX + prefixW) * z,
-        top: center.y - (textH * z) / 2,
-        width: (n.textWidth + 4) * z,
-        height: textH * z,
-        font: fontFor(style),
-        fontSize: style.fontSize * z,
-        lineHeight: LINE_HEIGHT,
-        color: n.isCentral && n.depth === 0 ? 'var(--central-text)' : 'var(--fg)',
+        left: origin.x + tb.left * z,
+        top: origin.y + tb.top * z,
+        width: (Math.max(tb.areaW, n.text.width) + 4) * z,
+        height: tb.textH * z,
+        fontFamily: fontStack(s.font_family),
+        fontWeight: s.font_weight,
+        fontStyle: s.italic ? 'italic' : 'normal',
+        fontSize: s.font_size * z,
+        lineHeight: s.line_height,
+        textAlign: s.text_align,
+        color: css(s.text_color),
       }}
     />
   )

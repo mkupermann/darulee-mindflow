@@ -70,6 +70,9 @@ export function previewAddNode(doc: DocState, cmd: AddNodeCommand): DocState {
       people: [],
       links: [],
       attachments: [],
+      spans: [],
+      template: null,
+      style: {},
     }
     const nodes = { ...s.nodes, [cmd.node]: node }
     let roots = s.roots

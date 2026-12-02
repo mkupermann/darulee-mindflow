@@ -1,4 +1,5 @@
 use mindmap_core::{NodeId, Point};
+use mindmap_session::dispatch_state as dispatch;
 use mindmap_session::*;
 use serde_json::json;
 
@@ -125,5 +126,39 @@ fn errors_are_reported_not_panicked() {
     assert!(
         dispatch(&mut s, "undo", json!(null)).is_ok(),
         "undo with empty history is a no-op"
+    );
+    assert_eq!(
+        dispatch(
+            &mut s,
+            "new_document",
+            json!({"title": "", "sheet_name": "", "root_text": "", "template": "x"})
+        )
+        .unwrap_err()
+        .code,
+        "bad_request"
+    );
+}
+
+#[test]
+fn catalog_and_templates_through_the_json_entry_point() {
+    let mut s = session();
+    let cat = mindmap_session::dispatch(&mut s, "catalog", json!(null)).unwrap();
+    assert!(cat["styles"]["themes"].as_array().unwrap().len() >= 8);
+    assert_eq!(cat["styles"]["templates"].as_array().unwrap().len(), 39);
+    assert_eq!(cat["document_templates"].as_array().unwrap().len(), 5);
+
+    let st = mindmap_session::dispatch(
+        &mut s,
+        "new_document",
+        json!({"title": "", "sheet_name": "Blatt 1", "root_text": "x", "template": "swot", "locale": "de"}),
+    )
+    .unwrap();
+    let sheet = &st["document"]["sheets"][0];
+    assert_eq!(sheet["nodes"].as_object().unwrap().len(), 5);
+    let resolved = &st["resolved"][sheet["id"].as_str().unwrap()];
+    assert_eq!(
+        resolved["nodes"].as_object().unwrap().len(),
+        5,
+        "resolved styles are part of the state"
     );
 }

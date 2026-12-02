@@ -1,10 +1,17 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import type { ReactNode } from 'react'
+import type { ArrowHead } from '../generated/ArrowHead'
 import type { Sheet } from '../generated/Sheet'
-import { crossEdge, treeConnector } from './geometry'
+import type { Style } from '../generated/Style'
+import { css, dashArray } from './color'
+import { cssFont, fontStack } from './fonts'
+import { attachPoints, crossEdge, linePath, taperedPath } from './geometry'
 import { NodeView } from './NodeView'
+import { paint } from './paint'
+import { measureWithCanvas } from './text'
 import { EMPTY_SELECTION, type Selection } from './selection'
 import { sideOf } from './navigation'
-import { nodeRect, withDescendants, topmost, type Scene, type SceneNode } from './scene'
+import { nodeBounds, nodeRect, withDescendants, topmost, type Full, type Scene, type SceneNode } from './scene'
 import {
   gridPhase,
   gridStep,
@@ -23,6 +30,8 @@ import {
 interface Props {
   sheet: Sheet
   scene: Scene
+  /** Resolved cross-link styles by edge id. */
+  edgeStyles: Record<string, Style>
   viewport: Viewport
   onViewport: (vp: Viewport) => void
   selection: Selection
@@ -115,6 +124,11 @@ export function Canvas(props: Props) {
     if (dragOffset?.ids.has(n.id)) return { ...r, x: r.x + dragOffset.dx, y: r.y + dragOffset.dy }
     return r
   }
+  const worldBounds = (n: SceneNode): Rect => {
+    const r = nodeBounds(n)
+    if (dragOffset?.ids.has(n.id)) return { ...r, x: r.x + dragOffset.dx, y: r.y + dragOffset.dy }
+    return r
+  }
   const screenRect = (n: SceneNode): Rect => {
     const r = worldRect(n)
     const p = toScreen(vp, r)
@@ -125,7 +139,7 @@ export function Canvas(props: Props) {
     for (let i = scene.order.length - 1; i >= 0; i--) {
       const n = scene.order[i]
       if (n.hidden || exclude.has(n.id)) continue
-      const r = nodeRect(n)
+      const r = nodeBounds(n)
       if (world.x >= r.x && world.x <= r.x + r.w && world.y >= r.y && world.y <= r.y + r.h) return n.id
     }
     return null
@@ -230,7 +244,7 @@ export function Canvas(props: Props) {
       setMarquee(r)
       const tl = toWorld(vp, r)
       const world: Rect = { x: tl.x, y: tl.y, w: r.w / vp.zoom, h: r.h / vp.zoom }
-      const hits = scene.order.filter((n) => !n.hidden && intersects(nodeRect(n), world)).map((n) => n.id)
+      const hits = scene.order.filter((n) => !n.hidden && intersects(nodeBounds(n), world)).map((n) => n.id)
       const nodes = [...new Set([...it.base.nodes, ...hits])]
       onSelection({ nodes, edges: it.base.edges })
     }
@@ -241,9 +255,17 @@ export function Canvas(props: Props) {
     if (!it || it.pointer !== e.pointerId) return
     interaction.current = null
     if (it.kind === 'drag' && it.active && dragOffset) {
+      let { dx, dy } = dragOffset
+      if (scene.sheetStyle.snap_to_grid) {
+        // Snap the dragged topic's centre; its subtree moves by the same amount.
+        const lead = sheet.nodes[it.ids[0]].position
+        const g = scene.sheetStyle.grid_spacing
+        dx = Math.round((lead.x + dx) / g) * g - lead.x
+        dy = Math.round((lead.y + dy) / g) * g - lead.y
+      }
       const moves = [...it.moving].map((id) => {
         const pos = sheet.nodes[id].position
-        return { node: id, position: { x: pos.x + dragOffset.dx, y: pos.y + dragOffset.dy } }
+        return { node: id, position: { x: pos.x + dx, y: pos.y + dy } }
       })
       props.onMove(moves, dropTarget ? { ids: it.ids, parent: dropTarget } : null)
     }
@@ -254,56 +276,84 @@ export function Canvas(props: Props) {
   }
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    const target = e.target as Element
-    const nodeId = target.closest('[data-node]')?.getAttribute('data-node')
+    // The first click captures the pointer (for a possible drag), so the
+    // browser reports the canvas as target. Look at what is under the pointer.
+    const under = document.elementsFromPoint(e.clientX, e.clientY)
+    if (under.some((el) => el.closest('.overlay'))) return
+    const attr = (name: string) => under.map((el) => el.closest(`[${name}]`)?.getAttribute(name)).find(Boolean)
+    const nodeId = attr('data-node')
     if (nodeId) return props.onEditNode(nodeId)
-    const edgeId = target.closest('[data-edge]')?.getAttribute('data-edge')
+    const edgeId = attr('data-edge')
     if (edgeId) return props.onEditEdge(edgeId)
     props.onCreateAt(toWorld(vp, local(e)))
   }
 
   // Culling: only what intersects the visible world area (plus a margin).
   const view = visibleWorld(vp, CULL_MARGIN_PX)
-  const visible = scene.order.filter((n) => !n.hidden && intersects(worldRect(n), view))
+  const visible = scene.order.filter((n) => !n.hidden && intersects(worldBounds(n), view))
   const selectedNodes = useMemo(() => new Set(selection.nodes), [selection.nodes])
   const selectedEdges = useMemo(() => new Set(selection.edges), [selection.edges])
+  const z = vp.zoom
+  const sheetStyle = scene.sheetStyle
+  const sheetColor = sheetStyle.fill.type === 'solid' ? sheetStyle.fill.color : '#ffffffff'
 
-  const connectors: { key: string; d: string; color: string; width: number }[] = []
+  const spanOf = (a: Rect, b: Rect): Rect => {
+    const x = Math.min(a.x, b.x)
+    const y = Math.min(a.y, b.y)
+    return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
+  }
+
+  // Branch lines take the child's line style.
+  const connectors: ReactNode[] = []
   for (const n of scene.order) {
     if (n.hidden || !n.node.parent) continue
     const parent = scene.nodes.get(n.node.parent)
-    if (!parent) continue
-    const a = worldRect(parent)
-    const b = worldRect(n)
-    const span = { x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: 0, h: 0 }
-    span.w = Math.max(a.x + a.w, b.x + b.w) - span.x
-    span.h = Math.max(a.y + a.h, b.y + b.h) - span.y
-    if (!intersects(span, view)) continue
-    connectors.push({
-      key: n.id,
-      d: treeConnector(screenRect(parent), screenRect(n), n.depth >= 2),
-      color: n.color,
-      width: Math.max(1, (n.depth <= 1 ? 3 : 2) * Math.min(1, Math.sqrt(vp.zoom))),
-    })
+    if (!parent || !intersects(spanOf(worldRect(parent), worldRect(n)), view)) continue
+    const s = n.style
+    const attach = attachPoints(screenRect(parent), screenRect(n), s.shape === 'underline')
+    const width = Math.max(0.5, s.line_width * z)
+    if (s.line_taper && s.line_shape !== 'orthogonal' && s.line_dash === 'solid') {
+      connectors.push(<path key={n.id} d={taperedPath(attach, s.line_shape, width * 2.2, width * 0.8)} fill={css(s.line_color)} />)
+    } else {
+      connectors.push(
+        <path
+          key={n.id}
+          d={linePath(attach, s.line_shape)}
+          fill="none"
+          stroke={css(s.line_color)}
+          strokeWidth={width}
+          strokeDasharray={dashArray(s.line_dash, width)}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />,
+      )
+    }
   }
 
+  const edgeDefs: ReactNode[] = []
   const edges = Object.values(sheet.edges).flatMap((edge) => {
     const a = scene.nodes.get(edge.source)
     const b = scene.nodes.get(edge.target)
-    if (!a || !b || a.hidden || b.hidden) return []
-    const ra = worldRect(a)
-    const rb = worldRect(b)
-    const span = { x: Math.min(ra.x, rb.x), y: Math.min(ra.y, rb.y), w: 0, h: 0 }
-    span.w = Math.max(ra.x + ra.w, rb.x + rb.w) - span.x
-    span.h = Math.max(ra.y + ra.h, rb.y + rb.h) - span.y
-    if (!intersects(span, view)) return []
-    return [{ edge, ...crossEdge(screenRect(a), screenRect(b)) }]
+    const style = props.edgeStyles[edge.id] as Full | undefined
+    if (!a || !b || a.hidden || b.hidden || !style) return []
+    if (!intersects(spanOf(worldRect(a), worldRect(b)), view)) return []
+    const sel = selectedEdges.has(edge.id)
+    const color = sel ? 'var(--selection)' : css(style.line_color)
+    const key = edge.id.replace(/[^a-zA-Z0-9]/g, '')
+    const size = Math.max(4, style.arrow_size * z)
+    const start = arrowMarker(`as${key}`, style.arrow_start, color, size, css(sheetColor), edgeDefs)
+    const end = arrowMarker(`ae${key}`, style.arrow_end, color, size, css(sheetColor), edgeDefs)
+    return [{ edge, style, sel, color, start, end, ...crossEdge(screenRect(a), screenRect(b), style.line_shape) }]
   })
 
-  const step = gridStep(vp.zoom)
+  // Sheet background and grid from the theme.
+  const bgDefs: ReactNode[] = []
+  const background = paint(sheetStyle.fill, 'sheetbg', bgDefs)
+  const step = gridStep(z, sheetStyle.grid_spacing)
   const phase = gridPhase(vp, step)
-  const px = step * vp.zoom
+  const px = step * z
   const dotR = Math.min(1.4, Math.max(0.8, px / 24))
+  const gridColor = css(sheetStyle.grid_color)
 
   const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : 'default'
 
@@ -324,50 +374,63 @@ export function Canvas(props: Props) {
     >
       <svg width={vp.width} height={vp.height} className="canvas-svg">
         <defs>
-          <pattern id="grid" width={px} height={px} x={phase.x - dotR} y={phase.y - dotR} patternUnits="userSpaceOnUse">
-            <circle cx={dotR} cy={dotR} r={dotR} fill="var(--grid)" />
-          </pattern>
-          <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,1 L9,5 L0,9 z" fill="var(--edge)" />
-          </marker>
-          <marker id="arrow-selected" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0,1 L9,5 L0,9 z" fill="var(--selection)" />
-          </marker>
+          {bgDefs}
+          {sheetStyle.grid === 'dots' && (
+            <pattern id="grid" width={px} height={px} x={phase.x - dotR} y={phase.y - dotR} patternUnits="userSpaceOnUse">
+              <circle cx={dotR} cy={dotR} r={dotR} fill={gridColor} />
+            </pattern>
+          )}
+          {sheetStyle.grid === 'lines' && (
+            <pattern id="grid" width={px} height={px} x={phase.x} y={phase.y} patternUnits="userSpaceOnUse">
+              <path d={`M0,0 H${px} M0,0 V${px}`} fill="none" stroke={gridColor} strokeWidth={1} />
+            </pattern>
+          )}
+          {edgeDefs}
         </defs>
-        <rect width={vp.width} height={vp.height} fill="url(#grid)" />
+        <rect width={vp.width} height={vp.height} fill={background === 'none' ? '#ffffff' : background} />
+        {sheetStyle.grid !== 'none' && <rect width={vp.width} height={vp.height} fill="url(#grid)" />}
 
-        <g className="connectors">
-          {connectors.map((c) => (
-            <path key={c.key} d={c.d} fill="none" stroke={c.color} strokeWidth={c.width} strokeLinecap="round" />
-          ))}
-        </g>
+        <g className="connectors">{connectors}</g>
 
         <g className="edges">
-          {edges.map(({ edge, d, mid }) => {
-            const sel = selectedEdges.has(edge.id)
+          {edges.map(({ edge, style, sel, color, start, end, d, mid }) => {
+            const width = Math.max(0.5, style.line_width * z) * (sel ? 1.3 : 1)
+            const font = cssFont(style.font_family, style.font_size, style.font_weight, style.italic)
+            const labelW = measureWithCanvas(edge.label, font) * z
+            const fs = style.font_size * z
             return (
               <g key={edge.id} data-edge={edge.id}>
                 <path d={d} fill="none" stroke="transparent" strokeWidth={14} />
                 <path
                   d={d}
                   fill="none"
-                  stroke={sel ? 'var(--selection)' : 'var(--edge)'}
-                  strokeWidth={sel ? 2.2 : 1.6}
-                  strokeDasharray="6 4"
-                  markerEnd={`url(#${sel ? 'arrow-selected' : 'arrow'})`}
+                  stroke={color}
+                  strokeWidth={width}
+                  strokeDasharray={dashArray(style.line_dash, width)}
+                  strokeLinecap="round"
+                  markerStart={start}
+                  markerEnd={end}
                 />
-                {edge.label && vp.zoom > 0.25 && (
+                {edge.label && fs >= 4 && (
                   <g transform={`translate(${mid.x},${mid.y})`}>
                     <rect
-                      x={-(edge.label.length * 3.6 + 8)}
-                      y={-10}
-                      width={edge.label.length * 7.2 + 16}
-                      height={20}
-                      rx={10}
-                      fill="var(--panel)"
-                      stroke={sel ? 'var(--selection)' : 'var(--border)'}
+                      x={-labelW / 2 - fs * 0.6}
+                      y={-fs * 0.85}
+                      width={labelW + fs * 1.2}
+                      height={fs * 1.7}
+                      rx={fs * 0.85}
+                      fill={css(style.text_background)}
+                      stroke={sel ? 'var(--selection)' : 'none'}
                     />
-                    <text textAnchor="middle" y={4} fontSize={12} fill="var(--fg)" fontFamily="Inter Variable, system-ui">
+                    <text
+                      textAnchor="middle"
+                      y={fs * 0.35}
+                      fontSize={fs}
+                      fontWeight={style.font_weight}
+                      fontStyle={style.italic ? 'italic' : undefined}
+                      fill={css(style.text_color)}
+                      fontFamily={fontStack(style.font_family)}
+                    >
                       {edge.label}
                     </text>
                   </g>
@@ -392,12 +455,13 @@ export function Canvas(props: Props) {
                 n={n}
                 sx={r.x}
                 sy={r.y}
-                zoom={vp.zoom}
+                zoom={z}
                 selected={selectedNodes.has(n.id)}
                 dropTarget={dropTarget === n.id}
                 hovered={hovered === n.id}
                 childSide={childSide}
                 editing={props.editingId === n.id}
+                sheetColor={sheetColor}
               />
             )
           })}
@@ -419,4 +483,38 @@ export function Canvas(props: Props) {
       {props.children}
     </div>
   )
+}
+
+/** Marker for an arrow head; returns the `url(#…)` reference or undefined for none. */
+function arrowMarker(id: string, kind: ArrowHead, color: string, size: number, background: string, defs: ReactNode[]) {
+  if (kind === 'none') return undefined
+  const open = kind.endsWith('_open')
+  const fill = open ? background : color
+  const shape = {
+    triangle: <path d="M0,0 L10,5 L0,10 z" fill={fill} />,
+    triangle_open: <path d="M1,1 L9,5 L1,9 z" fill={fill} stroke={color} strokeWidth={1.4} />,
+    vee: <path d="M1,1 L9,5 L1,9" fill="none" stroke={color} strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />,
+    diamond: <path d="M0,5 L5,0.5 L10,5 L5,9.5 z" fill={fill} />,
+    diamond_open: <path d="M1,5 L5,1.5 L9,5 L5,8.5 z" fill={fill} stroke={color} strokeWidth={1.3} />,
+    circle: <circle cx={5} cy={5} r={4} fill={fill} />,
+    circle_open: <circle cx={5} cy={5} r={3.6} fill={fill} stroke={color} strokeWidth={1.3} />,
+    bar: <path d="M7,0 V10" stroke={color} strokeWidth={1.8} />,
+  }[kind]
+  const refX = kind.startsWith('diamond') ? 10 : kind === 'bar' ? 7 : 9
+  defs.push(
+    <marker
+      key={id}
+      id={id}
+      viewBox="0 0 10 10"
+      refX={refX}
+      refY={5}
+      markerWidth={size}
+      markerHeight={size}
+      markerUnits="userSpaceOnUse"
+      orient="auto-start-reverse"
+    >
+      {shape}
+    </marker>,
+  )
+  return `url(#${id})`
 }

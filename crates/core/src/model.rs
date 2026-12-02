@@ -4,6 +4,9 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
+use crate::style::{ShapeKind, Style, TextSpan};
+use crate::theme::DEFAULT_THEME;
+
 macro_rules! id_type {
     ($(#[$meta:meta])* $name:ident) => {
         $(#[$meta])*
@@ -87,6 +90,21 @@ pub struct Document {
     pub sheets: Vec<Sheet>,
     /// People that nodes and tasks can refer to, shared by all sheets.
     pub people: BTreeMap<PersonId, Person>,
+    /// Id of a built-in colour theme.
+    pub theme: String,
+    /// User templates by id (built-in templates live in the catalogue).
+    pub templates: BTreeMap<String, Template>,
+    /// Template applied to nodes of a shape that have no explicit template.
+    pub default_templates: BTreeMap<ShapeKind, String>,
+}
+
+/// A named, reusable style.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Template {
+    pub id: String,
+    pub name: String,
+    pub style: Style,
 }
 
 impl Document {
@@ -96,17 +114,32 @@ impl Document {
             title: title.into(),
             sheets: vec![first_sheet],
             people: BTreeMap::new(),
+            theme: DEFAULT_THEME.into(),
+            templates: BTreeMap::new(),
+            default_templates: BTreeMap::new(),
         }
     }
 
     /// Asset names referenced by attachments anywhere in the document.
     pub fn referenced_assets(&self) -> std::collections::BTreeSet<&str> {
-        self.sheets
+        let mut out: std::collections::BTreeSet<&str> = self
+            .sheets
             .iter()
             .flat_map(|s| s.nodes.values())
             .flat_map(|n| n.attachments.iter())
             .map(|a| a.asset.as_str())
-            .collect()
+            .collect();
+        let styles = self
+            .sheets
+            .iter()
+            .flat_map(|s| {
+                std::iter::once(&s.style)
+                    .chain(s.nodes.values().map(|n| &n.style))
+                    .chain(s.edges.values().map(|e| &e.style))
+            })
+            .chain(self.templates.values().map(|t| &t.style));
+        out.extend(styles.filter_map(|st| st.fill.as_ref().and_then(|f| f.asset())));
+        out
     }
 
     pub fn sheet(&self, id: SheetId) -> Option<&Sheet> {
@@ -135,6 +168,9 @@ pub struct Sheet {
     /// Cross-links and diagram connections. Parent/child links are implied
     /// by the node tree and are not stored here.
     pub edges: BTreeMap<EdgeId, Edge>,
+    /// Background and grid overrides.
+    #[serde(default)]
+    pub style: Style,
 }
 
 impl Sheet {
@@ -146,6 +182,7 @@ impl Sheet {
             roots: Vec::new(),
             nodes: BTreeMap::new(),
             edges: BTreeMap::new(),
+            style: Style::default(),
         }
     }
 
@@ -195,6 +232,14 @@ pub struct Node {
     pub people: Vec<PersonId>,
     pub links: Vec<Link>,
     pub attachments: Vec<Attachment>,
+    /// Formatting of parts of `text`.
+    #[serde(default)]
+    pub spans: Vec<TextSpan>,
+    #[serde(default)]
+    pub template: Option<String>,
+    /// Per-node overrides, the most specific style layer.
+    #[serde(default)]
+    pub style: Style,
 }
 
 impl Node {
@@ -215,6 +260,9 @@ impl Node {
             people: Vec::new(),
             links: Vec::new(),
             attachments: Vec::new(),
+            spans: Vec::new(),
+            template: None,
+            style: Style::default(),
         }
     }
 }
@@ -316,4 +364,21 @@ pub struct Edge {
     pub source: NodeId,
     pub target: NodeId,
     pub label: String,
+    #[serde(default)]
+    pub template: Option<String>,
+    #[serde(default)]
+    pub style: Style,
+}
+
+impl Edge {
+    pub fn new(id: EdgeId, source: NodeId, target: NodeId, label: impl Into<String>) -> Self {
+        Self {
+            id,
+            source,
+            target,
+            label: label.into(),
+            template: None,
+            style: Style::default(),
+        }
+    }
 }

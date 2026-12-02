@@ -4,7 +4,9 @@ import type { Link } from "./Link";
 import type { NodeId } from "./NodeId";
 import type { PersonId } from "./PersonId";
 import type { Point } from "./Point";
+import type { Style } from "./Style";
 import type { Task } from "./Task";
+import type { TextSpan } from "./TextSpan";
 
 export type Node = { id: NodeId, parent: NodeId | null, children: Array<NodeId>, text: string, 
 /**
@@ -19,4 +21,12 @@ task: Task | null,
  * People involved with this node (stakeholders, mentions). Task
  * responsibility is expressed separately in [`Task::assignees`].
  */
-people: Array<PersonId>, links: Array<Link>, attachments: Array<Attachment>, };
+people: Array<PersonId>, links: Array<Link>, attachments: Array<Attachment>, 
+/**
+ * Formatting of parts of `text`.
+ */
+spans: Array<TextSpan>, template: string | null, 
+/**
+ * Per-node overrides, the most specific style layer.
+ */
+style: Style, };

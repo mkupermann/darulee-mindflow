@@ -1,12 +1,16 @@
-import { memo } from 'react'
+import { memo, type ReactNode } from 'react'
+import { css, dashArray } from './color'
+import { fontStack } from './fonts'
 import { ICON_PATHS } from './iconPaths'
-import { BADGE_GAP, badgeSize, fontFor, LINE_HEIGHT, type Badge, type SceneNode } from './scene'
+import { BADGE_GAP, textBox, type Badge, type Full, type SceneNode } from './scene'
+import { paint } from './paint'
+import { OUTLINELESS, shapePath } from './shapes'
 
 const PRIORITY_COLORS = ['#e03131', '#f76707', '#f59f00', '#74b816', '#868e96']
 
 interface Props {
   n: SceneNode
-  /** Screen position of the node's top-left corner. */
+  /** Screen position of the shape's top-left corner. */
   sx: number
   sy: number
   zoom: number
@@ -16,86 +20,116 @@ interface Props {
   /** Which side children grow to, for the collapse toggle. */
   childSide: number
   editing: boolean
+  /** Sheet background colour, used for the gap of double borders. */
+  sheetColor: string
+}
+
+/** Drop shadow and glow as one SVG filter. */
+function effects(style: Full, id: string, defs: ReactNode[]): string | undefined {
+  if (!style.shadow && !style.glow) return undefined
+  defs.push(
+    <filter key={id} id={id} x="-50%" y="-50%" width="200%" height="200%">
+      {style.glow && <feDropShadow dx={0} dy={0} stdDeviation={style.glow_blur / 2} floodColor={css(style.glow_color)} />}
+      {style.shadow && (
+        <feDropShadow
+          dx={style.shadow_offset_x}
+          dy={style.shadow_offset_y}
+          stdDeviation={style.shadow_blur / 2}
+          floodColor={css(style.shadow_color)}
+        />
+      )}
+    </filter>,
+  )
+  return `url(#${id})`
 }
 
 /**
  * One topic, drawn in world units inside a translate+scale group so all
  * numbers inside stay small and the drawing is resolution independent.
  */
-export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing }: Props) {
-  const { style, w, h, color } = n
-  const underlined = n.depth >= 2
-  const central = n.isCentral && n.depth === 0
-  const bs = badgeSize(style)
-  const prefixW = n.prefix.length * (bs + BADGE_GAP)
-  const textH = n.lines.length * style.fontSize * LINE_HEIGHT
-  const textTop = (h - textH) / 2
-  const showText = style.fontSize * zoom >= 4
-  const textColor = central ? 'var(--central-text)' : 'var(--fg)'
+export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, sheetColor }: Props) {
+  const { style: s, w, h } = n
+  const key = n.id.replace(/[^a-zA-Z0-9]/g, '')
+  const defs: ReactNode[] = []
+  const outline = shapePath(s.shape, w, h, s.border_radius)
+  const hasOutline = !OUTLINELESS.includes(s.shape)
+  const fill = hasOutline || s.shape === 'underline' ? paint(s.fill, `f${key}`, defs) : 'none'
+  const filter = effects(s, `e${key}`, defs)
   const inv = 1 / zoom
+  const bw = s.border_width
+  const dash = dashArray(s.border_dash, bw)
+  const showText = s.font_size * zoom >= 4
+
+  // Content block (inside the shape, or the outside label box).
+  const { box, left: textLeft, top: textTop, areaW: textAreaW } = textBox(n)
+  const bs = n.badgeSize
+  const badgeY = box.y + (box.h - bs) / 2
+  // Neutral badges follow the text colour, so they stay readable on any theme.
+  const badgeColor = s.fill.type === 'solid' && luminance(s.fill.color) < 0.45 && s.fill_opacity > 0.5 ? '#ffffff' : css(s.text_color)
 
   return (
     <g transform={`translate(${sx},${sy}) scale(${zoom})`} data-node={n.id} className="node">
-      {central && <rect width={w} height={h} rx={style.radius} fill="var(--central-fill)" />}
-      {!central && !underlined && (
-        <rect
-          width={w}
-          height={h}
-          rx={style.radius}
-          fill={color}
-          fillOpacity={0.13}
-          stroke={color}
-          strokeWidth={1.5}
+      {defs.length > 0 && <defs>{defs}</defs>}
+      <g filter={filter}>
+        <path
+          d={outline}
+          fill={fill}
+          fillOpacity={s.fill_opacity}
+          stroke={hasOutline && bw > 0 ? css(s.border_color) : 'none'}
+          strokeWidth={s.border_double ? bw * 3 : bw}
+          strokeDasharray={s.border_double ? undefined : dash}
+          strokeLinecap={s.border_dash === 'dotted' ? 'round' : 'butt'}
+          strokeLinejoin="round"
+          pointerEvents="all"
         />
-      )}
-      {underlined && (
-        <>
-          <rect width={w} height={h} rx={style.radius} fill="transparent" />
-          <line x1={0} y1={h} x2={w} y2={h} stroke={color} strokeWidth={2} strokeLinecap="round" />
-        </>
+        {hasOutline && s.border_double && bw > 0 && (
+          <path d={outline} fill="none" stroke={fill === 'none' ? css(sheetColor) : fill} strokeWidth={bw} />
+        )}
+        {s.shape === 'underline' && bw > 0 && (
+          <line x1={0} y1={h} x2={w} y2={h} stroke={css(s.border_color)} strokeWidth={bw} strokeDasharray={dash} strokeLinecap="round" />
+        )}
+      </g>
+      {n.label && <rect x={n.label.x} y={n.label.y} width={n.label.w} height={n.label.h} fill="transparent" />}
+
+      {showText && !editing && s.icon && (
+        <text
+          x={box.x + s.padding_x}
+          y={box.y + box.h / 2 + s.font_size * 0.36}
+          fontSize={s.font_size}
+          fontFamily={fontStack(s.font_family)}
+        >
+          {s.icon}
+        </text>
       )}
 
       {showText && !editing && (
-        <text
-          x={style.padX + prefixW}
-          fontFamily="Inter Variable, Inter, system-ui, sans-serif"
-          fontSize={style.fontSize}
-          fontWeight={style.fontWeight}
-          fill={textColor}
-          style={{ font: fontFor(style) }}
-        >
-          {n.lines.map((line, i) => (
-            <tspan key={i} x={style.padX + prefixW} y={textTop + (i + 0.5) * style.fontSize * LINE_HEIGHT + style.fontSize * 0.36}>
-              {line || '\u00a0'}
-            </tspan>
-          ))}
-        </text>
+        <TextBlock n={n} left={textLeft} top={textTop} areaW={textAreaW} />
       )}
       {!showText && (
         <rect
-          x={style.padX + prefixW}
-          y={h / 2 - style.fontSize * 0.3}
-          width={n.textWidth}
-          height={style.fontSize * 0.6}
-          rx={style.fontSize * 0.3}
-          fill={textColor}
+          x={textLeft}
+          y={box.y + box.h / 2 - s.font_size * 0.3}
+          width={Math.max(4, n.text.width)}
+          height={s.font_size * 0.6}
+          rx={s.font_size * 0.3}
+          fill={css(s.text_color)}
           opacity={0.35}
         />
       )}
 
       {showText &&
         n.prefix.map((b, i) => (
-          <BadgeView key={`p${i}`} badge={b} x={style.padX + i * (bs + BADGE_GAP)} y={(h - bs) / 2} size={bs} light={central} />
+          <BadgeView key={`p${i}`} badge={b} x={box.x + s.padding_x + n.iconWidth + i * (bs + BADGE_GAP)} y={badgeY} size={bs} neutral={badgeColor} />
         ))}
       {showText &&
         n.suffix.map((b, i) => (
           <BadgeView
             key={`s${i}`}
             badge={b}
-            x={w - style.padX - (n.suffix.length - i) * (bs + BADGE_GAP) + BADGE_GAP}
-            y={(h - bs) / 2}
+            x={box.x + box.w - s.padding_x - (n.suffix.length - i) * (bs + BADGE_GAP) + BADGE_GAP}
+            y={badgeY}
             size={bs}
-            light={central}
+            neutral={badgeColor}
           />
         ))}
 
@@ -105,7 +139,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           y={-4 * inv}
           width={w + 8 * inv}
           height={h + 8 * inv}
-          rx={style.radius + 4 * inv}
+          rx={Math.min(s.border_radius, 12) + 4 * inv}
           fill="none"
           stroke="var(--selection)"
           strokeWidth={2 * inv}
@@ -118,11 +152,11 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
         <g
           data-toggle={n.id}
           className="collapse-toggle"
-          transform={`translate(${childSide > 0 ? w + 10 * inv : -10 * inv},${underlined ? h : h / 2}) scale(${inv})`}
+          transform={`translate(${childSide > 0 ? w + 10 * inv : -10 * inv},${s.shape === 'underline' ? h : h / 2}) scale(${inv})`}
         >
           <circle r={n.node.collapsed ? 10 : 7} fill="var(--panel)" stroke="var(--muted)" strokeWidth={1.2} />
           {n.node.collapsed ? (
-            <text textAnchor="middle" y={3.5} fontSize={10} fontWeight={600} fill="var(--fg)" fontFamily="Inter Variable, system-ui">
+            <text textAnchor="middle" y={3.5} fontSize={10} fontWeight={600} fill="var(--fg)" fontFamily={fontStack('Inter')}>
               {n.descendants > 99 ? '99+' : n.descendants}
             </text>
           ) : (
@@ -134,16 +168,75 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
   )
 })
 
-function BadgeView({ badge, x, y, size, light }: { badge: Badge; x: number; y: number; size: number; light: boolean }) {
+/** Formatted text, line by line and run by run. */
+function TextBlock({ n, left, top, areaW }: { n: SceneNode; left: number; top: number; areaW: number }) {
+  const s = n.style
+  const outline = s.text_outline_width > 0
+  const bg = s.text_background
+  const hasBg = !bg.endsWith('00')
+  return (
+    <g>
+      {n.text.lines.map((line, i) => {
+        const offset = s.text_align === 'center' ? (areaW - line.width) / 2 : s.text_align === 'right' ? areaW - line.width : 0
+        const x0 = left + Math.max(0, offset)
+        const y = top + i * n.lineHeight
+        const baseline = y + n.lineHeight / 2 + s.font_size * 0.36
+        let x = x0
+        const parts = line.runs.map((run, j) => {
+          const rx = x
+          x += run.width
+          const deco = [run.underline && 'underline', run.strike && 'line-through'].filter(Boolean).join(' ')
+          return (
+            <g key={j}>
+              {run.highlight && <rect x={rx} y={y + 1} width={run.width} height={n.lineHeight - 2} rx={2} fill={css(run.highlight)} />}
+              <text
+                x={rx}
+                y={baseline}
+                fontFamily={fontStack(s.font_family)}
+                fontSize={s.font_size}
+                fontWeight={run.weight}
+                fontStyle={run.italic ? 'italic' : undefined}
+                textDecoration={deco || undefined}
+                fill={css(run.color)}
+                stroke={outline ? css(s.text_outline_color) : undefined}
+                strokeWidth={outline ? s.text_outline_width * 2 : undefined}
+                paintOrder={outline ? 'stroke' : undefined}
+                xmlSpace="preserve"
+                style={{ whiteSpace: 'pre' }}
+              >
+                {run.text}
+              </text>
+            </g>
+          )
+        })
+        return (
+          <g key={i}>
+            {hasBg && line.width > 0 && <rect x={x0 - 3} y={y} width={line.width + 6} height={n.lineHeight} rx={3} fill={css(bg)} />}
+            {parts}
+          </g>
+        )
+      })}
+    </g>
+  )
+}
+
+function luminance(color: string): number {
+  const m = /^#([0-9a-f]{6})/i.exec(color)
+  if (!m) return 1
+  const v = parseInt(m[1], 16)
+  return (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255
+}
+
+function BadgeView({ badge, x, y, size, neutral }: { badge: Badge; x: number; y: number; size: number; neutral: string }) {
   const r = size / 2
-  const stroke = light ? 'var(--central-text)' : 'var(--muted)'
+  const stroke = neutral
   const icon = (path: string, count: number) => (
     <g transform={`translate(${x},${y})`}>
       <g transform={`scale(${size / 24})`}>
         <path d={path} fill="none" stroke={stroke} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
       </g>
       {count > 1 && (
-        <text x={size} y={size} fontSize={size * 0.5} fontWeight={600} fill={stroke} textAnchor="end" fontFamily="Inter Variable, system-ui">
+        <text x={size} y={size} fontSize={size * 0.5} fontWeight={600} fill={stroke} textAnchor="end" fontFamily={fontStack('Inter')}>
           {count}
         </text>
       )}
@@ -174,7 +267,7 @@ function BadgeView({ badge, x, y, size, light }: { badge: Badge; x: number; y: n
       return (
         <g transform={`translate(${x + r},${y + r})`}>
           <circle r={r - 0.5} fill={PRIORITY_COLORS[Math.min(badge.value, 5) - 1]} />
-          <text textAnchor="middle" y={r * 0.38} fontSize={size * 0.62} fontWeight={700} fill="#fff" fontFamily="Inter Variable, system-ui">
+          <text textAnchor="middle" y={r * 0.38} fontSize={size * 0.62} fontWeight={700} fill="#fff" fontFamily={fontStack('Inter')}>
             {badge.value}
           </text>
         </g>

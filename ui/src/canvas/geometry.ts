@@ -1,33 +1,94 @@
+import type { LineShape } from '../generated/LineShape'
 import type { Rect, Vec } from './viewport'
 
 export const center = (r: Rect): Vec => ({ x: r.x + r.w / 2, y: r.y + r.h / 2 })
 
+const f = (n: number) => (Math.round(n * 100) / 100).toString()
+
+/** Start and end of a branch line plus the direction it leaves the parent. */
+export interface Attach {
+  s: Vec
+  e: Vec
+  /** True when the branch runs left/right, false for up/down. */
+  horizontal: boolean
+}
+
 /**
- * Curved connector from a parent box to a child box (screen coordinates).
- * Horizontal branches leave the parent's side and enter the child's near side;
- * for underlined (deep) children they meet the end of the underline.
+ * Where a branch line meets parent and child. Horizontal branches leave the
+ * parent's side and enter the child's near side; for underlined children they
+ * meet the end of the underline. Mostly vertical layouts use top/bottom edges.
  */
-export function treeConnector(parent: Rect, child: Rect, childUnderlined: boolean): string {
+export function attachPoints(parent: Rect, child: Rect, childUnderlined: boolean): Attach {
   const p = center(parent)
   const c = center(child)
   const dx = c.x - p.x
   const dy = c.y - p.y
-  const overlapX = Math.abs(dx) < (parent.w + child.w) / 2
-
-  if (overlapX && Math.abs(dy) > 0) {
-    // Mostly vertical: connect bottom/top edges.
+  if (Math.abs(dx) < (parent.w + child.w) / 2 && dy !== 0) {
     const down = dy > 0 ? 1 : -1
-    const s = { x: p.x, y: p.y + (down * parent.h) / 2 }
-    const e = { x: c.x, y: c.y - (down * child.h) / 2 }
-    const k = Math.abs(e.y - s.y) / 2
-    return `M${f(s.x)},${f(s.y)} C${f(s.x)},${f(s.y + down * k)} ${f(e.x)},${f(e.y - down * k)} ${f(e.x)},${f(e.y)}`
+    return { s: { x: p.x, y: p.y + (down * parent.h) / 2 }, e: { x: c.x, y: c.y - (down * child.h) / 2 }, horizontal: false }
   }
-
   const side = dx >= 0 ? 1 : -1
-  const s = { x: p.x + (side * parent.w) / 2, y: p.y }
-  const e = { x: c.x - (side * child.w) / 2, y: childUnderlined ? child.y + child.h : c.y }
-  const k = Math.max(Math.abs(e.x - s.x) / 2, 8)
-  return `M${f(s.x)},${f(s.y)} C${f(s.x + side * k)},${f(s.y)} ${f(e.x - side * k)},${f(e.y)} ${f(e.x)},${f(e.y)}`
+  return {
+    s: { x: p.x + (side * parent.w) / 2, y: p.y },
+    e: { x: c.x - (side * child.w) / 2, y: childUnderlined ? child.y + child.h : c.y },
+    horizontal: true,
+  }
+}
+
+/** Control points of the curved form, tangent to the leaving direction. */
+function curveControls({ s, e, horizontal }: Attach): [Vec, Vec] {
+  if (horizontal) {
+    const k = Math.max(Math.abs(e.x - s.x) / 2, 8) * Math.sign(e.x - s.x || 1)
+    return [{ x: s.x + k, y: s.y }, { x: e.x - k, y: e.y }]
+  }
+  const k = (Math.abs(e.y - s.y) / 2) * Math.sign(e.y - s.y || 1)
+  return [{ x: s.x, y: s.y + k }, { x: e.x, y: e.y - k }]
+}
+
+export function linePath(a: Attach, shape: LineShape): string {
+  const { s, e, horizontal } = a
+  switch (shape) {
+    case 'straight':
+      return `M${f(s.x)},${f(s.y)} L${f(e.x)},${f(e.y)}`
+    case 'orthogonal':
+      return horizontal
+        ? `M${f(s.x)},${f(s.y)} H${f((s.x + e.x) / 2)} V${f(e.y)} H${f(e.x)}`
+        : `M${f(s.x)},${f(s.y)} V${f((s.y + e.y) / 2)} H${f(e.x)} V${f(e.y)}`
+    default: {
+      const [c1, c2] = curveControls(a)
+      return `M${f(s.x)},${f(s.y)} C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(e.x)},${f(e.y)}`
+    }
+  }
+}
+
+/**
+ * A branch that gets thinner from `w0` at the parent to `w1` at the child,
+ * as a filled outline. Orthogonal lines are not tapered.
+ */
+export function taperedPath(a: Attach, shape: LineShape, w0: number, w1: number): string {
+  const { s, e } = a
+  const [c1, c2] = shape === 'straight' ? [s, e] : curveControls(a)
+  const steps = 18
+  const left: Vec[] = []
+  const right: Vec[] = []
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps
+    const u = 1 - t
+    const p = {
+      x: u * u * u * s.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * e.x,
+      y: u * u * u * s.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * e.y,
+    }
+    const d = {
+      x: 3 * u * u * (c1.x - s.x) + 6 * u * t * (c2.x - c1.x) + 3 * t * t * (e.x - c2.x),
+      y: 3 * u * u * (c1.y - s.y) + 6 * u * t * (c2.y - c1.y) + 3 * t * t * (e.y - c2.y),
+    }
+    const len = Math.hypot(d.x, d.y) || 1
+    const half = (w0 + (w1 - w0) * t) / 2
+    left.push({ x: p.x - (d.y / len) * half, y: p.y + (d.x / len) * half })
+    right.push({ x: p.x + (d.y / len) * half, y: p.y - (d.x / len) * half })
+  }
+  const pts = [...left, ...right.reverse()]
+  return `M${pts.map((p) => `${f(p.x)},${f(p.y)}`).join(' L')} Z`
 }
 
 /** Point where the ray from the centre of `r` towards `toward` leaves the box, plus a gap. */
@@ -43,19 +104,29 @@ export function clipToRect(r: Rect, toward: Vec, gap = 4): Vec {
   return { x: c.x + dx * t + (dx / len) * gap, y: c.y + dy * t + (dy / len) * gap }
 }
 
-/** Gently curved cross-link between two boxes; returns path and label position. */
-export function crossEdge(a: Rect, b: Rect): { d: string; mid: Vec } {
+/** Cross-link between two boxes in the given line shape; returns path and label position. */
+export function crossEdge(a: Rect, b: Rect, shape: LineShape = 'curved'): { d: string; mid: Vec } {
   const s = clipToRect(a, center(b))
-  const e = clipToRect(b, center(a), 6)
+  const e = clipToRect(b, center(a), 2)
+  if (shape === 'straight') {
+    return { d: `M${f(s.x)},${f(s.y)} L${f(e.x)},${f(e.y)}`, mid: { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 } }
+  }
+  if (shape === 'orthogonal') {
+    // Simple elbow; routing around obstacles comes with the layout engine.
+    const conn = attachPoints(a, b, false)
+    return { d: linePath(conn, 'orthogonal'), mid: { x: (conn.s.x + conn.e.x) / 2, y: (conn.s.y + conn.e.y) / 2 } }
+  }
   const mx = (s.x + e.x) / 2
   const my = (s.y + e.y) / 2
   const len = Math.hypot(e.x - s.x, e.y - s.y) || 1
   const bend = Math.min(48, len * 0.18)
   const cx = mx + (-(e.y - s.y) / len) * bend
   const cy = my + ((e.x - s.x) / len) * bend
-  // Point on the quadratic curve at t = 0.5.
   const mid = { x: 0.25 * s.x + 0.5 * cx + 0.25 * e.x, y: 0.25 * s.y + 0.5 * cy + 0.25 * e.y }
   return { d: `M${f(s.x)},${f(s.y)} Q${f(cx)},${f(cy)} ${f(e.x)},${f(e.y)}`, mid }
 }
 
-const f = (n: number) => (Math.round(n * 100) / 100).toString()
+/** Kept for tests and simple callers: curved connector path. */
+export function treeConnector(parent: Rect, child: Rect, childUnderlined: boolean): string {
+  return linePath(attachPoints(parent, child, childUnderlined), 'curved')
+}

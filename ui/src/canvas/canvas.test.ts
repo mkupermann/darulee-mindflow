@@ -4,8 +4,11 @@ import type { Sheet } from '../generated/Sheet'
 import { deleteSelection, indexAfter, moveNodes, selectionAfterDelete } from '../ops'
 import { clipToRect, crossEdge, treeConnector } from './geometry'
 import { neighbour, placeChild, placeSiblingBelow } from './navigation'
-import { buildScene, contentBounds, nodeRect, topmost, withDescendants } from './scene'
-import { wrapText, type MeasureFn } from './text'
+import type { ResolvedSheet } from '../generated/ResolvedSheet'
+import { buildScene, contentBounds, FALLBACK_STYLE, nodeRect, topmost, withDescendants, type Full } from './scene'
+import { layoutText, type BaseText } from './richtext'
+import { outerSize, shapePath } from './shapes'
+import type { MeasureFn } from './text'
 import {
   fitTo,
   gridPhase,
@@ -20,13 +23,13 @@ import {
   type Viewport,
 } from './viewport'
 
-/** Deterministic stand-in for canvas text measurement: 8 px per character. */
-const measure: MeasureFn = (text) => text.length * 8
+/** Deterministic stand-in for canvas text measurement: 8 px per character, 10 when bold. */
+const measure: MeasureFn = (text, font) => text.length * (/\b(7|8|9)00\b/.test(font) ? 10 : 8)
 
 const vp: Viewport = { cx: 0, cy: 0, zoom: 1, width: 1000, height: 800 }
 
 function node(id: string, parent: string | null, children: string[], x: number, y: number, text = id): Node {
-  return { id, parent, children, text, position: { x, y }, collapsed: false, task: null, people: [], links: [], attachments: [] }
+  return { id, parent, children, text, position: { x, y }, collapsed: false, task: null, people: [], links: [], attachments: [], spans: [], template: null, style: {} }
 }
 
 /** root -> a (right), b (left); a -> a1; plus cross edge a1 -> b */
@@ -42,9 +45,30 @@ function sheet(): Sheet {
       b: node('b', 'root', [], -200, 0),
       a1: node('a1', 'a', [], 350, 0),
     },
-    edges: { e: { id: 'e', source: 'a1', target: 'b', label: '' } },
+    edges: { e: { id: 'e', source: 'a1', target: 'b', label: '', template: null, style: {} } },
+    style: {},
   }
 }
+
+/** Stand-in for the core's resolution: bigger central topic, coloured main branches. */
+function resolve(s: Sheet): ResolvedSheet {
+  const central: Full = { ...FALLBACK_STYLE, shape: 'rounded_rectangle', font_size: 20, padding_x: 24, padding_y: 15 }
+  const main: Full = { ...FALLBACK_STYLE, shape: 'rounded_rectangle', font_size: 16, padding_x: 16, padding_y: 10 }
+  const colors: Record<string, string> = { root: '#1c7ed6ff', a: '#e8590cff', a1: '#e8590cff', b: '#2f9e44ff' }
+  const nodes: ResolvedSheet['nodes'] = {}
+  for (const id of Object.keys(s.nodes)) {
+    const depth = id === 'root' ? 0 : id === 'a1' ? 2 : 1
+    nodes[id] = {
+      role: depth === 0 ? 'central' : depth === 1 ? 'main' : 'sub',
+      depth,
+      branch_color: colors[id] ?? '#868e96ff',
+      style: depth === 0 ? central : depth === 1 ? main : FALLBACK_STYLE,
+    }
+  }
+  return { sheet: FALLBACK_STYLE, nodes, edges: {} }
+}
+
+const scene0 = (s: Sheet = sheet()) => buildScene(s, resolve(s), measure)
 
 describe('viewport', () => {
   it('converts between world and screen', () => {
@@ -103,28 +127,58 @@ describe('viewport', () => {
   })
 })
 
-describe('text wrapping', () => {
+describe('text layout', () => {
+  const base: BaseText = { family: 'Inter', size: 14, weight: 400, italic: false, underline: false, strike: false, color: '#000000ff' }
+  const lines = (text: string, max: number, spans: Parameters<typeof layoutText>[1] = []) =>
+    layoutText(text, spans, base, max, measure).lines.map((l) => l.runs.map((r) => r.text).join(''))
+
   it('wraps at word boundaries', () => {
-    expect(wrapText('aaa bbb ccc', '', 7 * 8, measure)).toEqual(['aaa bbb', 'ccc'])
+    expect(lines('aaa bbb ccc', 7 * 8)).toEqual(['aaa bbb', 'ccc'])
   })
   it('keeps explicit line breaks and empty lines', () => {
-    expect(wrapText('a\n\nb', '', 100, measure)).toEqual(['a', '', 'b'])
+    expect(lines('a\n\nb', 100)).toEqual(['a', '', 'b'])
   })
   it('breaks words longer than a line', () => {
-    expect(wrapText('abcdefghij', '', 4 * 8, measure)).toEqual(['abcd', 'efgh', 'ij'])
+    expect(lines('abcdefghij', 4 * 8)).toEqual(['abcd', 'efgh', 'ij'])
   })
-  it('never loses characters', () => {
+  it('never loses characters and respects the width', () => {
     const text = 'Der schnelle braune Fuchs springt über den faulen Hund, unaufhaltsam.'
-    const lines = wrapText(text, '', 80, measure)
-    // Words longer than a line are split mid-word, so compare without whitespace.
-    expect(lines.join('').replace(/\s+/g, '')).toBe(text.replace(/\s+/g, ''))
-    for (const l of lines) expect(measure(l, '')).toBeLessThanOrEqual(80)
+    const layout = layoutText(text, [], base, 80, measure)
+    expect(layout.lines.map((l) => l.runs.map((r) => r.text).join('')).join('').replace(/\s+/g, '')).toBe(text.replace(/\s+/g, ''))
+    for (const l of layout.lines) expect(l.width).toBeLessThanOrEqual(80)
+  })
+  it('splits formatted parts into runs and measures them in their font', () => {
+    const bold = { start: 6, end: 10, style: { bold: true, color: '#ff0000ff' } }
+    const layout = layoutText('Hallo Welt!', [bold], base, 500, measure)
+    const runs = layout.lines[0].runs
+    expect(runs.map((r) => r.text)).toEqual(['Hallo ', 'Welt', '!'])
+    expect(runs[1].weight).toBe(700)
+    expect(runs[1].color).toBe('#ff0000ff')
+    expect(layout.width).toBe(6 * 8 + 4 * 10 + 8)
+  })
+  it('counts characters, not UTF-16 units', () => {
+    const layout = layoutText('😀ab', [{ start: 1, end: 2, style: { italic: true } }], base, 500, measure)
+    expect(layout.lines[0].runs.map((r) => [r.text, r.italic])).toEqual([['😀', false], ['a', true], ['b', false]])
+  })
+})
+
+describe('shapes', () => {
+  const kinds = ['rectangle', 'rounded_rectangle', 'ellipse', 'diamond', 'hexagon', 'parallelogram', 'cylinder', 'document', 'cloud', 'speech_bubble', 'star', 'arrow', 'note', 'underline', 'plain'] as const
+  it('every shape has a finite path and is at least as big as its content', () => {
+    for (const k of kinds) {
+      const box = outerSize(k, 100, 40)
+      expect(box.w, k).toBeGreaterThanOrEqual(100)
+      expect(box.h, k).toBeGreaterThanOrEqual(40)
+      const d = shapePath(k, box.w, box.h, 8)
+      expect(d.startsWith('M'), k).toBe(true)
+      expect(d).not.toMatch(/NaN|Infinity/)
+    }
   })
 })
 
 describe('scene', () => {
   it('assigns depth, branch colours and sizes', () => {
-    const scene = buildScene(sheet(), measure)
+    const scene = scene0()
     const root = scene.nodes.get('root')!
     const a = scene.nodes.get('a')!
     const a1 = scene.nodes.get('a1')!
@@ -132,7 +186,7 @@ describe('scene', () => {
     expect(root.isCentral).toBe(true)
     expect(a1.color).toBe(a.color)
     expect(scene.nodes.get('b')!.color).not.toBe(a.color)
-    expect(root.style.fontSize).toBeGreaterThan(a1.style.fontSize)
+    expect(root.style.font_size).toBeGreaterThan(a1.style.font_size)
     expect(root.w).toBeGreaterThan(measure('Central', ''))
     expect(root.descendants).toBe(3)
   })
@@ -140,19 +194,46 @@ describe('scene', () => {
   it('hides descendants of collapsed nodes', () => {
     const s = sheet()
     s.nodes.a.collapsed = true
-    const scene = buildScene(s, measure)
+    const scene = scene0(s)
     expect(scene.nodes.get('a')!.hidden).toBe(false)
     expect(scene.nodes.get('a1')!.hidden).toBe(true)
     const b = contentBounds(scene)!
     expect(b.x + b.w).toBeLessThan(350)
   })
 
+  it('uses a neighbour\'s look for topics the core has not resolved yet', () => {
+    const s = sheet()
+    s.nodes.root.children.push('new')
+    s.nodes.new = node('new', 'root', [], 200, 100)
+    const scene = buildScene(s, resolve(sheet()), measure)
+    expect(scene.nodes.get('new')!.style.font_size).toBe(16)
+    expect(scene.nodes.get('new')!.role).toBe('main')
+  })
+
+  it('grows shapes around their content', () => {
+    const s = sheet()
+    const r = resolve(s)
+    r.nodes.b.style = { ...r.nodes.b.style, shape: 'ellipse' }
+    const ellipse = buildScene(s, r, measure).nodes.get('b')!
+    expect(ellipse.w).toBeGreaterThan(ellipse.content.w)
+    expect(ellipse.h).toBeGreaterThan(ellipse.content.h)
+  })
+
+  it('places outside labels next to a compact shape', () => {
+    const s = sheet()
+    const r = resolve(s)
+    r.nodes.b.style = { ...r.nodes.b.style, shape: 'ellipse', label_position: 'below' }
+    const n = buildScene(s, r, measure).nodes.get('b')!
+    expect(n.w).toBe(n.h)
+    expect(n.label!.y).toBeGreaterThan(n.h)
+  })
+
   it('makes room for task and indicator badges', () => {
     const s = sheet()
-    const plain = buildScene(s, measure).nodes.get('b')!.w
+    const plain = scene0(s).nodes.get('b')!.w
     s.nodes.b.task = { status: 'open', priority: 2, progress: null, start: null, due: null, assignees: [] }
     s.nodes.b.links = [{ id: 'l', title: '', target: { type: 'url', url: 'https://x' } }]
-    const scene = buildScene(s, measure)
+    const scene = scene0(s)
     const b = scene.nodes.get('b')!
     expect(b.prefix.map((x) => x.kind)).toEqual(['task', 'priority'])
     expect(b.suffix.map((x) => x.kind)).toEqual(['links'])
@@ -167,7 +248,7 @@ describe('scene', () => {
 })
 
 describe('navigation and placement', () => {
-  const scene = buildScene(sheet(), measure)
+  const scene = scene0()
 
   it('moves focus spatially', () => {
     expect(neighbour(scene, 'root', 'right')).toBe('a')
@@ -180,7 +261,7 @@ describe('navigation and placement', () => {
     const s = sheet()
     s.nodes.root.children.push('c')
     s.nodes.c = node('c', 'root', [], 200, 80)
-    const sc = buildScene(s, measure)
+    const sc = scene0(s)
     const p = placeChild(sc, s, 'root', { w: 80, h: 30 })
     expect(p.x).toBeLessThan(0)
   })

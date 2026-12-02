@@ -43,6 +43,10 @@ enum Op {
     RemoveLink(u8, u8),
     AddAttachment(u8, u8),
     RemoveAttachment(u8, u8),
+    SetStyle(u8, u8),
+    SetTemplate(u8, u8),
+    SetTheme(u8),
+    FormatText(u8, u8, u8),
     Batch(Vec<Op>),
 }
 
@@ -51,7 +55,7 @@ fn op() -> impl Strategy<Value = Op> {
         6 => (proptest::option::weighted(0.8, any::<u8>()), any::<u8>())
             .prop_map(|(parent, index)| Op::AddNode { parent, index }),
         1 => any::<u8>().prop_map(Op::RemoveNode),
-        1 => (any::<u8>(), "[a-zäö ]{0,8}").prop_map(|(n, t)| Op::SetText(n, t)),
+        1 => (any::<u8>(), "[a-zäö😀 ]{0,8}").prop_map(|(n, t)| Op::SetText(n, t)),
         1 => proptest::collection::vec((any::<u8>(), any::<i16>(), any::<i16>()), 1..4).prop_map(Op::Move),
         2 => (any::<u8>(), proptest::option::of(any::<u8>()), any::<u8>())
             .prop_map(|(node, parent, index)| Op::Reparent { node, parent, index }),
@@ -72,6 +76,10 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::RemoveLink(n, i)),
         1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::AddAttachment(n, i)),
         1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::RemoveAttachment(n, i)),
+        2 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::SetStyle(n, i)),
+        1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::SetTemplate(n, i)),
+        1 => any::<u8>().prop_map(Op::SetTheme),
+        2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(n, a, b)| Op::FormatText(n, a, b)),
     ];
     leaf.prop_recursive(1, 8, 4, |inner| {
         proptest::collection::vec(inner, 1..4).prop_map(Op::Batch)
@@ -165,12 +173,7 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
         },
         Op::AddEdge(a, b) => Command::AddEdge {
             sheet: s,
-            edge: Edge {
-                id: EdgeId(ids.next()),
-                source: node(*a),
-                target: node(*b),
-                label: String::new(),
-            },
+            edge: Edge::new(EdgeId(ids.next()), node(*a), node(*b), String::new()),
         },
         Op::RemoveEdge(e) => Command::RemoveEdge {
             sheet: s,
@@ -290,6 +293,79 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                 attachment: pick(&list, *i).unwrap_or(AttachmentId(Uuid::nil())),
             }
         }
+        Op::SetStyle(n, i) => {
+            // Index 3 is invalid on purpose.
+            let styles = [
+                Style::default(),
+                Style {
+                    shape: Some(ShapeKind::Cloud),
+                    fill: Some(Fill::Solid {
+                        color: Color::hex("branch:20"),
+                    }),
+                    ..Style::default()
+                },
+                Style {
+                    font_size: Some(22.0),
+                    italic: Some(true),
+                    line_dash: Some(Dash::Dotted),
+                    ..Style::default()
+                },
+                Style {
+                    border_width: Some(-3.0),
+                    ..Style::default()
+                },
+            ];
+            let style = styles[*i as usize % styles.len()].clone();
+            let target = if *i % 5 == 0 {
+                StyleTarget::Sheet { sheet: s }
+            } else if *i % 5 == 1 {
+                StyleTarget::Edge {
+                    sheet: s,
+                    edge: edge(*n),
+                }
+            } else {
+                StyleTarget::Node {
+                    sheet: s,
+                    node: node(*n),
+                }
+            };
+            Command::SetStyle { target, style }
+        }
+        Op::SetTemplate(n, i) => {
+            let ids = [
+                None,
+                Some("builtin:ellipse:soft"),
+                Some("builtin:note:filled"),
+                Some("missing"),
+            ];
+            Command::SetTemplate {
+                target: StyleTarget::Node {
+                    sheet: s,
+                    node: node(*n),
+                },
+                template: ids[*i as usize % ids.len()].map(String::from),
+            }
+        }
+        Op::SetTheme(i) => {
+            let ids = ["classic", "night", "print", "contrast", "nope"];
+            Command::SetTheme {
+                theme: ids[*i as usize % ids.len()].into(),
+            }
+        }
+        Op::FormatText(n, a, b) => {
+            let len = node_data(*n).map_or(1, |d| d.text.chars().count() as u32 + 1);
+            Command::FormatText {
+                sheet: s,
+                node: node(*n),
+                start: u32::from(*a) % len,
+                end: u32::from(*b) % len,
+                style: SpanStyle {
+                    bold: Some(*a % 2 == 0),
+                    color: Some(Color::hex("#ff0000")),
+                    ..SpanStyle::default()
+                },
+            }
+        }
         // Batches resolve each member against the document as it is before the batch;
         // later members may therefore be invalid, which exercises rollback.
         Op::Batch(ops) => Command::Batch {
@@ -332,12 +408,7 @@ fn start_document(ids: &mut Ids) -> Document {
         .unwrap();
         nodes.push(node);
     }
-    let edge = Edge {
-        id: EdgeId(ids.next()),
-        source: nodes[3],
-        target: nodes[2],
-        label: String::new(),
-    };
+    let edge = Edge::new(EdgeId(ids.next()), nodes[3], nodes[2], String::new());
     apply(&mut doc, Command::AddEdge { sheet, edge }).unwrap();
     doc
 }

@@ -1,30 +1,68 @@
 import type { Node } from '../generated/Node'
+import type { ResolvedSheet } from '../generated/ResolvedSheet'
+import type { Role } from '../generated/Role'
 import type { Sheet } from '../generated/Sheet'
-import { FONT_FAMILY, wrapText, type MeasureFn } from './text'
+import type { Style } from '../generated/Style'
+import { cssFont } from './fonts'
+import { layoutText, type BaseText, type TextLayout } from './richtext'
+import { outerSize } from './shapes'
+import type { MeasureFn } from './text'
 import { unionRects, type Rect } from './viewport'
 
-/** Visual metrics per tree level; the last entry applies to all deeper levels. */
-export interface LevelStyle {
-  fontSize: number
-  fontWeight: number
-  padX: number
-  padY: number
-  radius: number
-  maxTextWidth: number
+/** A resolved style: the core guarantees every property is set. */
+export type Full = Required<Style>
+
+/** Used only for topics the core has not resolved yet (local previews). */
+export const FALLBACK_STYLE: Full = {
+  shape: 'underline',
+  min_width: 24,
+  max_text_width: 240,
+  margin: 12,
+  label_position: 'inside',
+  border_color: '#868e96ff',
+  border_width: 2,
+  border_dash: 'solid',
+  border_radius: 6,
+  border_double: false,
+  shadow: false,
+  shadow_color: '#0000002e',
+  shadow_blur: 8,
+  shadow_offset_x: 0,
+  shadow_offset_y: 3,
+  glow: false,
+  glow_color: '#86868699',
+  glow_blur: 10,
+  fill: { type: 'none' },
+  fill_opacity: 1,
+  padding_x: 8,
+  padding_y: 6,
+  icon: '',
+  font_family: 'Inter',
+  font_size: 14,
+  font_weight: 450,
+  italic: false,
+  underline: false,
+  strike: false,
+  text_color: '#1d2025ff',
+  text_align: 'left',
+  line_height: 1.35,
+  text_background: '#00000000',
+  text_outline_color: '#ffffffff',
+  text_outline_width: 0,
+  line_color: '#868e96ff',
+  line_width: 2,
+  line_dash: 'solid',
+  line_shape: 'curved',
+  line_taper: false,
+  arrow_start: 'none',
+  arrow_end: 'none',
+  arrow_size: 8,
+  line_jumps: false,
+  grid: 'dots',
+  grid_color: '#d3d3cdff',
+  grid_spacing: 24,
+  snap_to_grid: false,
 }
-
-export const LEVELS: LevelStyle[] = [
-  { fontSize: 20, fontWeight: 650, padX: 24, padY: 15, radius: 14, maxTextWidth: 320 },
-  { fontSize: 16, fontWeight: 560, padX: 16, padY: 10, radius: 10, maxTextWidth: 280 },
-  { fontSize: 14, fontWeight: 450, padX: 8, padY: 6, radius: 6, maxTextWidth: 240 },
-]
-
-export const LINE_HEIGHT = 1.35
-export const MIN_TEXT_WIDTH = 24
-
-/** Branch colours, chosen for contrast on light and dark backgrounds. */
-export const BRANCH_COLORS = ['#e8590c', '#1c7ed6', '#2f9e44', '#ae3ec9', '#f08c00', '#0c8599', '#e03131', '#5f3dc4']
-export const NEUTRAL_COLOR = '#868e96'
 
 export type Badge =
   | { kind: 'task'; done: boolean; status: string }
@@ -36,22 +74,28 @@ export type Badge =
 export interface SceneNode {
   id: string
   node: Node
+  role: Role
   depth: number
-  /** The sheet's first root is the central topic; other roots float freely. */
   isCentral: boolean
+  /** Concrete branch colour (`#rrggbbaa`). */
   color: string
-  style: LevelStyle
-  lines: string[]
-  /** Width of the text block (without padding and badges). */
-  textWidth: number
+  style: Full
+  text: TextLayout
+  lineHeight: number
   prefix: Badge[]
   suffix: Badge[]
-  /** Size in world units; `node.position` is the centre. */
+  badgeSize: number
+  iconWidth: number
+  /** Size of the content block (padding, badges, text) in world units. */
+  content: { w: number; h: number }
+  /** Shape size in world units; `node.position` is its centre. */
   w: number
   h: number
-  /** Number of nodes below this one. */
+  /** Vertical shift of the content inside the shape. */
+  dy: number
+  /** Text box outside the shape (label position other than inside), relative to the shape's top-left. */
+  label: Rect | null
   descendants: number
-  /** Hidden because an ancestor is collapsed. */
   hidden: boolean
 }
 
@@ -59,15 +103,21 @@ export interface Scene {
   nodes: Map<string, SceneNode>
   /** Draw order: parents before children. */
   order: SceneNode[]
+  sheetStyle: Full
 }
 
-export const fontFor = (s: LevelStyle) => `${s.fontWeight} ${s.fontSize}px ${FONT_FAMILY}`
-export const badgeSize = (s: LevelStyle) => Math.round(s.fontSize * 0.95)
 export const BADGE_GAP = 6
 
-export function levelStyle(depth: number, isCentral: boolean): LevelStyle {
-  if (depth === 0 && !isCentral) return LEVELS[1]
-  return LEVELS[Math.min(depth, LEVELS.length - 1)]
+export function baseText(style: Full): BaseText {
+  return {
+    family: style.font_family,
+    size: style.font_size,
+    weight: style.font_weight,
+    italic: style.italic,
+    underline: style.underline,
+    strike: style.strike,
+    color: style.text_color,
+  }
 }
 
 function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
@@ -84,20 +134,45 @@ function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
   return { prefix, suffix }
 }
 
-export function measureNode(node: Node, style: LevelStyle, measure: MeasureFn) {
-  const font = fontFor(style)
-  const lines = wrapText(node.text, font, style.maxTextWidth, measure)
-  const textWidth = Math.max(MIN_TEXT_WIDTH, ...lines.map((l) => measure(l, font)))
+const MIN_TEXT_WIDTH = 24
+
+export function measureNode(node: Node, style: Full, measure: MeasureFn) {
+  const text = layoutText(node.text, node.spans ?? [], baseText(style), style.max_text_width, measure)
+  const lineHeight = style.font_size * style.line_height
+  const textW = Math.max(MIN_TEXT_WIDTH, text.width)
+  const textH = Math.max(1, text.lines.length) * lineHeight
   const { prefix, suffix } = badges(node)
-  const badgeW = (n: number) => (n ? n * (badgeSize(style) + BADGE_GAP) : 0)
-  const w = Math.ceil(style.padX * 2 + textWidth + badgeW(prefix.length) + badgeW(suffix.length))
-  const textH = lines.length * style.fontSize * LINE_HEIGHT
-  const h = Math.ceil(style.padY * 2 + Math.max(textH, badgeSize(style)))
-  return { lines, textWidth, prefix, suffix, w, h }
+  const badgeSize = Math.round(style.font_size * 0.95)
+  const iconWidth = style.icon ? measure(style.icon, cssFont(style.font_family, style.font_size, 400, false)) + BADGE_GAP : 0
+  const badgeW = (n: number) => (n ? n * (badgeSize + BADGE_GAP) : 0)
+  const content = {
+    w: Math.ceil(style.padding_x * 2 + iconWidth + textW + badgeW(prefix.length) + badgeW(suffix.length)),
+    h: Math.ceil(style.padding_y * 2 + Math.max(textH, badgeSize)),
+  }
+
+  let shape = outerSize(style.shape, content.w, content.h)
+  let label: Rect | null = null
+  if (style.label_position !== 'inside') {
+    // The shape becomes a compact marker; the text sits next to it.
+    const side = Math.max(style.min_width, style.font_size * 2.4)
+    shape = { w: side, h: side, dy: 0 }
+    const gap = 6
+    const lw = content.w
+    const lh = content.h
+    const pos = {
+      above: { x: (side - lw) / 2, y: -lh - gap },
+      below: { x: (side - lw) / 2, y: side + gap },
+      left: { x: -lw - gap, y: (side - lh) / 2 },
+      right: { x: side + gap, y: (side - lh) / 2 },
+    }[style.label_position]
+    label = { ...pos, w: lw, h: lh }
+  }
+  const w = Math.ceil(Math.max(shape.w, style.min_width))
+  return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h: Math.ceil(shape.h), dy: shape.dy, label }
 }
 
-/** Size a plain new topic with `text` would have at `depth`. */
-export function estimateSize(text: string, depth: number, measure: MeasureFn) {
+/** Size a plain new topic with `text` would have with `style`. */
+export function estimateSize(text: string, style: Full, measure: MeasureFn) {
   const blank: Node = {
     id: '',
     parent: null,
@@ -109,24 +184,42 @@ export function estimateSize(text: string, depth: number, measure: MeasureFn) {
     people: [],
     links: [],
     attachments: [],
+    spans: [],
+    template: null,
+    style: {},
   }
-  const { w, h } = measureNode(blank, levelStyle(depth, false), measure)
+  const { w, h } = measureNode(blank, style, measure)
   return { w, h }
 }
 
-export function buildScene(sheet: Sheet, measure: MeasureFn): Scene {
+export function buildScene(sheet: Sheet, resolved: ResolvedSheet | undefined, measure: MeasureFn): Scene {
   const nodes = new Map<string, SceneNode>()
   const order: SceneNode[] = []
+  const sheetStyle = (resolved?.sheet as Full | undefined) ?? FALLBACK_STYLE
 
-  const visit = (id: string, depth: number, color: string, isCentral: boolean, hidden: boolean): number => {
+  // Topics shown before the core resolved them borrow a neighbour's look.
+  const guess = (node: Node): { style: Full; color: string; role: Role } => {
+    const parent = node.parent ? resolved?.nodes[node.parent] : undefined
+    const siblings = node.parent ? sheet.nodes[node.parent]?.children ?? [] : sheet.roots
+    const sibling = siblings.map((s) => resolved?.nodes[s]).find(Boolean)
+    if (sibling) return { style: sibling.style as Full, color: sibling.branch_color, role: sibling.role }
+    if (parent && parent.role !== 'central') return { style: parent.style as Full, color: parent.branch_color, role: 'sub' }
+    return { style: FALLBACK_STYLE, color: FALLBACK_STYLE.line_color, role: node.parent ? 'main' : 'floating' }
+  }
+
+  const visit = (id: string, depth: number, hidden: boolean): number => {
     const node = sheet.nodes[id]
     if (!node) return 0
-    const style = levelStyle(depth, isCentral)
+    const r = resolved?.nodes[id]
+    const { style, color, role } = r
+      ? { style: r.style as Full, color: r.branch_color, role: r.role }
+      : guess(node)
     const scene: SceneNode = {
       id,
       node,
+      role,
       depth,
-      isCentral,
+      isCentral: role === 'central',
       color,
       style,
       hidden,
@@ -136,25 +229,49 @@ export function buildScene(sheet: Sheet, measure: MeasureFn): Scene {
     nodes.set(id, scene)
     order.push(scene)
     let count = 0
-    node.children.forEach((child, i) => {
-      const childColor = depth === 0 && isCentral ? BRANCH_COLORS[i % BRANCH_COLORS.length] : color
-      count += 1 + visit(child, depth + 1, childColor, false, hidden || node.collapsed)
-    })
+    for (const child of node.children) count += 1 + visit(child, depth + 1, hidden || node.collapsed)
     scene.descendants = count
     return count
   }
 
-  sheet.roots.forEach((root, i) => visit(root, 0, i === 0 ? BRANCH_COLORS[1] : NEUTRAL_COLOR, i === 0, false))
-  return { nodes, order }
+  sheet.roots.forEach((root) => visit(root, 0, false))
+  return { nodes, order, sheetStyle }
 }
 
+/**
+ * Where the text block sits, in the node's local coordinates (shape top-left
+ * = 0,0). Shared by drawing and the inline editor so both line up exactly.
+ */
+export function textBox(n: SceneNode) {
+  const s = n.style
+  const box = n.label ?? { x: (n.w - n.content.w) / 2, y: (n.h - n.content.h) / 2 + n.dy, w: n.content.w, h: n.content.h }
+  const prefixW = n.prefix.length * (n.badgeSize + BADGE_GAP)
+  const suffixW = n.suffix.length * (n.badgeSize + BADGE_GAP)
+  const textH = Math.max(1, n.text.lines.length) * n.lineHeight
+  return {
+    box,
+    left: box.x + s.padding_x + n.iconWidth + prefixW,
+    top: box.y + (box.h - textH) / 2,
+    areaW: box.w - 2 * s.padding_x - n.iconWidth - prefixW - suffixW,
+    textH,
+  }
+}
+
+/** The shape's rectangle in world units. */
 export function nodeRect(n: SceneNode): Rect {
   return { x: n.node.position.x - n.w / 2, y: n.node.position.y - n.h / 2, w: n.w, h: n.h }
 }
 
+/** Shape plus outside label, for culling, fitting and rubber-band selection. */
+export function nodeBounds(n: SceneNode): Rect {
+  const r = nodeRect(n)
+  if (!n.label) return r
+  return unionRects([r, { x: r.x + n.label.x, y: r.y + n.label.y, w: n.label.w, h: n.label.h }])!
+}
+
 /** Bounding box of all visible nodes, or null for an empty sheet. */
 export function contentBounds(scene: Scene): Rect | null {
-  return unionRects(scene.order.filter((n) => !n.hidden).map(nodeRect))
+  return unionRects(scene.order.filter((n) => !n.hidden).map(nodeBounds))
 }
 
 /** All ids in the subtrees of `ids`, including the ids themselves. */

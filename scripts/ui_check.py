@@ -58,7 +58,10 @@ def main() -> int:
                 page.keyboard.press("ArrowLeft") if text == "Risiken" else None
             page.wait_for_timeout(300)
             count = page.locator("[data-node]").count()
-            texts = sorted(t.replace("\u00a0", "") for t in page.locator("[data-node] text").all_text_contents() if t.strip())
+            texts = sorted(page.evaluate(
+                """() => Array.from(document.querySelectorAll('[data-node]')).map(n =>
+                    Array.from(n.querySelectorAll('text')).map(t => t.textContent.trim()).filter(Boolean).join(' '))"""
+            ))
             expected = sorted(["Zentrales Thema", "Ziele 2027", "Umsatz +10 %",
                                "Neue Märkte in Europa und Asien erschließen, mit Partnern vor Ort", "Risiken", "Team"])
             joined = [t for t in texts]
@@ -104,6 +107,13 @@ def main() -> int:
         page.on("console", lambda m: m.type == "error" and errors.append(f"[mouse] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[mouse] {e}"))
         mouse_scenario(page, errors)
+        browser.close()
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1400, "height": 860}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[format] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[format] {e}"))
+        format_scenario(page, errors)
         browser.close()
 
     for e in errors:
@@ -222,6 +232,88 @@ def mouse_scenario(page, errors):
     page.wait_for_timeout(200)
     check(page.locator(".sheet-tab").count() == 3 and page.get_by_text("Doppelklick irgendwo").count() == 1, "new empty sheet")
     page.screenshot(path=str(OUT / "mouse-03-new-sheet.png"))
+
+
+def format_scenario(page, errors):
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[format] {what}")
+
+    def state():
+        return core_state(page)
+
+    def by_text():
+        return {n["text"]: n for n in state()["document"]["sheets"][0]["nodes"].values()}
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Projektplan").click()
+    page.wait_for_timeout(400)
+    nodes = by_text()
+    check({"Ziele", "Meilensteine", "Team", "Risiken", "Budget"} <= set(nodes), "project plan template")
+    page.screenshot(path=str(OUT / "format-01-project-plan.png"))
+
+    node_by_text(page, "Ziele").click()
+    page.get_by_role("radio", name="Ellipse").click()
+    page.wait_for_timeout(200)
+    check(by_text()["Ziele"]["style"].get("shape") == "ellipse", "shape picker sets the shape")
+
+    node_by_text(page, "Team").click()
+    page.get_by_role("radio", name="Wolke").click()
+    page.get_by_role("button", name="Wolke – weich").click()
+    page.wait_for_timeout(200)
+    check(by_text()["Team"]["template"] == "builtin:cloud:soft", "built-in template applied")
+
+    node_by_text(page, "Risiken").click()
+    node_by_text(page, "Budget").click(modifiers=["Shift"])
+    check(page.get_by_text("2 ausgewählt").count() == 1, "panel shows multi-selection count")
+    page.get_by_role("button", name="Kursiv").click()
+    page.wait_for_timeout(200)
+    nodes = by_text()
+    check(nodes["Risiken"]["style"].get("italic") is True and nodes["Budget"]["style"].get("italic") is True, "italic on both selected topics")
+
+    # Format one word while editing.
+    count_before = len(by_text())
+    node_by_text(page, "Konzept").dblclick()
+    page.keyboard.press(f"{MOD}+a")
+    page.keyboard.type("Wichtiger Punkt")
+    page.keyboard.press("Home" if MOD == "Control" else "Meta+ArrowLeft")
+    for _ in range(9):
+        page.keyboard.press("Shift+ArrowRight")
+    page.keyboard.press(f"{MOD}+b")
+    page.wait_for_timeout(200)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    nodes = by_text()
+    check(len(nodes) == count_before and "Konzept" not in nodes, "double-click edits the topic instead of creating a new one")
+    node = nodes.get("Wichtiger Punkt")
+    spans = node and node["spans"]
+    check(spans == [{"start": 0, "end": 9, "style": {"bold": True}}], f"bold word via ⌘B while editing: {spans}")
+
+    # Cross-link with a diamond at the start.
+    node_by_text(page, "Ziele").click()
+    node_by_text(page, "Team").click(modifiers=["Shift"])
+    page.keyboard.press(f"{MOD}+l")
+    page.wait_for_timeout(200)
+    page.get_by_label("Anfang").select_option("diamond")
+    page.wait_for_timeout(200)
+    edge = list(state()["document"]["sheets"][0]["edges"].values())[0]
+    check(edge["style"].get("arrow_start") == "diamond", "edge arrow start set")
+    page.mouse.click(400, 700)
+    page.keyboard.press("Escape")
+    page.screenshot(path=str(OUT / "format-02-formatted.png"))
+
+    for name, file in [("Nacht", "night"), ("Druckfreundlich", "print"), ("Hoher Kontrast", "contrast")]:
+        page.get_by_role("button", name=name).click()
+        page.wait_for_timeout(300)
+        page.screenshot(path=str(OUT / f"format-03-theme-{file}.png"))
+    check(state()["document"]["theme"] == "contrast", "theme switched")
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(200)
+    check(state()["document"]["theme"] == "print", "undo reverts the theme")
+    check(by_text()["Team"]["template"] == "builtin:cloud:soft", "overrides and templates survive theme changes")
 
 
 if __name__ == "__main__":

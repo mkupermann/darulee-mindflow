@@ -1,6 +1,6 @@
 use std::sync::Mutex;
 
-use mindmap_session::{ApiError, DocState, Session, dispatch};
+use mindmap_session::{ApiError, Session, dispatch};
 use serde::Serialize;
 use serde_json::Value;
 
@@ -24,21 +24,13 @@ fn rpc(
     state: tauri::State<'_, Mutex<Session>>,
     method: String,
     params: Value,
-) -> Result<DocState, ApiError> {
+) -> Result<Value, ApiError> {
     let mut session = state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let result = dispatch(&mut session, &method, params);
     match &result {
-        Ok(s) => log::debug!(
-            "rpc {method}: ok, revision {}, {} nodes",
-            s.revision,
-            s.document
-                .sheets
-                .iter()
-                .map(|s| s.nodes.len())
-                .sum::<usize>()
-        ),
+        Ok(s) => log::debug!("rpc {method}: ok, revision {}", s["revision"]),
         Err(e) => log::warn!("rpc {method}: {} {}", e.code, e.message),
     }
     result

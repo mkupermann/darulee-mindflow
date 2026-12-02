@@ -35,21 +35,11 @@ fn fixture() -> Document {
         add(None, 5, 1),
         Command::AddEdge {
             sheet: sid(S),
-            edge: Edge {
-                id: eid(1),
-                source: nid(4),
-                target: nid(3),
-                label: "x".into(),
-            },
+            edge: Edge::new(eid(1), nid(4), nid(3), "x"),
         },
         Command::AddEdge {
             sheet: sid(S),
-            edge: Edge {
-                id: eid(2),
-                source: nid(5),
-                target: nid(1),
-                label: String::new(),
-            },
+            edge: Edge::new(eid(2), nid(5), nid(1), String::new()),
         },
     ] {
         apply(&mut doc, cmd).unwrap();
@@ -218,12 +208,7 @@ fn reparent() {
 fn edge_commands() {
     roundtrip(Command::AddEdge {
         sheet: sid(S),
-        edge: Edge {
-            id: eid(3),
-            source: nid(2),
-            target: nid(5),
-            label: String::new(),
-        },
+        edge: Edge::new(eid(3), nid(2), nid(5), String::new()),
     });
     roundtrip(Command::RemoveEdge {
         sheet: sid(S),
@@ -309,12 +294,7 @@ fn invalid_commands_are_rejected() {
     assert_eq!(
         rejected(Command::AddEdge {
             sheet: sid(S),
-            edge: Edge {
-                id: eid(9),
-                source: nid(2),
-                target: nid(2),
-                label: String::new()
-            },
+            edge: Edge::new(eid(9), nid(2), nid(2), String::new()),
         }),
         CommandError::SelfLoop
     );

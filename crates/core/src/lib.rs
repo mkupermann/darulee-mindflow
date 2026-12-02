@@ -5,10 +5,17 @@
 pub mod command;
 pub mod history;
 pub mod model;
+pub mod resolve;
+pub mod spans;
+pub mod style;
+pub mod theme;
 
-pub use command::{Command, CommandError, NodeMove, apply, validate_document, validate_sheet};
+pub use command::{Command, CommandError, NodeMove, StyleTarget, apply, validate_document};
 pub use history::{Editor, Outcome};
 pub use model::*;
+pub use resolve::{ResolvedNode, ResolvedSheet, Role, resolve_sheet};
+pub use style::*;
+pub use theme::{Catalog, Theme, catalog};
 
 pub use uuid;
 
