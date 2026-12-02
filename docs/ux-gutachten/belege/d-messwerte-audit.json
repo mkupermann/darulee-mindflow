@@ -1,0 +1,719 @@
+{
+ "light/format": {
+  "contrast": [
+   {
+    "text": "Format einfügen",
+    "cls": "mini",
+    "ratio": 2.44,
+    "size": 12,
+    "disabled": true,
+    "placeholder": false
+   },
+   {
+    "text": "#e8590c",
+    "cls": "INPUT",
+    "ratio": 1,
+    "size": 13.3333,
+    "disabled": false,
+    "placeholder": false
+   }
+  ],
+  "small": [],
+  "targets": [
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Deckkraft",
+    "w": 138,
+    "h": 16,
+    "tag": "input:range"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Doppellinie",
+    "w": 16,
+    "h": 16,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Blatt umbenennen, verschie",
+    "w": 23,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Tab Unterthema · Enter The",
+    "w": 809,
+    "h": 16,
+    "tag": "button:submit"
+   }
+  ],
+  "unnamed": []
+ },
+ "light/thema": {
+  "contrast": [],
+  "small": [],
+  "targets": [
+   {
+    "name": "Ist Aufgabe",
+    "w": 93,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Blatt umbenennen, verschie",
+    "w": 23,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Tab Unterthema · Enter The",
+    "w": 809,
+    "h": 16,
+    "tag": "button:submit"
+   }
+  ],
+  "unnamed": []
+ },
+ "light/aufgaben": {
+  "contrast": [],
+  "small": [],
+  "targets": [
+   {
+    "name": "Dokument",
+    "w": 101,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Blatt",
+    "w": 101,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Ast",
+    "w": 101,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Erledigt: Konzept",
+    "w": 13,
+    "h": 13,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Erledigt: Umsetzung",
+    "w": 13,
+    "h": 13,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Erledigt: Abnahme",
+    "w": 13,
+    "h": 13,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Erledigt: Ziele",
+    "w": 13,
+    "h": 13,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Ziele",
+    "w": 271,
+    "h": 17,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Blatt umbenennen, verschie",
+    "w": 23,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Tab Unterthema · Enter The",
+    "w": 809,
+    "h": 16,
+    "tag": "button:submit"
+   }
+  ],
+  "unnamed": []
+ },
+ "light/lernen": {
+  "contrast": [
+   {
+    "text": "Noch kein Lernstoff",
+    "cls": "mini primary learn-start",
+    "ratio": 1.75,
+    "size": 12,
+    "disabled": true,
+    "placeholder": false
+   },
+   {
+    "text": "Karte hinzufügen",
+    "cls": "mini",
+    "ratio": 2.44,
+    "size": 12,
+    "disabled": true,
+    "placeholder": false
+   }
+  ],
+  "small": [],
+  "targets": [
+   {
+    "name": "Zweige mischen",
+    "w": 307,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Wissensstand auf der Map z",
+    "w": 307,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Dieses Thema samt Unterthe",
+    "w": 307,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Blatt umbenennen, verschie",
+    "w": 23,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Tab Unterthema · Enter The",
+    "w": 809,
+    "h": 16,
+    "tag": "button:submit"
+   }
+  ],
+  "unnamed": []
+ },
+ "light/export": {
+  "contrast": [
+   {
+    "text": "2 Seiten",
+    "cls": "muted small export-summary",
+    "ratio": 4.46,
+    "size": 11.5,
+    "disabled": false,
+    "placeholder": false
+   },
+   {
+    "text": "Exportieren …",
+    "cls": "mini primary",
+    "ratio": 3.68,
+    "size": 12,
+    "disabled": false,
+    "placeholder": false
+   },
+   {
+    "text": "Noch kein Lernstoff",
+    "cls": "mini primary learn-start",
+    "ratio": 1.75,
+    "size": 12,
+    "disabled": true,
+    "placeholder": false
+   },
+   {
+    "text": "Karte hinzufügen",
+    "cls": "mini",
+    "ratio": 2.44,
+    "size": 12,
+    "disabled": true,
+    "placeholder": false
+   }
+  ],
+  "small": [],
+  "targets": [
+   {
+    "name": "PDF",
+    "w": 64,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "PNG",
+    "w": 64,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "JPG",
+    "w": 64,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "SVG",
+    "w": 64,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Markdown",
+    "w": 69,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "HTML",
+    "w": 82,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "OPML",
+    "w": 82,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "FreeMind",
+    "w": 82,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Text",
+    "w": 82,
+    "h": 22,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Notizen",
+    "w": 159,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Anhänge und Bilder",
+    "w": 159,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Aufgaben",
+    "w": 159,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Personen",
+    "w": 159,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Links",
+    "w": 159,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Schlagworte",
+    "w": 159,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Eingeklappte Zweige",
+    "w": 159,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Zweige mischen",
+    "w": 307,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Wissensstand auf der Map z",
+    "w": 307,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Dieses Thema samt Unterthe",
+    "w": 307,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Blatt umbenennen, verschie",
+    "w": 23,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Tab Unterthema · Enter The",
+    "w": 809,
+    "h": 16,
+    "tag": "button:submit"
+   }
+  ],
+  "unnamed": []
+ },
+ "light/bpmn": {
+  "contrast": [
+   {
+    "text": "Noch kein Lernstoff",
+    "cls": "mini primary learn-start",
+    "ratio": 1.75,
+    "size": 12,
+    "disabled": true,
+    "placeholder": false
+   },
+   {
+    "text": "Für Anki (Textimport)",
+    "cls": "mini",
+    "ratio": 2.44,
+    "size": 12,
+    "disabled": true,
+    "placeholder": false
+   }
+  ],
+  "small": [
+   {
+    "text": "Ereignisse",
+    "size": 10.5,
+    "cls": "H4"
+   },
+   {
+    "text": "Aktivitäten",
+    "size": 10.5,
+    "cls": "H4"
+   }
+  ],
+  "targets": [
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Klicken fügt das Element i",
+    "w": 222,
+    "h": 21,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Zweige mischen",
+    "w": 307,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Wissensstand auf der Map z",
+    "w": 307,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Blatt umbenennen, verschie",
+    "w": 23,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Tab Unterthema · Enter The",
+    "w": 809,
+    "h": 16,
+    "tag": "button:submit"
+   }
+  ],
+  "unnamed": []
+ },
+ "dark/format": {
+  "contrast": [
+   {
+    "text": "Format einfügen",
+    "cls": "mini",
+    "ratio": 3.27,
+    "size": 12,
+    "disabled": true,
+    "placeholder": false
+   },
+   {
+    "text": "#e8590c",
+    "cls": "INPUT",
+    "ratio": 1,
+    "size": 13.3333,
+    "disabled": false,
+    "placeholder": false
+   }
+  ],
+  "small": [],
+  "targets": [
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Deckkraft",
+    "w": 138,
+    "h": 16,
+    "tag": "input:range"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Doppellinie",
+    "w": 16,
+    "h": 16,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Auf Vorgabe zurücksetzen",
+    "w": 18,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Blatt umbenennen, verschie",
+    "w": 23,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Tab Unterthema · Enter The",
+    "w": 809,
+    "h": 16,
+    "tag": "button:submit"
+   }
+  ],
+  "unnamed": []
+ },
+ "dark/thema": {
+  "contrast": [
+   {
+    "text": "Nicht gespeichert – Sicherung ",
+    "cls": "save-state dirty",
+    "ratio": 3.37,
+    "size": 12,
+    "disabled": false,
+    "placeholder": false
+   }
+  ],
+  "small": [],
+  "targets": [
+   {
+    "name": "Ist Aufgabe",
+    "w": 93,
+    "h": 19,
+    "tag": "input:checkbox"
+   },
+   {
+    "name": "Blatt umbenennen, verschie",
+    "w": 23,
+    "h": 18,
+    "tag": "button:submit"
+   },
+   {
+    "name": "Tab Unterthema · Enter The",
+    "w": 809,
+    "h": 16,
+    "tag": "button:submit"
+   }
+  ],
+  "unnamed": []
+ }
+}

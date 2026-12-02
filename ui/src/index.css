@@ -2736,3 +2736,17 @@ summary:focus-visible,
     flex-basis: 80px;
   }
 }
+
+.notes-view {
+  overflow: hidden;
+}
+
+.note-pane > header {
+  flex-wrap: wrap;
+}
+
+@media (max-width: 1100px) {
+  .notes-list {
+    width: 190px;
+  }
+}

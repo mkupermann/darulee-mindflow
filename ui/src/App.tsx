@@ -1804,7 +1804,8 @@ export default function App() {
           ))}
         </div>
       </main>
-      {panelOpen && catalog && (
+      {/* The sidebar is about the map; with the notes open it would only take room. */}
+      {panelOpen && catalog && !(notesOpen && vault.path) && (
         <div className="sidebar">
           <div className="side-tabs" role="tablist">
             {(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => (
@@ -1877,7 +1878,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {(!panelOpen || !catalog) && (
+      {(!panelOpen || !catalog) && !(notesOpen && vault.path) && (
         <nav className="side-rail" aria-label={t('toolbar.sidebar')}>
           <button title={t('side.expand')} aria-label={t('side.expand')} onClick={() => setPanelOpen(true)}>
             «
