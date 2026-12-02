@@ -1,5 +1,5 @@
 import { api } from '../api'
-import { buildScene, nodeSizes, withDescendants } from '../canvas/scene'
+import { buildScene, nodeSizes, withDescendants, shapeSizes } from '../canvas/scene'
 import { measureWithCanvas } from '../canvas/text'
 import type { DocState } from '../generated/DocState'
 import type { ExportContent } from '../generated/ExportContent'
@@ -65,7 +65,7 @@ export function sheetsFor(s: ExportSettings, ctx: ExportContext): Sheet[] {
 async function drawing(sheet: Sheet, s: ExportSettings, ctx: ExportContext) {
   const resolved = ctx.doc.resolved[sheet.id]
   const scene = buildScene(sheet, resolved, measureWithCanvas)
-  const routes = sheet.id === ctx.sheet.id ? ctx.routes : await api.routes(sheet.id, nodeSizes(scene)).catch(() => ({}))
+  const routes = sheet.id === ctx.sheet.id ? ctx.routes : await api.routes(sheet.id, shapeSizes(scene)).catch(() => ({}))
   const picked = (ctx.selected ?? []).filter((id) => sheet.nodes[id])
   const only =
     s.scope === 'branch' && ctx.focused && sheet.nodes[ctx.focused]

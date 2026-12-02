@@ -494,7 +494,9 @@ export default function App() {
     api
       .routes(
         sheet.id,
-        sheet.kind === 'mindmap' ? nodeSizes(scene) : shapeSizes(scene),
+        // Lines end at the shape itself on every kind of sheet. A name drawn outside its
+        // element (events, gateways) is no part of the shape; it is passed below as an obstacle.
+        shapeSizes(scene),
         // Names drawn outside their element are in the way of lines, too.
         Object.fromEntries(
           scene.order

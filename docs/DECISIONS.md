@@ -310,3 +310,8 @@ Meldung des Auftraggebers: Linien zwischen Elementen seien zu klein und ließen 
 - Ein Linienende, das ins Leere gezogen wurde, tat nichts. Linien enden im Modell immer an einem Element und können nicht frei im Raum hängen. Jetzt nimmt das gezogene Ende sein Element mit (samt Zweig bzw. Inhalt), die Linie wird also länger oder kürzer. Bei Themen, die ein automatisches Layout anordnet, erklärt stattdessen ein Hinweis den Weg.
 Ob das die gemeinte Stelle war, ist nicht bestätigt.
 
+## 2026-12-02 – Linien enden an der Form, nicht an der Beschriftung
+Der Auftraggeber zeigte in einer Bildschirmaufnahme, was er mit „Verbinden geht nicht“ meinte: Zwischen Linie und Element klaffte auf Mindmap-Blättern eine Lücke, der Pfeil endete deutlich vor dem Ziel. Ursache: Für rechtwinklig geführte Linien bekam der Router auf Mindmap-Blättern die Größe einschließlich der außen stehenden Beschriftung (`nodeSizes`), auf Diagrammblättern die der Form (`shapeSizes`). Ereignisse und Gateways tragen ihren Namen unter der Form und sind damit rechnerisch so breit wie ihr Name. Jetzt bekommt der Router überall die Form; Beschriftungen fremder Elemente sind weiterhin Hindernisse. Derselbe Fehler steckte im Export der nicht angezeigten Blätter und ist dort mit behoben. Gemessen nach der Korrektur: 0 px Lücke an allen Linienenden.
+
+Die frühere Annahme (zu wenig Abstand, Linienende ohne Wirkung) traf das Problem nicht; die beiden Änderungen dazu bleiben als Verbesserungen bestehen.
+
