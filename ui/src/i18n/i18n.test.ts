@@ -17,3 +17,21 @@ describe('i18n', () => {
     expect(translate('de', 'sheet.default')).toBe('Blatt')
   })
 })
+
+describe('translation keys used in the code', () => {
+  it('all exist', () => {
+    const sources = import.meta.glob(['../**/*.ts', '../**/*.tsx', '!../**/*.test.ts'], { query: '?raw', import: 'default', eager: true }) as Record<string, string>
+    const missing = new Set<string>()
+    const known = new Set(Object.keys(en))
+    for (const [file, src] of Object.entries(sources)) {
+      // Static keys: t('a.b')
+      for (const m of src.matchAll(/\bt\('([a-zA-Z]+\.[a-zA-Z0-9_.]+)'\)/g)) if (!known.has(m[1])) missing.add(`${file}: ${m[1]}`)
+      // Keys built from a prefix: t(`shape.${k}`) – the prefix must exist.
+      for (const m of src.matchAll(/\bt\(`([a-zA-Z]+)\.\$\{/g)) {
+        if (![...known].some((k) => k.startsWith(`${m[1]}.`))) missing.add(`${file}: ${m[1]}.*`)
+      }
+    }
+    expect(Object.keys(sources).length).toBeGreaterThan(10)
+    expect([...missing]).toEqual([])
+  })
+})

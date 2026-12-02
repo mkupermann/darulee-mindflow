@@ -832,3 +832,131 @@ fn amend_folds_a_follow_up_into_the_last_step() {
     assert_eq!(ed.document(), &after);
     assert_ne!(base, original);
 }
+
+#[test]
+fn notes_and_tags() {
+    roundtrip(Command::SetNote {
+        sheet: sid(S),
+        node: nid(2),
+        note: "# Titel\n\n- Punkt **fett**".into(),
+    });
+    let d = roundtrip(Command::SetTags {
+        sheet: sid(S),
+        node: nid(2),
+        tags: vec!["wichtig".into(), "Q1".into()],
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].tags, vec!["wichtig", "Q1"]);
+    for bad in [
+        vec![" x".to_string()],
+        vec![String::new()],
+        vec!["a".into(), "a".into()],
+    ] {
+        assert!(matches!(
+            rejected(Command::SetTags {
+                sheet: sid(S),
+                node: nid(2),
+                tags: bad
+            }),
+            CommandError::InvalidValue(_)
+        ));
+    }
+}
+
+#[test]
+fn frames() {
+    let f = FrameId(Uuid::from_u128(4000));
+    let frame = Frame {
+        id: f,
+        title: "Gruppe".into(),
+        members: vec![nid(2), nid(3)],
+        style: Style::default(),
+    };
+    let d = roundtrip(Command::AddFrame {
+        sheet: sid(S),
+        frame: frame.clone(),
+    });
+    assert_eq!(sheet(&d).frames[&f].members.len(), 2);
+
+    let mut doc = fixture();
+    apply(
+        &mut doc,
+        Command::AddFrame {
+            sheet: sid(S),
+            frame: frame.clone(),
+        },
+    )
+    .unwrap();
+    let before = doc.clone();
+    for cmd in [
+        Command::UpdateFrame {
+            sheet: sid(S),
+            frame: f,
+            title: "Neu".into(),
+            members: vec![nid(5)],
+        },
+        Command::SetStyle {
+            target: StyleTarget::Frame {
+                sheet: sid(S),
+                frame: f,
+            },
+            style: Style {
+                border_dash: Some(Dash::Solid),
+                ..Style::default()
+            },
+        },
+        Command::RemoveFrame {
+            sheet: sid(S),
+            frame: f,
+        },
+        Command::RemoveNode {
+            sheet: sid(S),
+            node: nid(2),
+        },
+    ] {
+        let inv = apply(&mut doc, cmd.clone()).unwrap();
+        validate_document(&doc).unwrap();
+        apply(&mut doc, inv).unwrap();
+        assert_eq!(doc, before, "{cmd:?}");
+    }
+    // Deleting a member leaves the frame alone; dangling members are ignored.
+    apply(
+        &mut doc,
+        Command::RemoveNode {
+            sheet: sid(S),
+            node: nid(2),
+        },
+    )
+    .unwrap();
+    validate_document(&doc).unwrap();
+    assert!(doc.sheets[0].frames.contains_key(&f));
+    assert_eq!(
+        apply(
+            &mut doc,
+            Command::AddFrame {
+                sheet: sid(S),
+                frame
+            }
+        )
+        .unwrap_err(),
+        CommandError::FrameExists(f)
+    );
+    assert!(
+        apply(
+            &mut doc,
+            Command::SetTemplate {
+                target: StyleTarget::Frame {
+                    sheet: sid(S),
+                    frame: f
+                },
+                template: Some("builtin:star:soft".into())
+            }
+        )
+        .is_err()
+    );
+    let resolved = resolve_sheet(&doc, &doc.sheets[0]);
+    assert_eq!(
+        resolved.frames[&f].border_dash,
+        Some(Dash::Dashed),
+        "theme frame style"
+    );
+}

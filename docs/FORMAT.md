@@ -51,6 +51,8 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
 }
 ```
 
+Knoten haben zusätzlich `note` (Markdown) und `tags` (getrimmt, eindeutig, nicht leer). Blätter haben `frames` (`{ id: { id, title, members: [node ids], style } }`; gelöschte Mitglieder werden ignoriert).
+
 Blätter haben `layout` (`free`, `mindmap`, `radial`, `tree_right`, `tree_down`, `org_chart`, `fishbone`, `timeline`).
 
 Zusätzlich tragen Knoten `spans` (formatierte Textteile), `template` (Schablonen-ID oder `null`) und `style` (Überschreibungen); Kanten `template` und `style`; Blätter `style` (Hintergrund, Raster).

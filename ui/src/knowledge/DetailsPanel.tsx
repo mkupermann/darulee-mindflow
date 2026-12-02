@@ -1,0 +1,360 @@
+import { useMemo, useState } from 'react'
+import { newId } from '../api'
+import type { Command } from '../generated/Command'
+import type { LinkTarget } from '../generated/LinkTarget'
+import type { Node } from '../generated/Node'
+import type { Task } from '../generated/Task'
+import type { TaskStatus } from '../generated/TaskStatus'
+import { t } from '../i18n'
+import { findNode, formatBytes, initials, nodeIn, personColor, type KnowledgeCtx } from './context'
+import { Markdown } from './Markdown'
+import { normalize } from './query'
+
+const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
+
+/** Details of the focused topic, or of the selected frame. */
+export function DetailsPanel({ ctx, nodeId, frameId }: { ctx: KnowledgeCtx; nodeId: string | null; frameId: string | null }) {
+  if (frameId && ctx.sheet.frames[frameId]) return <FrameDetails ctx={ctx} frameId={frameId} />
+  const node = nodeId ? ctx.sheet.nodes[nodeId] : undefined
+  if (!node) return <p className="panel-empty">{t('details.empty')}</p>
+  // Re-mount per node so local drafts never leak between topics.
+  return <NodeDetails key={node.id} ctx={ctx} node={node} />
+}
+
+function FrameDetails({ ctx, frameId }: { ctx: KnowledgeCtx; frameId: string }) {
+  const f = ctx.sheet.frames[frameId]
+  return (
+    <div className="details">
+      <h2>{t('frame.title')}</h2>
+      <section>
+        <label className="field">
+          <span>{t('frame.name')}</span>
+          <input
+            key={f.title}
+            defaultValue={f.title}
+            onBlur={(e) => e.target.value !== f.title && ctx.exec({ type: 'update_frame', sheet: ctx.sheet.id, frame: f.id, title: e.target.value, members: f.members })}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </label>
+        <p className="muted">
+          {f.members.filter((m) => ctx.sheet.nodes[m]).length} {t('frame.members')}
+        </p>
+        <button className="mini" onClick={() => ctx.exec({ type: 'remove_frame', sheet: ctx.sheet.id, frame: f.id })}>
+          {t('frame.remove')}
+        </button>
+      </section>
+    </div>
+  )
+}
+
+function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
+  const { doc, sheet, exec, update } = ctx
+  const s = sheet.id
+  /** Edits the node's newest state, so quick successive changes all survive. */
+  const edit = (build: (n: Node) => Command | null) =>
+    update((d) => {
+      const n = nodeIn(d, s, node.id)
+      return n ? build(n) : null
+    })
+  const [noteDraft, setNoteDraft] = useState<string | null>(null)
+  const [tagInput, setTagInput] = useState('')
+  const [url, setUrl] = useState('')
+  const [linkSearch, setLinkSearch] = useState('')
+
+  const allTags = useMemo(() => {
+    const set = new Set<string>()
+    for (const sh of doc.sheets) for (const n of Object.values(sh.nodes)) n.tags.forEach((x) => set.add(x))
+    return [...set].sort((a, b) => a.localeCompare(b))
+  }, [doc])
+
+  const people = Object.values(doc.people).sort((a, b) => a.name.localeCompare(b.name))
+  const setTask = (task: Task | null) => exec({ type: 'set_task', sheet: s, node: node.id, task })
+  const patchTask = (patch: Partial<Task> | ((t: Task) => Partial<Task>)) =>
+    edit((n) => (n.task ? { type: 'set_task', sheet: s, node: n.id, task: { ...n.task, ...(typeof patch === 'function' ? patch(n.task) : patch) } } : null))
+  const setTags = (f: (tags: string[]) => string[]) => edit((n) => ({ type: 'set_tags', sheet: s, node: n.id, tags: f(n.tags) }))
+  const setPeople = (f: (people: string[]) => string[]) => edit((n) => ({ type: 'set_node_people', sheet: s, node: n.id, people: f(n.people) }))
+
+  const addTag = (raw: string) => {
+    const tag = raw.trim().replace(/^#/, '')
+    setTagInput('')
+    if (!tag) return
+    setTags((tags) => (tags.includes(tag) ? tags : [...tags, tag]))
+  }
+
+  const addLink = (target: LinkTarget, title: string) =>
+    edit((n) => ({ type: 'add_link', sheet: s, node: n.id, index: n.links.length, link: { id: newId(), target, title } }))
+
+  const linkCandidates = useMemo(() => {
+    const q = normalize(linkSearch.trim())
+    if (!q) return []
+    const out: { sheet: string; sheetName: string; node: string; text: string }[] = []
+    for (const sh of doc.sheets)
+      for (const n of Object.values(sh.nodes))
+        if (n.id !== node.id && normalize(n.text).includes(q)) out.push({ sheet: sh.id, sheetName: sh.name, node: n.id, text: n.text })
+    return out.slice(0, 8)
+  }, [linkSearch, doc, node.id])
+
+  const personChip = (id: string, onRemove: () => void) => {
+    const p = doc.people[id]
+    if (!p) return null
+    return (
+      <span key={id} className="chip person">
+        <i style={{ background: personColor(p.id, p.color) }}>{initials(p.name)}</i>
+        {p.name}
+        <button aria-label={`${t('details.remove')} ${p.name}`} onClick={onRemove}>
+          ×
+        </button>
+      </span>
+    )
+  }
+
+  const personPicker = (taken: string[], onPick: (id: string) => void, label: string) => {
+    const free = people.filter((p) => !taken.includes(p.id))
+    if (!free.length) return null
+    return (
+      <select aria-label={label} value="" onChange={(e) => e.target.value && onPick(e.target.value)}>
+        <option value="">+ {label}</option>
+        {free.map((p) => (
+          <option key={p.id} value={p.id}>
+            {p.name}
+          </option>
+        ))}
+      </select>
+    )
+  }
+
+  return (
+    <div className="details">
+      <h2 title={node.text}>{node.text || t('app.untitled')}</h2>
+
+      <section>
+        <header>
+          <h3>{t('details.note')}</h3>
+          {noteDraft === null && (
+            <button className="mini" onClick={() => setNoteDraft(node.note)}>
+              {node.note ? t('details.edit') : t('details.addNote')}
+            </button>
+          )}
+        </header>
+        {noteDraft === null ? (
+          node.note ? (
+            <div className="note-view" onDoubleClick={() => setNoteDraft(node.note)}>
+              <Markdown source={node.note} onLink={ctx.openUrl} />
+            </div>
+          ) : null
+        ) : (
+          <>
+            <textarea
+              className="note-editor"
+              autoFocus
+              aria-label={t('details.note')}
+              value={noteDraft}
+              placeholder={t('details.notePlaceholder')}
+              onChange={(e) => setNoteDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Escape') setNoteDraft(null)
+                if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) (e.target as HTMLTextAreaElement).blur()
+              }}
+              onBlur={() => {
+                if (noteDraft !== node.note) exec({ type: 'set_note', sheet: s, node: node.id, note: noteDraft })
+                setNoteDraft(null)
+              }}
+            />
+            <p className="muted small">{t('details.noteHint')}</p>
+          </>
+        )}
+      </section>
+
+      <section>
+        <h3>{t('details.tags')}</h3>
+        <div className="chips">
+          {node.tags.map((tag) => (
+            <span key={tag} className="chip">
+              #{tag}
+              <button aria-label={`${t('details.remove')} ${tag}`} onClick={() => setTags((tags) => tags.filter((x) => x !== tag))}>
+                ×
+              </button>
+            </span>
+          ))}
+          <input
+            className="chip-input"
+            list="all-tags"
+            aria-label={t('details.addTag')}
+            placeholder={t('details.addTag')}
+            value={tagInput}
+            onChange={(e) => (e.target.value.endsWith(',') ? addTag(e.target.value.slice(0, -1)) : setTagInput(e.target.value))}
+            onKeyDown={(e) => e.key === 'Enter' && addTag(tagInput)}
+            onBlur={() => tagInput && addTag(tagInput)}
+          />
+          <datalist id="all-tags">
+            {allTags.map((x) => (
+              <option key={x} value={x} />
+            ))}
+          </datalist>
+        </div>
+      </section>
+
+      <section>
+        <header>
+          <h3>{t('details.task')}</h3>
+          <label className="inline">
+            <input type="checkbox" checked={!!node.task} onChange={(e) => setTask(e.target.checked ? { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } : null)} />
+            {t('details.isTask')}
+          </label>
+        </header>
+        {node.task && (
+          <div className="grid2">
+            <label className="field">
+              <span>{t('details.status')}</span>
+              <select
+                aria-label={t('details.status')}
+                value={node.task.status}
+                onChange={(e) => {
+                  const status = e.target.value as TaskStatus
+                  patchTask((task) => ({ status, progress: status === 'done' ? 100 : task.progress }))
+                }}
+              >
+                {STATUSES.map((st) => (
+                  <option key={st} value={st}>
+                    {t(`status.${st}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>{t('details.priority')}</span>
+              <select value={node.task.priority ?? ''} onChange={(e) => patchTask({ priority: e.target.value ? Number(e.target.value) : null })}>
+                <option value="">–</option>
+                {[1, 2, 3, 4, 5, 6, 7, 8, 9].map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="field">
+              <span>{t('details.start')}</span>
+              <input type="date" value={node.task.start ?? ''} max={node.task.due ?? undefined} onChange={(e) => patchTask({ start: e.target.value || null })} />
+            </label>
+            <label className="field">
+              <span>{t('details.due')}</span>
+              <input type="date" value={node.task.due ?? ''} min={node.task.start ?? undefined} onChange={(e) => patchTask({ due: e.target.value || null })} />
+            </label>
+            <label className="field span2">
+              <span>
+                {t('details.progress')} {node.task.progress ?? 0} %
+              </span>
+              <input type="range" min={0} max={100} step={5} value={node.task.progress ?? 0} onChange={(e) => patchTask({ progress: Number(e.target.value) })} />
+            </label>
+            <div className="field span2">
+              <span>{t('details.assignees')}</span>
+              <div className="chips">
+                {node.task.assignees.map((id) => personChip(id, () => patchTask((task) => ({ assignees: task.assignees.filter((x) => x !== id) }))))}
+                {personPicker(node.task.assignees, (id) => patchTask((task) => ({ assignees: task.assignees.includes(id) ? task.assignees : [...task.assignees, id] })), t('details.assign'))}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h3>{t('details.people')}</h3>
+        <div className="chips">
+          {node.people.map((id) => personChip(id, () => setPeople((people) => people.filter((x) => x !== id))))}
+          {personPicker(node.people, (id) => setPeople((people) => (people.includes(id) ? people : [...people, id])), t('details.addPerson'))}
+        </div>
+        {!people.length && <p className="muted small">{t('details.noPeople')}</p>}
+      </section>
+
+      <section>
+        <h3>{t('details.links')}</h3>
+        <ul className="link-list">
+          {node.links.map((l) => {
+            const target = l.target
+            let label = l.title
+            let broken = false
+            let open = () => {}
+            if (target.type === 'url') {
+              label ||= target.url
+              open = () => ctx.openUrl(target.url)
+            } else if (target.type === 'node') {
+              const found = findNode(doc, target.node)
+              broken = !found
+              label ||= found?.node.text ?? t('details.brokenLink')
+              open = () => found && ctx.goTo(found.sheet.id, found.node.id)
+            } else {
+              const sh = doc.sheets.find((x) => x.id === target.sheet)
+              broken = !sh
+              label ||= sh?.name ?? t('details.brokenLink')
+              open = () => sh?.roots[0] && ctx.goTo(sh.id, sh.roots[0])
+            }
+            return (
+              <li key={l.id} className={broken ? 'broken' : undefined}>
+                <button className="link" onClick={open} disabled={broken} title={broken ? t('details.brokenLink') : label}>
+                  {target.type === 'url' ? '↗' : '→'} {label}
+                </button>
+                {broken && <span className="muted small">{t('details.brokenLink')}</span>}
+                <button className="x" aria-label={`${t('details.remove')} ${label}`} onClick={() => exec({ type: 'remove_link', sheet: s, node: node.id, link: l.id })}>
+                  ×
+                </button>
+              </li>
+            )
+          })}
+        </ul>
+        <form
+          className="row"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const u = url.trim()
+            if (!u) return
+            const full = /^[a-z]+:/i.test(u) ? u : u.includes('@') ? `mailto:${u}` : `https://${u}`
+            addLink({ type: 'url', url: full }, '')
+            setUrl('')
+          }}
+        >
+          <input aria-label={t('details.addUrl')} placeholder={t('details.addUrl')} value={url} onChange={(e) => setUrl(e.target.value)} />
+          <button className="mini" type="submit">
+            +
+          </button>
+        </form>
+        <input className="full" aria-label={t('details.linkTopic')} placeholder={t('details.linkTopic')} value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)} />
+        {linkCandidates.length > 0 && (
+          <ul className="candidates">
+            {linkCandidates.map((c) => (
+              <li key={c.node}>
+                <button
+                  onClick={() => {
+                    addLink({ type: 'node', sheet: c.sheet, node: c.node }, '')
+                    setLinkSearch('')
+                  }}
+                >
+                  {c.text} <span className="muted">· {c.sheetName}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
+        <h3>{t('details.attachments')}</h3>
+        {node.attachments.length ? (
+          <ul className="link-list">
+            {node.attachments.map((a) => (
+              <li key={a.id}>
+                <span>
+                  {a.file_name} <span className="muted small">· {formatBytes(a.size)}</span>
+                </span>
+                <button className="x" aria-label={`${t('details.remove')} ${a.file_name}`} onClick={() => exec({ type: 'remove_attachment', sheet: s, node: node.id, attachment: a.id })}>
+                  ×
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="muted small">{t('details.noAttachments')}</p>
+        )}
+      </section>
+    </div>
+  )
+}

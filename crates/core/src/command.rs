@@ -5,8 +5,8 @@ use thiserror::Error;
 use ts_rs::TS;
 
 use crate::model::{
-    Attachment, AttachmentId, Document, Edge, EdgeId, LayoutKind, Link, LinkId, Node, NodeId,
-    Person, PersonId, Point, Sheet, SheetId, Task, Template,
+    Attachment, AttachmentId, Document, Edge, EdgeId, Frame, FrameId, LayoutKind, Link, LinkId,
+    Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Task, Template,
 };
 use crate::spans;
 use crate::style::{ShapeKind, SpanStyle, Style, TextSpan};
@@ -51,6 +51,7 @@ pub enum StyleTarget {
     Node { sheet: SheetId, node: NodeId },
     Edge { sheet: SheetId, edge: EdgeId },
     Sheet { sheet: SheetId },
+    Frame { sheet: SheetId, frame: FrameId },
 }
 
 impl StyleTarget {
@@ -58,7 +59,8 @@ impl StyleTarget {
         match self {
             StyleTarget::Node { sheet, .. }
             | StyleTarget::Edge { sheet, .. }
-            | StyleTarget::Sheet { sheet } => *sheet,
+            | StyleTarget::Sheet { sheet }
+            | StyleTarget::Frame { sheet, .. } => *sheet,
         }
     }
 }
@@ -250,6 +252,32 @@ pub enum Command {
         sheet: SheetId,
         layout: LayoutKind,
     },
+    SetNote {
+        sheet: SheetId,
+        node: NodeId,
+        note: String,
+    },
+    /// Replaces the keywords; they are trimmed and must be unique and non-empty.
+    SetTags {
+        sheet: SheetId,
+        node: NodeId,
+        tags: Vec<String>,
+    },
+    AddFrame {
+        sheet: SheetId,
+        frame: Frame,
+    },
+    /// Replaces title and members of the frame with the same id (style stays).
+    UpdateFrame {
+        sheet: SheetId,
+        frame: FrameId,
+        title: String,
+        members: Vec<NodeId>,
+    },
+    RemoveFrame {
+        sheet: SheetId,
+        frame: FrameId,
+    },
     /// Applies all commands in order, atomically.
     Batch {
         commands: Vec<Command>,
@@ -311,6 +339,10 @@ pub enum CommandError {
     TemplateInUse(String),
     #[error("theme {0} does not exist")]
     ThemeNotFound(String),
+    #[error("frame {0} does not exist")]
+    FrameNotFound(FrameId),
+    #[error("frame {0} already exists")]
+    FrameExists(FrameId),
 }
 
 pub type CommandResult<T> = Result<T, CommandError>;
@@ -366,7 +398,12 @@ impl Command {
             | RemoveAttachment { sheet, .. }
             | SetTextSpans { sheet, .. }
             | FormatText { sheet, .. }
-            | SetLayout { sheet, .. } => {
+            | SetLayout { sheet, .. }
+            | SetNote { sheet, .. }
+            | SetTags { sheet, .. }
+            | AddFrame { sheet, .. }
+            | UpdateFrame { sheet, .. }
+            | RemoveFrame { sheet, .. } => {
                 out.insert(*sheet);
             }
         }
@@ -904,6 +941,62 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
             sheet: sheet_id,
             layout: std::mem::replace(&mut sheet.layout, layout),
         }),
+        SetNote { node, note, .. } => {
+            let n = node_mut(sheet, node)?;
+            Ok(SetNote {
+                sheet: sheet_id,
+                node,
+                note: std::mem::replace(&mut n.note, note),
+            })
+        }
+        SetTags { node, tags, .. } => {
+            validate_tags(&tags)?;
+            let n = node_mut(sheet, node)?;
+            Ok(SetTags {
+                sheet: sheet_id,
+                node,
+                tags: std::mem::replace(&mut n.tags, tags),
+            })
+        }
+        AddFrame { frame, .. } => {
+            if sheet.frames.contains_key(&frame.id) {
+                return Err(CommandError::FrameExists(frame.id));
+            }
+            validate_style(&frame.style)?;
+            let id = frame.id;
+            sheet.frames.insert(id, frame);
+            Ok(RemoveFrame {
+                sheet: sheet_id,
+                frame: id,
+            })
+        }
+        UpdateFrame {
+            frame,
+            title,
+            members,
+            ..
+        } => {
+            let f = sheet
+                .frames
+                .get_mut(&frame)
+                .ok_or(CommandError::FrameNotFound(frame))?;
+            Ok(UpdateFrame {
+                sheet: sheet_id,
+                frame,
+                title: std::mem::replace(&mut f.title, title),
+                members: std::mem::replace(&mut f.members, members),
+            })
+        }
+        RemoveFrame { frame, .. } => {
+            let removed = sheet
+                .frames
+                .remove(&frame)
+                .ok_or(CommandError::FrameNotFound(frame))?;
+            Ok(AddFrame {
+                sheet: sheet_id,
+                frame: removed,
+            })
+        }
         SetTemplate { target, template } => {
             if let Some(t) = &template {
                 refs.template(t)?;
@@ -917,8 +1010,10 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                         .ok_or(CommandError::EdgeNotFound(edge))?
                         .template
                 }
-                StyleTarget::Sheet { .. } => {
-                    return Err(CommandError::InvalidValue("sheets have no template"));
+                StyleTarget::Sheet { .. } | StyleTarget::Frame { .. } => {
+                    return Err(CommandError::InvalidValue(
+                        "sheets and frames have no template",
+                    ));
                 }
             };
             Ok(SetTemplate {
@@ -991,7 +1086,28 @@ fn style_slot(sheet: &mut Sheet, target: StyleTarget) -> CommandResult<&mut Styl
                 .style
         }
         StyleTarget::Sheet { .. } => &mut sheet.style,
+        StyleTarget::Frame { frame, .. } => {
+            &mut sheet
+                .frames
+                .get_mut(&frame)
+                .ok_or(CommandError::FrameNotFound(frame))?
+                .style
+        }
     })
+}
+
+fn validate_tags(tags: &[String]) -> CommandResult<()> {
+    for (i, t) in tags.iter().enumerate() {
+        if t.trim() != t || t.is_empty() {
+            return Err(CommandError::InvalidValue(
+                "tags must be trimmed and non-empty",
+            ));
+        }
+        if tags[..i].contains(t) {
+            return Err(CommandError::InvalidValue("tag listed twice"));
+        }
+    }
+    Ok(())
 }
 
 fn validate_style(style: &Style) -> CommandResult<()> {
@@ -1100,6 +1216,7 @@ fn validate_node_content(node: &Node, refs: &Refs) -> CommandResult<()> {
     if let Some(t) = &node.template {
         refs.template(t)?;
     }
+    validate_tags(&node.tags)?;
     if !spans::is_normal(&node.spans, spans::char_len(&node.text)) {
         return Err(CommandError::InvalidValue(
             "text spans are not in normal form",
@@ -1232,6 +1349,12 @@ fn check_tree(sheet: &Sheet, nodes: &[Node], edges: &[Edge]) -> CommandResult<()
 /// Checks the structural invariants of a sheet. Used for loading files and in tests.
 fn validate_sheet(sheet: &Sheet, refs: &Refs) -> CommandResult<()> {
     validate_style(&sheet.style)?;
+    for (id, f) in &sheet.frames {
+        if *id != f.id {
+            return Err(CommandError::InvalidValue("frame key mismatch"));
+        }
+        validate_style(&f.style)?;
+    }
     let mut seen = BTreeSet::new();
     let mut stack: Vec<(NodeId, Option<NodeId>)> = sheet.roots.iter().map(|&r| (r, None)).collect();
     while let Some((id, parent)) = stack.pop() {

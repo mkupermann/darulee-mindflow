@@ -116,5 +116,23 @@ Auf ein Thema fallen lassen = umhängen; sonst wird die Reihenfolge unter den Ge
 ## 2026-12-02 – Rechtwinklige Linienführung
 Dijkstra auf einem dünnen Raster aus Hinderniskanten (mit 12 Einheiten Abstand) und Mittellinien dazwischen; Kosten = Länge + Strafe je Knick. Quelle und Ziel sind selbst Hindernisse, Ein- und Austritt erfolgen mittig an einer Seite. Nur Hindernisse im Umkreis von 400 Einheiten werden berücksichtigt (Leistung). Wird für Querverbindungen mit Linienform „rechtwinklig“ vom Kern berechnet (`routes`) und in der Oberfläche gezeichnet; Brücken an Kreuzungen sind eine reine Zeichenfrage und liegen in der Oberfläche. Astlinien im Organigramm sind immer rechtwinklig.
 
+## 2026-12-02 – Notizen als Markdown, eigener sicherer Renderer
+Notizen sind Markdown-Text (`Node.note`). Gut lesbar in der Datei und später verlustfrei nach Markdown/HTML/PDF exportierbar. Die Darstellung baut React-Elemente aus einem kleinen Teil von Markdown (Überschriften, Absätze, Listen, Checklisten, fett, kursiv, Code, Links nur http(s)/mailto) und setzt nie HTML ein – Inhalte aus fremden Dateien können so keinen Code ausführen.
+
+## 2026-12-02 – Rahmen gruppieren Themen samt Teilbäumen
+`Sheet.frames` mit Titel, Mitgliedern und Stil (Rolle „frame“ im Farbschema, formatierbar über `StyleTarget::Frame`). Die Fläche ergibt sich aus den Mitgliedern und ihren Nachfahren (wie Umrandungen in XMind), nicht aus einem frei gezogenen Rechteck. Gelöschte Mitglieder werden ignoriert, damit Löschen nie fremde Objekte verändert. Rahmen beeinflussen das automatische Layout nicht; sie können daher andere Äste überdecken, die räumlich dazwischen liegen.
+
+## 2026-12-02 – Suche und Filter in der Oberfläche, eigene Abfragesprache
+Freitext, `#tag`, `@person`, `ist:`/`is:` (aufgabe, offen, erledigt, notiz, link, anhang), `fällig:`/`due:` (überfällig, heute, woche); Groß/Klein und Akzente egal. Eine Sprache für Suchleiste, Filter auf der Fläche (abblenden/ausblenden, Vorfahren bleiben sichtbar) und Aufgabenliste. Die Suche ist eine Ansichtsfrage und läuft in der Oberfläche; sie verändert das Dokument nicht.
+
+## 2026-12-02 – Änderungen aus Feldern werden beim Ausführen gebaut
+Felder, die Teile eines Objekts ändern (Aufgabe, Schlagworte, Personen, Stil), senden ihre Änderung als Funktion in die Warteschlange (`api.update`), die erst bei Ausführung aus dem dann neuesten Dokument den Befehl baut. Vorher überschrieben schnelle Folgeänderungen einander (Status, dann Fälligkeit, dann Person: nur die Person blieb) – die Ende-zu-Ende-Prüfung hat das gezeigt.
+
+## 2026-12-02 – Gliederungsansicht nutzt dieselben Befehle
+Kein eigenes Modell: Die Gliederung zeigt das Blatt als Liste und ändert es mit denselben Befehlen (Text, Anlegen, `ReparentNode` für Ein-/Ausrücken und Verschieben). Beide Ansichten sind dadurch immer gleich, und Undo wirkt über beide hinweg. ⌘Z in der Gliederung meint das Dokument, nicht das Textfeld.
+
+## 2026-12-02 – Prüfung der Übersetzungsschlüssel
+Ein Test liest alle Quelldateien (`import.meta.glob`) und prüft, dass jeder in `t('…')` verwendete Schlüssel in den Sprachdateien steht. Die untypisierte Übersetzungsfunktion der Panels würde fehlende Schlüssel sonst still als Rohtext zeigen.
+
 ## 2026-12-02 – Einfache eigene i18n-Lösung
 Zwei JSON-Kataloge und eine typisierte `translate`-Funktion genügen vorerst. Wechsel zu einer Bibliothek (z. B. für Pluralformen) bei Bedarf.

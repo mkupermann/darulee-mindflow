@@ -123,6 +123,13 @@ def main() -> int:
         layout_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 880}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[knowledge] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[knowledge] {e}"))
+        knowledge_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -414,6 +421,160 @@ def layout_scenario(page, errors):
     check(d is not None and " Q" not in d and d.count("L") >= 2, f"orthogonal link drawn as a route: {d[:60] if d else d}")
     page.mouse.click(5, 300)
     page.screenshot(path=str(OUT / "layout-route.png"))
+
+
+def knowledge_scenario(page, errors):
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[knowledge] {what}")
+
+    def doc():
+        return core_state(page)["document"]
+
+    def nodes():
+        return {n["text"]: n for n in doc()["sheets"][0]["nodes"].values()}
+
+    page.on("dialog", lambda d: d.accept())
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Projektplan").click()
+    page.wait_for_timeout(400)
+
+    # Note and tags.
+    node_by_text(page, "Ziele").click()
+    page.get_by_role("tab", name="Thema").click()
+    page.get_by_role("button", name="Notiz hinzufügen").click()
+    page.get_by_label("Notiz").fill("# Hintergrund\n**Wichtig** für Q1\n- [ ] prüfen")
+    page.get_by_label("Schlagwort + Enter").click()
+    page.wait_for_timeout(200)
+    check(nodes()["Ziele"]["note"].startswith("# Hintergrund"), "note saved on blur")
+    check(page.locator(".markdown h3").count() == 1 and page.locator(".markdown strong").count() == 1, "note rendered as Markdown")
+    page.get_by_label("Schlagwort + Enter").fill("q1")
+    page.keyboard.press("Enter")
+    page.get_by_label("Schlagwort + Enter").fill("wichtig")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    check(nodes()["Ziele"]["tags"] == ["q1", "wichtig"], "tags added")
+    page.screenshot(path=str(OUT / "knowledge-01-details.png"))
+
+    # People directory.
+    page.get_by_role("tab", name="Personen").click()
+    for name in ["Anna Schmidt", "Ben Ott"]:
+        page.get_by_label("Neue Person: Name + Enter").fill(name)
+        page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    check(sorted(p["name"] for p in doc()["people"].values()) == ["Anna Schmidt", "Ben Ott"], "people added")
+
+    # Task details.
+    node_by_text(page, "Konzept").click()
+    page.get_by_role("tab", name="Thema").click()
+    page.get_by_label("Status").select_option("in_progress")
+    page.get_by_label("Fällig").fill("2020-01-15")
+    page.get_by_label("Zuweisen").select_option(label="Anna Schmidt")
+    page.wait_for_timeout(300)
+    task = nodes()["Konzept"]["task"]
+    anna = next(p["id"] for p in doc()["people"].values() if p["name"] == "Anna Schmidt")
+    check(task["status"] == "in_progress" and task["due"] == "2020-01-15" and task["assignees"] == [anna], f"task edited: {task}")
+
+    # Links: web address and topic.
+    page.get_by_label("Webadresse oder E-Mail").fill("example.com")
+    page.keyboard.press("Enter")
+    page.get_by_label("Mit Thema verknüpfen: suchen …").fill("budg")
+    page.locator(".candidates button").first.click()
+    page.wait_for_timeout(300)
+    links = nodes()["Konzept"]["links"]
+    check(links[0]["target"] == {"type": "url", "url": "https://example.com"} and links[1]["target"]["type"] == "node", f"links added: {links}")
+    page.locator(".link-list .link").nth(1).click()
+    page.wait_for_timeout(300)
+    check(page.locator(".selection-ring").count() == 1 and page.locator(".details h2").inner_text() == "Budget", "topic link jumps to its target")
+
+    # Task list with the query language.
+    page.get_by_role("tab", name="Aufgaben").click()
+    page.get_by_label("Aufgaben filtern").fill("@anna")
+    page.wait_for_timeout(200)
+    rows = page.locator(".task-row")
+    check(rows.count() == 1 and "Konzept" in rows.first.inner_text(), "task list filtered by person")
+    check(page.locator(".task-row time.overdue").count() == 1, "overdue date highlighted")
+    page.screenshot(path=str(OUT / "knowledge-02-tasks.png"))
+    rows.first.locator("input[type=checkbox]").click()
+    page.wait_for_timeout(300)
+    check(nodes()["Konzept"]["task"]["status"] == "done", "ticking a task in the list completes it")
+
+    # Search and filter.
+    page.keyboard.press(f"{MOD}+f")
+    page.keyboard.type("#q1")
+    page.wait_for_timeout(300)
+    dimmed = page.evaluate("() => Array.from(document.querySelectorAll('[data-node]')).filter(n => n.getAttribute('opacity')).length")
+    total = page.locator("[data-node]").count()
+    check(dimmed == total - 1, f"dim filter fades all but the match ({dimmed}/{total})")
+    page.get_by_label("Darstellung der Treffer").select_option("hide")
+    page.wait_for_timeout(300)
+    check(page.locator("[data-node]").count() == 2, "hide filter keeps match and its ancestors")
+    page.screenshot(path=str(OUT / "knowledge-03-filter.png"))
+    page.get_by_label("Suchen", exact=True).fill("")
+    page.wait_for_timeout(200)
+
+    # Frame around two topics.
+    node_by_text(page, "Team").click()
+    node_by_text(page, "Budget").click(modifiers=["Shift"])
+    page.keyboard.press(f"{MOD}+g")
+    page.wait_for_timeout(300)
+    page.locator(".frame-editor").fill("Ressourcen")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    frames = list(doc()["sheets"][0]["frames"].values())
+    check(len(frames) == 1 and frames[0]["title"] == "Ressourcen" and len(frames[0]["members"]) == 2, f"frame created and titled: {frames}")
+    page.mouse.click(5, 300)
+    page.screenshot(path=str(OUT / "knowledge-04-frame.png"))
+
+    # Outline view edits the same document.
+    page.keyboard.press(f"{MOD}+Shift+o")
+    page.wait_for_timeout(300)
+    check(page.locator(".outline-row").count() == len(nodes()), "outline lists every topic")
+    row = page.get_by_label("Ziel 2", exact=True)
+    row.click()
+    page.keyboard.press("End")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    page.keyboard.type("Ziel 3")
+    page.keyboard.press("Tab")
+    page.wait_for_timeout(400)
+    n = nodes()
+    check("Ziel 3" in n and n["Ziel 3"]["parent"] == n["Ziel 2"]["id"], "outline: Enter adds a topic, Tab indents it")
+    page.keyboard.press("Shift+Tab")
+    page.wait_for_timeout(400)
+    n = nodes()
+    check(n["Ziel 3"]["parent"] == n["Ziele"]["id"], "outline: Shift+Tab outdents")
+    page.screenshot(path=str(OUT / "knowledge-05-outline.png"))
+    page.keyboard.press(f"{MOD}+Shift+o")
+    page.wait_for_timeout(300)
+    check(node_by_text(page, "Ziel 3").count() == 1, "topic from the outline appears on the map")
+
+    # Sheet tab menu.
+    page.locator(".sheet-tab.active").click(button="right")
+    page.get_by_role("menuitem", name="Umbenennen").click()
+    page.get_by_label("Umbenennen").fill("Plan")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    check(doc()["sheets"][0]["name"] == "Plan", "sheet renamed")
+    page.get_by_role("button", name="Blatt hinzufügen").click()
+    page.wait_for_timeout(200)
+    page.locator(".sheet-tab.active").click(button="right")
+    page.get_by_role("menuitem", name="Löschen").click()
+    page.wait_for_timeout(300)
+    check(len(doc()["sheets"]) == 1, "sheet deleted after confirmation")
+
+    # Removing a person removes their assignments in one step.
+    page.get_by_role("tab", name="Personen").click()
+    page.get_by_role("button", name="Anna Schmidt").click()
+    page.get_by_role("button", name="Person entfernen").click()
+    page.wait_for_timeout(300)
+    check(nodes()["Konzept"]["task"]["assignees"] == [] and len(doc()["people"]) == 1, "person and assignments removed")
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(300)
+    check(nodes()["Konzept"]["task"]["assignees"] == [anna], "undo restores person and assignments")
 
 
 if __name__ == "__main__":

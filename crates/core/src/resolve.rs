@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::model::{Document, EdgeId, NodeId, Sheet};
+use crate::model::{Document, EdgeId, FrameId, NodeId, Sheet};
 use crate::style::{Color, Style};
 use crate::theme::{self, BUILTIN_PREFIX, Theme, base_style, builtin_templates};
 
@@ -42,6 +42,7 @@ pub struct ResolvedSheet {
     pub sheet: Style,
     pub nodes: BTreeMap<NodeId, ResolvedNode>,
     pub edges: BTreeMap<EdgeId, Style>,
+    pub frames: BTreeMap<FrameId, Style>,
 }
 
 /// The theme of `doc`, falling back to the default theme for unknown ids.
@@ -159,10 +160,22 @@ pub fn resolve_sheet(doc: &Document, sheet: &Sheet) -> ResolvedSheet {
         })
         .collect();
 
+    let frame_base = base.merged(&theme.frame);
+    let frames = sheet
+        .frames
+        .values()
+        .map(|f| {
+            let mut style = frame_base.merged(&f.style);
+            style.resolve_colors(&neutral);
+            (f.id, style)
+        })
+        .collect();
+
     ResolvedSheet {
         sheet: sheet_style,
         nodes,
         edges,
+        frames,
     }
 }
 

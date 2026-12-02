@@ -8,16 +8,18 @@ import type { TextSpan } from '../generated/TextSpan'
 
 export type StyleKey = keyof Style
 
-/** The objects the format panel edits: selected nodes, else selected edges, else the sheet. */
-export function targetsFor(sheet: Sheet, nodes: string[], edges: string[]): StyleTarget[] {
+/** The objects the format panel edits: selected nodes, else edges, else frames, else the sheet. */
+export function targetsFor(sheet: Sheet, nodes: string[], edges: string[], frames: string[] = []): StyleTarget[] {
   if (nodes.length) return nodes.filter((id) => sheet.nodes[id]).map((node) => ({ type: 'node', sheet: sheet.id, node }))
   if (edges.length) return edges.filter((id) => sheet.edges[id]).map((edge) => ({ type: 'edge', sheet: sheet.id, edge }))
+  if (frames.length) return frames.filter((id) => sheet.frames[id]).map((frame) => ({ type: 'frame', sheet: sheet.id, frame }))
   return [{ type: 'sheet', sheet: sheet.id }]
 }
 
 export function overrideOf(sheet: Sheet, t: StyleTarget): Style {
   if (t.type === 'node') return sheet.nodes[t.node]?.style ?? {}
   if (t.type === 'edge') return sheet.edges[t.edge]?.style ?? {}
+  if (t.type === 'frame') return sheet.frames[t.frame]?.style ?? {}
   return sheet.style
 }
 
@@ -31,6 +33,7 @@ export function resolvedOf(resolved: ResolvedSheet | undefined, t: StyleTarget):
   if (!resolved) return undefined
   if (t.type === 'node') return resolved.nodes[t.node]?.style
   if (t.type === 'edge') return resolved.edges[t.edge]
+  if (t.type === 'frame') return resolved.frames[t.frame]
   return resolved.sheet
 }
 
@@ -71,7 +74,7 @@ export function setTemplate(targets: StyleTarget[], template: string | null): Co
 
 /** What "copy format" stores. */
 export interface CopiedFormat {
-  kind: 'node' | 'edge' | 'sheet'
+  kind: StyleTarget['type']
   style: Style
   template: string | null
 }
@@ -86,7 +89,7 @@ export function pasteFormat(targets: StyleTarget[], format: CopiedFormat): Comma
   if (!matching.length) return null
   const commands: Command[] = matching.flatMap((target) => {
     const out: Command[] = [{ type: 'set_style', target, style: format.style }]
-    if (target.type !== 'sheet') out.unshift({ type: 'set_template', target, template: format.template })
+    if (target.type === 'node' || target.type === 'edge') out.unshift({ type: 'set_template', target, template: format.template })
     return out
   })
   return { type: 'batch', commands }

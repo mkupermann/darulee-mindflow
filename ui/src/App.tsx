@@ -7,7 +7,7 @@ import { Icon } from './canvas/Icons'
 import type { IconName } from './canvas/iconPaths'
 import { InlineEditor, type AfterCommit, type TextFormatKey } from './canvas/InlineEditor'
 import { neighbour, placeChild, placeSiblingBelow, SIBLING_GAP_Y, type Direction } from './canvas/navigation'
-import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, withDescendants } from './canvas/scene'
+import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, topmost, withDescendants } from './canvas/scene'
 import { clearMeasureCache, measureWithCanvas } from './canvas/text'
 import {
   fitTo,
@@ -19,6 +19,13 @@ import {
   type Viewport,
 } from './canvas/viewport'
 import { FormatPanel } from './format/FormatPanel'
+import type { KnowledgeCtx } from './knowledge/context'
+import { DetailsPanel } from './knowledge/DetailsPanel'
+import { Outline } from './knowledge/Outline'
+import { PeoplePanel } from './knowledge/PeoplePanel'
+import { isEmpty, parseQuery, search, withAncestors, type Hit } from './knowledge/query'
+import { SearchBar, type FilterMode } from './knowledge/SearchBar'
+import { TasksPanel, type TaskScope } from './knowledge/TasksPanel'
 import { copyFormat, pasteFormat, patchStyle, targetsFor, toggleSpanPatch, type CopiedFormat } from './format/formatting'
 import type { AppCatalog } from './generated/AppCatalog'
 import type { Command } from './generated/Command'
@@ -66,6 +73,17 @@ export default function App() {
   const [copied, setCopied] = useState<CopiedFormat | null>(null)
   const [newMenu, setNewMenu] = useState(false)
   const [routes, setRoutes] = useState<Record<string, Point[]>>({})
+  const [view, setView] = useState<'map' | 'outline'>('map')
+  const [sideTab, setSideTab] = useState<'format' | 'details' | 'tasks' | 'people'>('format')
+  const [query, setQuery] = useState('')
+  const [filterMode, setFilterMode] = useState<FilterMode>('dim')
+  const [taskQuery, setTaskQuery] = useState('')
+  const [taskScope, setTaskScope] = useState<TaskScope>('document')
+  const [editingFrame, setEditingFrame] = useState<string | null>(null)
+  const [centerOn, setCenterOn] = useState<{ sheet: string; node: string } | null>(null)
+  const [sheetMenu, setSheetMenu] = useState<{ id: string; x: number; y: number } | null>(null)
+  const [renamingSheet, setRenamingSheet] = useState<string | null>(null)
+  const searchRef = useRef<HTMLInputElement>(null)
 
   const sheet: Sheet | null = doc?.document.sheets.find((s) => s.id === sheetId) ?? doc?.document.sheets[0] ?? null
 
@@ -85,9 +103,10 @@ export default function App() {
     if (!sheet) return EMPTY_SELECTION
     const nodes = rawSelection.nodes.filter((id) => sheet.nodes[id])
     const edges = rawSelection.edges.filter((id) => sheet.edges[id])
-    return nodes.length === rawSelection.nodes.length && edges.length === rawSelection.edges.length
+    const frames = rawSelection.frames.filter((id) => sheet.frames[id])
+    return nodes.length === rawSelection.nodes.length && edges.length === rawSelection.edges.length && frames.length === rawSelection.frames.length
       ? rawSelection
-      : { nodes, edges }
+      : { nodes, edges, frames }
   }, [sheet, rawSelection])
 
   const toast = useCallback((message: string, detail?: string) => {
@@ -147,6 +166,13 @@ export default function App() {
     [apply, relayout, sheetId],
   )
 
+  /** Like `exec`, but the command is built from the newest document when it runs. */
+  const update = useCallback(
+    async (build: (document: DocState['document']) => Command | null, mergeKey?: string) =>
+      relayout(await apply(() => api.update((state) => build(state.document), mergeKey)), sheetId),
+    [apply, relayout, sheetId],
+  )
+
   // Startup: a fresh document with localized names.
   useEffect(() => {
     api.catalog().then(setCatalog).catch(() => setBackendMissing(true))
@@ -186,6 +212,20 @@ export default function App() {
     setFitPending(false)
   }, [scene, viewport.width, fitPending])
 
+
+  // Centre a topic once its sheet is shown (after goTo).
+  useEffect(() => {
+    if (!centerOn || !scene || sheet?.id !== centerOn.sheet) return
+    const n = scene.nodes.get(centerOn.node)
+    if (n && !n.hidden) {
+      const p = n.node.position
+      // Centring is a reaction to the measured scene, not derivable during render.
+      // oxlint-disable-next-line react/set-state-in-effect
+      setViewport((vp) => ({ ...vp, cx: p.x, cy: p.y, zoom: Math.max(vp.zoom, 0.6) }))
+      setFitPending(false)
+      setCenterOn(null)
+    }
+  }, [centerOn, scene, sheet?.id])
 
   // Routes for orthogonal cross-links, recomputed after every change.
   const needsRoutes = !!sheet && !!doc && Object.values(doc.resolved[sheet.id]?.edges ?? {}).some((e) => e.line_shape === 'orthogonal')
@@ -232,7 +272,7 @@ export default function App() {
     (id: string, opts: { replace?: string; selectAll?: boolean; mergeKey?: string | null } = {}) => {
       if (!sheet?.nodes[id]) return
       const original = sheet.nodes[id].text
-      setSelection({ nodes: [id], edges: [] })
+      setSelection({ nodes: [id], edges: [], frames: [] })
       setEditing({
         kind: 'node',
         id,
@@ -254,7 +294,7 @@ export default function App() {
       // Show the topic and its editor at once; the core's answer replaces the preview.
       pendingAdds.set(id, command)
       setDoc((d) => d && previewAddNode(d, command))
-      setSelection({ nodes: [id], edges: [] })
+      setSelection({ nodes: [id], edges: [], frames: [] })
       setEditing({ kind: 'node', id, draft: text, original: text, selectAll: true, mergeKey })
       const confirmed = api.execute(command, mergeKey).finally(() => pendingAdds.delete(id))
       const next = await apply(() => confirmed)
@@ -323,10 +363,12 @@ export default function App() {
 
   const removeSelected = useCallback(async () => {
     if (!sheet) return
-    const command = deleteSelection(sheet, selection.nodes, selection.edges)
-    if (!command) return
+    const nodeEdge = deleteSelection(sheet, selection.nodes, selection.edges)
+    const frames: Command[] = selection.frames.map((frame) => ({ type: 'remove_frame', sheet: sheet.id, frame }))
+    const commands = [...frames, ...(nodeEdge?.type === 'batch' ? nodeEdge.commands : [])]
+    if (!commands.length) return
     const next = selectionAfterDelete(sheet, selection.nodes)
-    if (await exec(command)) setSelection({ nodes: next ? [next] : [], edges: [] })
+    if (await exec({ type: 'batch', commands })) setSelection({ nodes: next ? [next] : [], edges: [], frames: [] })
   }, [sheet, selection, exec])
 
   const connect = useCallback(() => {
@@ -334,7 +376,7 @@ export default function App() {
     const [source, target] = selection.nodes
     const id = newId()
     exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '', template: null, style: {} } }).then((d) => {
-      if (d) setSelection({ nodes: [], edges: [id] })
+      if (d) setSelection({ nodes: [], edges: [id], frames: [] })
     })
   }, [sheet, selection, exec])
 
@@ -378,7 +420,7 @@ export default function App() {
 
   // ----- formatting -----
 
-  const formatTargets = () => (sheet ? targetsFor(sheet, selection.nodes, selection.edges) : [])
+  const formatTargets = () => (sheet ? targetsFor(sheet, selection.nodes, selection.edges, selection.frames) : [])
 
   const copyFormatNow = () => {
     const [first] = formatTargets()
@@ -456,7 +498,7 @@ export default function App() {
     if (!doc) return
     const id = newId()
     const name = `${t('sheet.default')} ${doc.document.sheets.length + 1}`
-    const sheetData: Sheet = { id, name, kind: 'mindmap', roots: [], nodes: {}, edges: {}, style: {}, layout: 'mindmap' }
+    const sheetData: Sheet = { id, name, kind: 'mindmap', roots: [], nodes: {}, edges: {}, style: {}, layout: 'mindmap', frames: {} }
     if (await exec({ type: 'add_sheet', sheet: sheetData, index: doc.document.sheets.length })) {
       setFitPending(true)
       setSheetId(id)
@@ -487,6 +529,72 @@ export default function App() {
     return moves
   }
 
+  // ----- knowledge: search, navigation, frames, sheets -----
+
+  const parsedQuery = useMemo(() => parseQuery(query), [query])
+  const hits: Hit[] = useMemo(() => (doc && !isEmpty(parsedQuery) ? search(doc.document, parsedQuery) : []), [doc, parsedQuery])
+  const canvasFilter = useMemo(() => {
+    if (!sheet || filterMode === 'off' || isEmpty(parsedQuery)) return null
+    const matches = new Set(hits.filter((h) => h.sheet === sheet.id).map((h) => h.node))
+    return { mode: filterMode, matches, keep: withAncestors(sheet, matches) }
+  }, [sheet, filterMode, parsedQuery, hits])
+
+  /** Shows a topic: switches sheet, expands collapsed ancestors, selects and centres it. */
+  const goTo = useCallback(
+    (sheetToShow: string, node: string) => {
+      const target = doc?.document.sheets.find((x) => x.id === sheetToShow)
+      if (!target?.nodes[node]) return
+      const collapsed: Command[] = []
+      for (let p = target.nodes[node].parent; p; p = target.nodes[p].parent) {
+        if (target.nodes[p].collapsed) collapsed.push({ type: 'set_collapsed', sheet: target.id, node: p, collapsed: false })
+      }
+      if (collapsed.length) exec({ type: 'batch', commands: collapsed })
+      setSheetId(target.id)
+      setSelection({ nodes: [node], edges: [], frames: [] })
+      setCenterOn({ sheet: target.id, node })
+    },
+    [doc, exec],
+  )
+
+  const openUrl = (url: string) => {
+    if (isTauri) import('@tauri-apps/plugin-opener').then(({ openUrl: open }) => open(url)).catch((e) => report(e))
+    else window.open(url, '_blank', 'noopener')
+  }
+
+  const addFrame = () => {
+    if (!sheet || !selection.nodes.length) return
+    const id = newId()
+    const members = topmost(sheet, selection.nodes)
+    exec({ type: 'add_frame', sheet: sheet.id, frame: { id, title: t('frame.default'), members, style: {} } }).then((d) => {
+      if (d) {
+        setSelection({ nodes: [], edges: [], frames: [id] })
+        setEditingFrame(id)
+      }
+    })
+  }
+
+  const renameSheet = (id: string, name: string) => {
+    setRenamingSheet(null)
+    const sh = doc?.document.sheets.find((x) => x.id === id)
+    if (sh && name.trim() && name.trim() !== sh.name) exec({ type: 'rename_sheet', sheet: id, name: name.trim() })
+  }
+
+  const moveSheet = (id: string, delta: number) => {
+    if (!doc) return
+    const index = doc.document.sheets.findIndex((x) => x.id === id) + delta
+    if (index >= 0 && index < doc.document.sheets.length) exec({ type: 'move_sheet', sheet: id, index })
+  }
+
+  const removeSheet = async (id: string) => {
+    if (!doc || doc.document.sheets.length < 2) return
+    const sh = doc.document.sheets.find((x) => x.id === id)
+    const question = `${t('sheet.confirmDelete')} „${sh?.name}“`
+    const ok = isTauri ? await import('@tauri-apps/plugin-dialog').then(({ ask }) => ask(question, { kind: 'warning' })) : window.confirm(question)
+    if (!ok) return
+    if (id === sheet?.id) setSheetId(doc.document.sheets.find((x) => x.id !== id)!.id)
+    exec({ type: 'remove_sheet', sheet: id })
+  }
+
   const createAt = (world: Vec) => {
     if (!sheet) return
     const central = sheet.roots.length === 0
@@ -498,7 +606,26 @@ export default function App() {
   useEffect(() => {
     const onKeyDown = async (e: KeyboardEvent) => {
       const target = e.target as HTMLElement
-      if (target.closest('input, textarea, [contenteditable]')) return
+      if (target.closest('.outline') && isMod(e) && ['z', 'y'].includes(e.key.toLowerCase())) {
+        // In the outline, undo means the document, not the text field.
+        e.preventDefault()
+        target.blur()
+        apply(e.key.toLowerCase() === 'y' || e.shiftKey ? api.redo : api.undo)
+        return
+      }
+      if (isMod(e) && e.key.toLowerCase() === 'f' && !e.shiftKey) {
+        e.preventDefault()
+        searchRef.current?.focus()
+        searchRef.current?.select()
+        return
+      }
+      if (isMod(e) && e.shiftKey && e.key.toLowerCase() === 'o') {
+        e.preventDefault()
+        setView((v) => (v === 'map' ? 'outline' : 'map'))
+        return
+      }
+      if (target.closest('input, textarea, select, [contenteditable]')) return
+      if (view === 'outline') return
       const editing = editingStore.get()
       if (editing) {
         // Keys typed before the editor has focus (it mounts a moment later) belong to it.
@@ -535,9 +662,10 @@ export default function App() {
         if (k === 'o') return handled(), openDocument()
         if (k === 'n') return handled(), newDocument()
         if (k === 'l') return handled(), connect()
+        if (k === 'g') return handled(), addFrame()
         if (k === 'a') {
           handled()
-          return setSelection({ nodes: scene.order.filter((n) => !n.hidden).map((n) => n.id), edges: [] })
+          return setSelection({ nodes: scene.order.filter((n) => !n.hidden).map((n) => n.id), edges: [], frames: [] })
         }
         if (k === '=' || k === '+') return handled(), zoomBy(ZOOM_STEP)
         if (k === '-') return handled(), zoomBy(1 / ZOOM_STEP)
@@ -578,7 +706,7 @@ export default function App() {
           if (!from) return
           const next = focused ? neighbour(scene, from, dir) : from
           if (next) {
-            setSelection({ nodes: [next], edges: [] })
+            setSelection({ nodes: [next], edges: [], frames: [] })
             // Keep the focused node in view.
             const r = nodeRect(scene.nodes.get(next)!)
             if (!intersects(r, visibleWorld(viewport, -40))) setViewport((vp) => ({ ...vp, cx: r.x + r.w / 2, cy: r.y + r.h / 2 }))
@@ -613,6 +741,7 @@ export default function App() {
     return <div className="fatal">{t('app.loading')}</div>
   }
 
+  const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl }
   const editingNode = editing?.kind === 'node' ? scene.nodes.get(editing.id) : undefined
   const editingEdge = editing?.kind === 'edge' ? sheet.edges[editing.id] : undefined
   const anyVisible = scene.order.some((n) => !n.hidden && intersects(nodeRect(n), visibleWorld(viewport)))
@@ -664,6 +793,18 @@ export default function App() {
           {button('connect', 'toolbar.connect', connect, selection.nodes.length !== 2)}
           {button('trash', 'toolbar.delete', removeSelected, selection.nodes.length + selection.edges.length === 0)}
         </div>
+        <div className="group">
+          {button('frame', 'toolbar.frame', addFrame, !selection.nodes.length)}
+          <button
+            className={`tool ${view === 'outline' ? 'on' : ''}`}
+            title={t('toolbar.outline')}
+            aria-label={t('toolbar.outline')}
+            aria-pressed={view === 'outline'}
+            onClick={() => setView((v) => (v === 'map' ? 'outline' : 'map'))}
+          >
+            <Icon name={view === 'outline' ? 'map' : 'outline'} />
+          </button>
+        </div>
         <select
           className="layout-select"
           aria-label={t('layout.label')}
@@ -697,10 +838,15 @@ export default function App() {
             if (e.target.value !== doc.document.title) exec({ type: 'set_document_title', title: e.target.value })
           }}
         />
+        <SearchBar ref={searchRef} doc={doc.document} query={query} onQuery={setQuery} mode={filterMode} onMode={setFilterMode} hits={hits} onGo={(h) => goTo(h.sheet, h.node)} />
       </header>
 
       <div className="workspace">
       <main className="stage" ref={stageRef}>
+        {view === 'outline' ? (
+          <Outline ctx={knowledge} selected={focused} onSelect={(id) => setSelection({ nodes: [id], edges: [], frames: [] })} filter={canvasFilter} />
+        ) : (
+        <>
         <Canvas
           sheet={sheet}
           scene={scene}
@@ -726,6 +872,14 @@ export default function App() {
           }}
           onToggleCollapse={toggleCollapse}
           onCreateAt={createAt}
+          frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
+          filter={canvasFilter}
+          editingFrame={editingFrame}
+          onEditFrame={setEditingFrame}
+          onFrameTitle={(id, title) => {
+            const f = sheet.frames[id]
+            if (f && f.title !== title) exec({ type: 'update_frame', sheet: sheet.id, frame: id, title, members: f.members })
+          }}
         >
           {editing?.kind === 'node' && editingNode && (
             <InlineEditor
@@ -774,6 +928,8 @@ export default function App() {
           {button('zoomIn', 'toolbar.zoomIn', () => zoomBy(ZOOM_STEP))}
           {button('fit', 'toolbar.fit', fit)}
         </div>
+        </>
+        )}
 
         <div className="toasts" role="status">
           {toasts.map((x) => (
@@ -790,36 +946,100 @@ export default function App() {
         </div>
       </main>
       {panelOpen && catalog && (
-        <FormatPanel
-          doc={doc.document}
-          sheet={sheet}
-          resolved={doc.resolved[sheet.id]}
-          catalog={catalog}
-          selection={selection}
-          exec={exec}
-          seal={() => apply(api.seal)}
-          onCopy={copyFormatNow}
-          onPaste={pasteFormatNow}
-          canPaste={!!copied && formatTargets().some((x) => x.type === copied.kind)}
-        />
+        <div className="sidebar">
+          <div className="side-tabs" role="tablist">
+            {(['format', 'details', 'tasks', 'people'] as const).map((tab) => (
+              <button key={tab} role="tab" aria-selected={sideTab === tab} className={sideTab === tab ? 'on' : ''} onClick={() => setSideTab(tab)}>
+                {t(`side.${tab}`)}
+              </button>
+            ))}
+          </div>
+          <div className="side-body" role="tabpanel">
+            {sideTab === 'format' && (
+              <FormatPanel
+                doc={doc.document}
+                sheet={sheet}
+                resolved={doc.resolved[sheet.id]}
+                catalog={catalog}
+                selection={selection}
+                exec={exec}
+                update={update}
+                seal={() => apply(api.seal)}
+                onCopy={copyFormatNow}
+                onPaste={pasteFormatNow}
+                canPaste={!!copied && formatTargets().some((x) => x.type === copied.kind)}
+              />
+            )}
+            {sideTab === 'details' && <DetailsPanel ctx={knowledge} nodeId={focused} frameId={selection.frames[0] ?? null} />}
+            {sideTab === 'tasks' && (
+              <TasksPanel ctx={knowledge} query={taskQuery} onQuery={setTaskQuery} scope={taskScope} onScope={setTaskScope} branch={focused} />
+            )}
+            {sideTab === 'people' && (
+              <PeoplePanel
+                ctx={knowledge}
+                onShowTasks={(name) => {
+                  setTaskQuery(`@${name.split(/\s+/)[0]}`)
+                  setTaskScope('document')
+                  setSideTab('tasks')
+                }}
+              />
+            )}
+          </div>
+        </div>
       )}
       </div>
 
       <footer className="sheetbar">
-        {doc.document.sheets.map((s) => (
-          <button
-            key={s.id}
-            className={`sheet-tab ${s.id === sheet.id ? 'active' : ''}`}
-            onClick={() => {
-              if (s.id === sheet.id) return
-              setFitPending(true)
-              setSheetId(s.id)
-              setSelection(EMPTY_SELECTION)
-            }}
-          >
-            {s.name}
-          </button>
-        ))}
+        {doc.document.sheets.map((s) =>
+          renamingSheet === s.id ? (
+            <input
+              key={s.id}
+              className="sheet-rename"
+              autoFocus
+              aria-label={t('sheet.rename')}
+              defaultValue={s.name}
+              onBlur={(e) => renameSheet(s.id, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                if (e.key === 'Escape') setRenamingSheet(null)
+              }}
+            />
+          ) : (
+            <button
+              key={s.id}
+              className={`sheet-tab ${s.id === sheet.id ? 'active' : ''}`}
+              onClick={() => {
+                if (s.id === sheet.id) return
+                setFitPending(true)
+                setSheetId(s.id)
+                setSelection(EMPTY_SELECTION)
+              }}
+              onDoubleClick={() => setRenamingSheet(s.id)}
+              onContextMenu={(e) => {
+                e.preventDefault()
+                setSheetMenu({ id: s.id, x: e.clientX, y: e.clientY })
+              }}
+            >
+              {s.name}
+            </button>
+          ),
+        )}
+        {sheetMenu && (
+          <div className="menu sheet-menu" role="menu" style={{ left: sheetMenu.x, bottom: window.innerHeight - sheetMenu.y + 4 }} onPointerLeave={() => setSheetMenu(null)}>
+            <button role="menuitem" onClick={() => (setRenamingSheet(sheetMenu.id), setSheetMenu(null))}>
+              {t('sheet.rename')}
+            </button>
+            <button role="menuitem" onClick={() => (moveSheet(sheetMenu.id, -1), setSheetMenu(null))}>
+              {t('sheet.moveLeft')}
+            </button>
+            <button role="menuitem" onClick={() => (moveSheet(sheetMenu.id, 1), setSheetMenu(null))}>
+              {t('sheet.moveRight')}
+            </button>
+            <button role="menuitem" disabled={doc.document.sheets.length < 2} onClick={() => (removeSheet(sheetMenu.id), setSheetMenu(null))}>
+              {t('sheet.delete')}
+            </button>
+          </div>
+        )}
         <button className="sheet-tab add" title={t('sheet.add')} aria-label={t('sheet.add')} onClick={addSheet}>
           <Icon name="plus" size={14} />
         </button>

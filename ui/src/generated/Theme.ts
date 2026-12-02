@@ -10,4 +10,4 @@ branch_colors: Array<Color>,
 /**
  * Branch colour of floating topics and their subtopics.
  */
-neutral_color: Color, sheet: Style, central: Style, main: Style, sub: Style, floating: Style, link: Style, };
+neutral_color: Color, sheet: Style, central: Style, main: Style, sub: Style, floating: Style, link: Style, frame: Style, };

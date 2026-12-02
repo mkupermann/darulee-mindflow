@@ -48,6 +48,9 @@ enum Op {
     SetTheme(u8),
     FormatText(u8, u8, u8),
     SetLayout(u8),
+    SetNote(u8, String),
+    SetTags(u8, Vec<String>),
+    Frame(u8, u8, u8),
     Batch(Vec<Op>),
 }
 
@@ -82,6 +85,9 @@ fn op() -> impl Strategy<Value = Op> {
         1 => any::<u8>().prop_map(Op::SetTheme),
         2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(n, a, b)| Op::FormatText(n, a, b)),
         1 => any::<u8>().prop_map(Op::SetLayout),
+        1 => (any::<u8>(), "[a-z#* \n]{0,12}").prop_map(|(n, t)| Op::SetNote(n, t)),
+        1 => (any::<u8>(), proptest::collection::vec("[a-c ]{0,2}", 0..3)).prop_map(|(n, t)| Op::SetTags(n, t)),
+        2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(k, a, b)| Op::Frame(k, a, b)),
     ];
     leaf.prop_recursive(1, 8, 4, |inner| {
         proptest::collection::vec(inner, 1..4).prop_map(Op::Batch)
@@ -378,6 +384,39 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
             Command::SetLayout {
                 sheet: s,
                 layout: kinds[*i as usize % kinds.len()],
+            }
+        }
+        Op::SetNote(n, t) => Command::SetNote {
+            sheet: s,
+            node: node(*n),
+            note: t.clone(),
+        },
+        // Untrimmed, empty or duplicate tags are rejected on purpose.
+        Op::SetTags(n, t) => Command::SetTags {
+            sheet: s,
+            node: node(*n),
+            tags: t.clone(),
+        },
+        Op::Frame(k, a, b) => {
+            let frames: Vec<FrameId> = sheet.frames.keys().copied().collect();
+            let frame = pick(&frames, *a).unwrap_or(FrameId(Uuid::nil()));
+            match k % 4 {
+                0 | 1 => Command::AddFrame {
+                    sheet: s,
+                    frame: Frame {
+                        id: FrameId(ids.next()),
+                        title: "f".into(),
+                        members: vec![node(*a), node(*b)],
+                        style: Style::default(),
+                    },
+                },
+                2 => Command::UpdateFrame {
+                    sheet: s,
+                    frame,
+                    title: "g".into(),
+                    members: vec![node(*b)],
+                },
+                _ => Command::RemoveFrame { sheet: s, frame },
             }
         }
         // Batches resolve each member against the document as it is before the batch;

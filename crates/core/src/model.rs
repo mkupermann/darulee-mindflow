@@ -58,6 +58,10 @@ id_type!(
     /// Identifies an attachment within a node.
     AttachmentId
 );
+id_type!(
+    /// Identifies a frame (visual group) within a sheet.
+    FrameId
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -152,6 +156,7 @@ impl Document {
             .iter()
             .flat_map(|s| {
                 std::iter::once(&s.style)
+                    .chain(s.frames.values().map(|f| &f.style))
                     .chain(s.nodes.values().map(|n| &n.style))
                     .chain(s.edges.values().map(|e| &e.style))
             })
@@ -191,6 +196,21 @@ pub struct Sheet {
     pub style: Style,
     #[serde(default)]
     pub layout: LayoutKind,
+    /// Visual groups drawn behind topics.
+    #[serde(default)]
+    pub frames: BTreeMap<FrameId, Frame>,
+}
+
+/// A titled box around some topics and their subtrees. Members that no
+/// longer exist are ignored, so deleting a topic never changes a frame.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Frame {
+    pub id: FrameId,
+    pub title: String,
+    pub members: Vec<NodeId>,
+    #[serde(default)]
+    pub style: Style,
 }
 
 impl Sheet {
@@ -204,6 +224,7 @@ impl Sheet {
             edges: BTreeMap::new(),
             style: Style::default(),
             layout: LayoutKind::Free,
+            frames: BTreeMap::new(),
         }
     }
 
@@ -256,6 +277,12 @@ pub struct Node {
     /// Formatting of parts of `text`.
     #[serde(default)]
     pub spans: Vec<TextSpan>,
+    /// Longer notes in Markdown.
+    #[serde(default)]
+    pub note: String,
+    /// Keywords, trimmed, without duplicates.
+    #[serde(default)]
+    pub tags: Vec<String>,
     #[serde(default)]
     pub template: Option<String>,
     /// Per-node overrides, the most specific style layer.
@@ -282,6 +309,8 @@ impl Node {
             links: Vec::new(),
             attachments: Vec::new(),
             spans: Vec::new(),
+            note: String::new(),
+            tags: Vec::new(),
             template: None,
             style: Style::default(),
         }

@@ -40,6 +40,7 @@ fn rpc(
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
         .manage(Mutex::new(Session::new_document("", "", "")))
         .setup(|app| {
             if cfg!(debug_assertions) {

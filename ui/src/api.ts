@@ -36,8 +36,35 @@ function toApiError(error: unknown): ApiError {
  */
 let queue: Promise<unknown> = Promise.resolve()
 
+/** The newest state the core has returned; read when queued updates run. */
+let latest: DocState | null = null
+
+function remember<T>(result: T): T {
+  if (result && typeof result === 'object' && 'document' in result && 'resolved' in result) latest = result as unknown as DocState
+  return result
+}
+
 function rpc<T = DocState>(method: string, params: unknown = null): Promise<T> {
-  const call = queue.then(() => send<T>(method, params))
+  const call = queue.then(() => send<T>(method, params)).then(remember)
+  queue = call.catch(() => undefined)
+  return call
+}
+
+/**
+ * Queues a change that is built from the document as it is when the change
+ * runs, not when it was requested. Quick successive edits (status, then due
+ * date, then assignee) therefore never overwrite each other. Resolves to the
+ * unchanged state if `build` returns null.
+ */
+function update(build: (state: DocState) => Command | null, mergeKey?: string): Promise<DocState> {
+  const call = queue
+    .then(async () => {
+      const state = latest ?? (await send<DocState>('state', null))
+      const command = build(state)
+      if (!command) return state
+      return send<DocState>('execute', { command, merge_key: mergeKey ?? null })
+    })
+    .then(remember)
   queue = call.catch(() => undefined)
   return call
 }
@@ -68,6 +95,7 @@ export const api = {
   state: () => rpc('state'),
   execute: (command: Command, mergeKey?: string) =>
     rpc('execute', { command, merge_key: mergeKey ?? null }),
+  update,
   seal: () => rpc('seal'),
   undo: () => rpc('undo'),
   redo: () => rpc('redo'),

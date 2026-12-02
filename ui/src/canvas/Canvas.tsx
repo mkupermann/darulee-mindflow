@@ -23,6 +23,7 @@ import {
   toWorld,
   visibleWorld,
   zoomAt,
+  unionRects,
   type Rect,
   type Vec,
   type Viewport,
@@ -37,6 +38,14 @@ interface Props {
   layout: LayoutKind
   /** Routes for orthogonal cross-links (world coordinates), by edge id. */
   routes: Record<string, Point[]>
+  /** Resolved frame styles by frame id. */
+  frameStyles: Record<string, Style>
+  /** Search filter: `hide` shows only `keep`, `dim` fades everything outside `matches`. */
+  filter: { mode: 'dim' | 'hide'; matches: Set<string>; keep: Set<string> } | null
+  /** Frame whose title is being edited. */
+  editingFrame: string | null
+  onEditFrame: (id: string | null) => void
+  onFrameTitle: (id: string, title: string) => void
   viewport: Viewport
   onViewport: (vp: Viewport) => void
   selection: Selection
@@ -141,10 +150,14 @@ export function Canvas(props: Props) {
     return { x: p.x, y: p.y, w: r.w * vp.zoom, h: r.h * vp.zoom }
   }
 
+  const filter = props.filter
+  /** Not drawn: below a collapsed topic, or filtered out. */
+  const isHidden = (n: SceneNode) => n.hidden || (filter?.mode === 'hide' && !filter.keep.has(n.id))
+
   const nodeAt = (world: Vec, exclude: Set<string>): string | null => {
     for (let i = scene.order.length - 1; i >= 0; i--) {
       const n = scene.order[i]
-      if (n.hidden || exclude.has(n.id)) continue
+      if (isHidden(n) || exclude.has(n.id)) continue
       const r = nodeBounds(n)
       if (world.x >= r.x && world.x <= r.x + r.w && world.y >= r.y && world.y <= r.y + r.h) return n.id
     }
@@ -180,14 +193,14 @@ export function Canvas(props: Props) {
       let nodes = selection.nodes
       if (additive) {
         nodes = nodes.includes(nodeId) ? nodes.filter((id) => id !== nodeId) : [...nodes, nodeId]
-        onSelection({ nodes, edges: selection.edges })
+        onSelection({ nodes, edges: selection.edges, frames: [] })
       } else if (!nodes.includes(nodeId)) {
         nodes = [nodeId]
-        onSelection({ nodes, edges: [] })
+        onSelection({ nodes, edges: [], frames: [] })
       } else {
         // Keep the multi-selection for dragging, but move focus to this node.
         nodes = [...nodes.filter((id) => id !== nodeId), nodeId]
-        onSelection({ nodes, edges: selection.edges })
+        onSelection({ nodes, edges: selection.edges, frames: [] })
       }
       if (nodes.includes(nodeId)) {
         const ids = topmost(sheet, nodes)
@@ -210,7 +223,18 @@ export function Canvas(props: Props) {
           ? selection.edges.filter((id) => id !== edgeId)
           : [...selection.edges, edgeId]
         : [edgeId]
-      onSelection({ nodes: additive ? selection.nodes : [], edges })
+      onSelection({ nodes: additive ? selection.nodes : [], edges, frames: [] })
+      return
+    }
+
+    const frameId = target.closest('[data-frame]')?.getAttribute('data-frame')
+    if (frameId) {
+      const frames = additive
+        ? selection.frames.includes(frameId)
+          ? selection.frames.filter((id) => id !== frameId)
+          : [...selection.frames, frameId]
+        : [frameId]
+      onSelection({ nodes: additive ? selection.nodes : [], edges: additive ? selection.edges : [], frames })
       return
     }
 
@@ -250,9 +274,9 @@ export function Canvas(props: Props) {
       setMarquee(r)
       const tl = toWorld(vp, r)
       const world: Rect = { x: tl.x, y: tl.y, w: r.w / vp.zoom, h: r.h / vp.zoom }
-      const hits = scene.order.filter((n) => !n.hidden && intersects(nodeBounds(n), world)).map((n) => n.id)
+      const hits = scene.order.filter((n) => !isHidden(n) && intersects(nodeBounds(n), world)).map((n) => n.id)
       const nodes = [...new Set([...it.base.nodes, ...hits])]
-      onSelection({ nodes, edges: it.base.edges })
+      onSelection({ nodes, edges: it.base.edges, frames: [] })
     }
   }
 
@@ -291,12 +315,15 @@ export function Canvas(props: Props) {
     if (nodeId) return props.onEditNode(nodeId)
     const edgeId = attr('data-edge')
     if (edgeId) return props.onEditEdge(edgeId)
+    const frameId = attr('data-frame')
+    if (frameId) return props.onEditFrame(frameId)
     props.onCreateAt(toWorld(vp, local(e)))
   }
 
   // Culling: only what intersects the visible world area (plus a margin).
   const view = visibleWorld(vp, CULL_MARGIN_PX)
-  const visible = scene.order.filter((n) => !n.hidden && intersects(worldBounds(n), view))
+  const visible = scene.order.filter((n) => !isHidden(n) && intersects(worldBounds(n), view))
+  const dimmed = (id: string) => filter?.mode === 'dim' && !filter.matches.has(id)
   const selectedNodes = useMemo(() => new Set(selection.nodes), [selection.nodes])
   const selectedEdges = useMemo(() => new Set(selection.edges), [selection.edges])
   const z = vp.zoom
@@ -317,6 +344,7 @@ export function Canvas(props: Props) {
   const bones = new Map<string, { from: Vec; to: Vec }>()
   const strokeOf = (n: SceneNode) => Math.max(0.5, n.style.line_width * z)
   const lineProps = (n: SceneNode) => ({
+    opacity: dimmed(n.id) ? 0.22 : undefined,
     fill: 'none',
     stroke: css(n.style.line_color),
     strokeWidth: strokeOf(n),
@@ -327,7 +355,7 @@ export function Canvas(props: Props) {
 
   // Spine of the fishbone and axis of the timeline.
   if (central && centralRect && !central.hidden && central.node.children.length && (layout === 'fishbone' || layout === 'timeline')) {
-    const mains = central.node.children.map((id) => scene.nodes.get(id)).filter((m): m is SceneNode => !!m && !m.hidden)
+    const mains = central.node.children.map((id) => scene.nodes.get(id)).filter((m): m is SceneNode => !!m && !isHidden(m))
     const cy = centralRect.y + centralRect.h / 2
     const w = Math.max(1, (central.style.line_width || 2) * z * 1.6)
     // The spine takes the central topic's colour: its fill if it has one, else its border.
@@ -347,7 +375,7 @@ export function Canvas(props: Props) {
   }
 
   for (const n of scene.order) {
-    if (n.hidden || !n.node.parent) continue
+    if (isHidden(n) || !n.node.parent) continue
     const parent = scene.nodes.get(n.node.parent)
     if (!parent || !intersects(spanOf(worldRect(parent), worldRect(n)), view)) continue
     const s = n.style
@@ -391,7 +419,7 @@ export function Canvas(props: Props) {
     const shape = layout === 'org_chart' ? 'orthogonal' : s.line_shape
     const width = strokeOf(n)
     if (s.line_taper && shape !== 'orthogonal' && s.line_dash === 'solid') {
-      connectors.push(<path key={n.id} d={taperedPath(attach, shape, width * 2.2, width * 0.8)} fill={css(s.line_color)} />)
+      connectors.push(<path key={n.id} d={taperedPath(attach, shape, width * 2.2, width * 0.8)} fill={css(s.line_color)} opacity={dimmed(n.id) ? 0.22 : undefined} />)
     } else {
       connectors.push(<path key={n.id} d={linePath(attach, shape)} {...lineProps(n)} />)
     }
@@ -404,7 +432,7 @@ export function Canvas(props: Props) {
     const a = scene.nodes.get(edge.source)
     const b = scene.nodes.get(edge.target)
     const style = props.edgeStyles[edge.id] as Full | undefined
-    if (!a || !b || a.hidden || b.hidden || !style) return []
+    if (!a || !b || isHidden(a) || isHidden(b) || !style) return []
     if (!intersects(spanOf(worldRect(a), worldRect(b)), view)) return []
     const sel = selectedEdges.has(edge.id)
     const color = sel ? 'var(--selection)' : css(style.line_color)
@@ -424,6 +452,28 @@ export function Canvas(props: Props) {
     }
     return [{ edge, style, sel, color, start, end, ...crossEdge(screenRect(a), screenRect(b), style.line_shape) }]
   })
+
+  // Frames: around their members' subtrees, with a title bar on top.
+  const frames = Object.values(sheet.frames).flatMap((f) => {
+    const style = props.frameStyles[f.id] as Full | undefined
+    const inside = [...withDescendants(sheet, f.members)]
+      .map((id) => scene.nodes.get(id))
+      .filter((n): n is SceneNode => !!n && !isHidden(n))
+    if (!style || !inside.length) return []
+    const b = unionRects(inside.map(worldBounds))!
+    const titleH = style.font_size * 2
+    const r: Rect = {
+      x: b.x - style.padding_x,
+      y: b.y - style.padding_y - titleH,
+      w: b.w + 2 * style.padding_x,
+      h: b.h + 2 * style.padding_y + titleH,
+    }
+    if (!intersects(r, view)) return []
+    const tl = toScreen(vp, r)
+    return [{ f, style, screen: { x: tl.x, y: tl.y, w: r.w * z, h: r.h * z }, titleH: titleH * z }]
+  })
+  const frameDefs: ReactNode[] = []
+  const selectedFrames = new Set(selection.frames)
 
   // Sheet background and grid from the theme.
   const bgDefs: ReactNode[] = []
@@ -465,9 +515,52 @@ export function Canvas(props: Props) {
             </pattern>
           )}
           {edgeDefs}
+          {frameDefs}
         </defs>
         <rect width={vp.width} height={vp.height} fill={background === 'none' ? '#ffffff' : background} />
         {sheetStyle.grid !== 'none' && <rect width={vp.width} height={vp.height} fill="url(#grid)" />}
+
+        <g className="frames">
+          {frames.map(({ f, style, screen, titleH }) => {
+            const key = f.id.replace(/[^a-zA-Z0-9]/g, '')
+            const fill = paint(style.fill, `fr${key}`, frameDefs)
+            const bw = style.border_width * z
+            const fs = style.font_size * z
+            const sel = selectedFrames.has(f.id)
+            return (
+              <g key={f.id}>
+                <rect
+                  x={screen.x}
+                  y={screen.y}
+                  width={screen.w}
+                  height={screen.h}
+                  rx={style.border_radius * z}
+                  fill={fill}
+                  fillOpacity={style.fill_opacity}
+                  stroke={sel ? 'var(--selection)' : bw > 0 ? css(style.border_color) : 'none'}
+                  strokeWidth={sel ? Math.max(2, bw) : bw}
+                  strokeDasharray={sel ? undefined : dashArray(style.border_dash, bw)}
+                />
+                <g data-frame={f.id} className="frame-title">
+                  <rect x={screen.x} y={screen.y} width={screen.w} height={titleH} fill="transparent" />
+                  {fs >= 4 && props.editingFrame !== f.id && (
+                    <text
+                      x={screen.x + style.padding_x * z}
+                      y={screen.y + titleH * 0.62}
+                      fontSize={fs}
+                      fontWeight={style.font_weight}
+                      fontStyle={style.italic ? 'italic' : undefined}
+                      fill={css(style.text_color)}
+                      fontFamily={fontStack(style.font_family)}
+                    >
+                      {f.title || '\u00a0'}
+                    </text>
+                  )}
+                </g>
+              </g>
+            )
+          })}
+        </g>
 
         <g className="connectors">{connectors}</g>
 
@@ -540,6 +633,7 @@ export function Canvas(props: Props) {
                 hovered={hovered === n.id}
                 childSide={childSide}
                 editing={props.editingId === n.id}
+                dimmed={dimmed(n.id)}
                 sheetColor={sheetColor}
               />
             )
@@ -559,6 +653,27 @@ export function Canvas(props: Props) {
           />
         )}
       </svg>
+      {frames
+        .filter(({ f }) => f.id === props.editingFrame)
+        .map(({ f, style, screen, titleH }) => (
+          <input
+            key={f.id}
+            className="frame-editor overlay"
+            autoFocus
+            defaultValue={f.title}
+            style={{ left: screen.x + style.padding_x * z - 4, top: screen.y + titleH * 0.15, height: titleH * 0.7, fontSize: style.font_size * z, width: Math.max(160, screen.w * 0.6) }}
+            onPointerDown={(e) => e.stopPropagation()}
+            onBlur={(e) => {
+              props.onFrameTitle(f.id, e.target.value)
+              props.onEditFrame(null)
+            }}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+              if (e.key === 'Escape') props.onEditFrame(null)
+            }}
+          />
+        ))}
       {props.children}
     </div>
   )

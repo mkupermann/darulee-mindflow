@@ -29,7 +29,7 @@ const measure: MeasureFn = (text, font) => text.length * (/\b(7|8|9)00\b/.test(f
 const vp: Viewport = { cx: 0, cy: 0, zoom: 1, width: 1000, height: 800 }
 
 function node(id: string, parent: string | null, children: string[], x: number, y: number, text = id): Node {
-  return { id, parent, children, text, position: { x, y }, collapsed: false, task: null, people: [], links: [], attachments: [], spans: [], template: null, style: {} }
+  return { id, parent, children, text, position: { x, y }, collapsed: false, task: null, people: [], links: [], attachments: [], spans: [], note: '', tags: [], template: null, style: {} }
 }
 
 /** root -> a (right), b (left); a -> a1; plus cross edge a1 -> b */
@@ -48,6 +48,7 @@ function sheet(): Sheet {
     edges: { e: { id: 'e', source: 'a1', target: 'b', label: '', template: null, style: {} } },
     style: {},
     layout: 'free',
+    frames: {},
   }
 }
 
@@ -66,7 +67,7 @@ function resolve(s: Sheet): ResolvedSheet {
       style: depth === 0 ? central : depth === 1 ? main : FALLBACK_STYLE,
     }
   }
-  return { sheet: FALLBACK_STYLE, nodes, edges: {} }
+  return { sheet: FALLBACK_STYLE, nodes, edges: {}, frames: {} }
 }
 
 const scene0 = (s: Sheet = sheet()) => buildScene(s, resolve(s), measure)

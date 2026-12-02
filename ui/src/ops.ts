@@ -71,7 +71,7 @@ export function previewAddNode(doc: DocState, cmd: AddNodeCommand): DocState {
       people: [],
       links: [],
       attachments: [],
-      spans: [],
+      spans: [], note: '', tags: [],
       template: null,
       style: {},
     }
@@ -170,4 +170,51 @@ export function reparentOnly(sheet: Sheet, ids: string[], parent: string): Comma
     .filter((id) => sheet.nodes[id].parent !== parent)
     .map((id) => ({ type: 'reparent_node', sheet: sheet.id, node: id, parent, index: index++ }))
   return commands.length ? { type: 'batch', commands } : null
+}
+
+// ---- outline editing ---------------------------------------------------------
+
+function siblingsOf(sheet: Sheet, id: string): string[] {
+  const parent = sheet.nodes[id]?.parent
+  return parent ? sheet.nodes[parent].children : sheet.roots
+}
+
+/** Tab in the outline: becomes the last child of the previous sibling. */
+export function indent(sheet: Sheet, id: string): Command | null {
+  const siblings = siblingsOf(sheet, id)
+  const i = siblings.indexOf(id)
+  if (i <= 0) return null
+  const target = siblings[i - 1]
+  return { type: 'reparent_node', sheet: sheet.id, node: id, parent: target, index: sheet.nodes[target].children.length }
+}
+
+/** Shift+Tab: moves up one level, right after its former parent. */
+export function outdent(sheet: Sheet, id: string): Command | null {
+  const parent = sheet.nodes[id]?.parent
+  if (!parent) return null
+  const grand = sheet.nodes[parent].parent
+  const siblings = grand ? sheet.nodes[grand].children : sheet.roots
+  return { type: 'reparent_node', sheet: sheet.id, node: id, parent: grand, index: siblings.indexOf(parent) + 1 }
+}
+
+/** Alt+Shift+Up/Down: swaps with the neighbouring sibling. */
+export function moveAmongSiblings(sheet: Sheet, id: string, delta: -1 | 1): Command | null {
+  const siblings = siblingsOf(sheet, id)
+  const i = siblings.indexOf(id)
+  const j = i + delta
+  if (i < 0 || j < 0 || j >= siblings.length) return null
+  return { type: 'reparent_node', sheet: sheet.id, node: id, parent: sheet.nodes[id].parent, index: j }
+}
+
+/** Visible rows of the outline in reading order (collapsed subtrees skipped). */
+export function outlineRows(sheet: Sheet): { id: string; depth: number }[] {
+  const out: { id: string; depth: number }[] = []
+  const walk = (id: string, depth: number) => {
+    const n = sheet.nodes[id]
+    if (!n) return
+    out.push({ id, depth })
+    if (!n.collapsed) n.children.forEach((c) => walk(c, depth + 1))
+  }
+  sheet.roots.forEach((r) => walk(r, 0))
+  return out
 }

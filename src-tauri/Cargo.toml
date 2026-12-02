@@ -22,6 +22,7 @@ tauri-plugin-log = "2"
 mindmap-core = { path = "../crates/core" }
 tauri-plugin-dialog = "2.8.4"
 mindmap-session = { version = "0.1.0", path = "../crates/session" }
+tauri-plugin-opener = "2.7.3"
 
 [lints]
 workspace = true

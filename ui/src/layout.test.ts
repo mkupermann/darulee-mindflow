@@ -5,12 +5,12 @@ import { reorder, reparentOnly } from './ops'
 
 const node = (id: string, parent: string | null, children: string[], x: number, y: number) => ({
   id, parent, children, text: id, position: { x, y }, collapsed: false, task: null, people: [], links: [], attachments: [],
-  spans: [], template: null, style: {},
+  spans: [], note: '', tags: [], template: null, style: {},
 })
 
 /** root with children a (y=-50), b (y=0), c (y=50) to the right, d (y=0) to the left */
 const sheet: Sheet = {
-  id: 's', name: 'S', kind: 'mindmap', roots: ['root'], style: {}, layout: 'mindmap', edges: {},
+  id: 's', name: 'S', kind: 'mindmap', roots: ['root'], style: {}, layout: 'mindmap', edges: {}, frames: {},
   nodes: {
     root: node('root', null, ['a', 'b', 'c', 'd'], 0, 0),
     a: node('a', 'root', [], 200, -50),

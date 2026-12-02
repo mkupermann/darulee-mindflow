@@ -71,6 +71,8 @@ export type Badge =
   | { kind: 'people'; count: number }
   | { kind: 'links'; count: number }
   | { kind: 'attachments'; count: number }
+  | { kind: 'note' }
+  | { kind: 'tags'; count: number }
 
 export interface SceneNode {
   id: string
@@ -132,6 +134,8 @@ function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
   if (people.size) suffix.push({ kind: 'people', count: people.size })
   if (node.links.length) suffix.push({ kind: 'links', count: node.links.length })
   if (node.attachments.length) suffix.push({ kind: 'attachments', count: node.attachments.length })
+  if (node.note.trim()) suffix.push({ kind: 'note' })
+  if (node.tags.length) suffix.push({ kind: 'tags', count: node.tags.length })
   return { prefix, suffix }
 }
 
@@ -185,7 +189,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     people: [],
     links: [],
     attachments: [],
-    spans: [],
+    spans: [], note: '', tags: [],
     template: null,
     style: {},
   }

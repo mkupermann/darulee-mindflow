@@ -25,7 +25,15 @@ people: Array<PersonId>, links: Array<Link>, attachments: Array<Attachment>,
 /**
  * Formatting of parts of `text`.
  */
-spans: Array<TextSpan>, template: string | null, 
+spans: Array<TextSpan>, 
+/**
+ * Longer notes in Markdown.
+ */
+note: string, 
+/**
+ * Keywords, trimmed, without duplicates.
+ */
+tags: Array<string>, template: string | null, 
 /**
  * Per-node overrides, the most specific style layer.
  */

@@ -13,7 +13,7 @@ const node = (id: string, style = {}, template: string | null = null) => ({
   people: [],
   links: [],
   attachments: [],
-  spans: [],
+  spans: [], note: '', tags: [],
   template,
   style,
 })
@@ -27,6 +27,7 @@ const sheet: Sheet = {
   edges: { e: { id: 'e', source: 'a', target: 'b', label: '', template: null, style: {} } },
   style: {},
   layout: 'free',
+  frames: {},
 }
 
 describe('format targets', () => {

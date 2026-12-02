@@ -20,6 +20,8 @@ interface Props {
   /** Which side children grow to, for the collapse toggle. */
   childSide: number
   editing: boolean
+  /** Drawn faintly because it does not match the active filter. */
+  dimmed: boolean
   /** Sheet background colour, used for the gap of double borders. */
   sheetColor: string
 }
@@ -47,7 +49,7 @@ function effects(style: Full, id: string, defs: ReactNode[]): string | undefined
  * One topic, drawn in world units inside a translate+scale group so all
  * numbers inside stay small and the drawing is resolution independent.
  */
-export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, sheetColor }: Props) {
+export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, sheetColor }: Props) {
   const { style: s, w, h } = n
   const key = n.id.replace(/[^a-zA-Z0-9]/g, '')
   const defs: ReactNode[] = []
@@ -68,7 +70,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
   const badgeColor = s.fill.type === 'solid' && luminance(s.fill.color) < 0.45 && s.fill_opacity > 0.5 ? '#ffffff' : css(s.text_color)
 
   return (
-    <g transform={`translate(${sx},${sy}) scale(${zoom})`} data-node={n.id} className="node">
+    <g transform={`translate(${sx},${sy}) scale(${zoom})`} data-node={n.id} className="node" opacity={dimmed ? 0.22 : undefined}>
       {defs.length > 0 && <defs>{defs}</defs>}
       <g filter={filter}>
         <path
@@ -278,5 +280,9 @@ function BadgeView({ badge, x, y, size, neutral }: { badge: Badge; x: number; y:
       return icon(ICON_PATHS.link, badge.count)
     case 'attachments':
       return icon(ICON_PATHS.paperclip, badge.count)
+    case 'note':
+      return icon(ICON_PATHS.note, 1)
+    case 'tags':
+      return icon(ICON_PATHS.tag, badge.count)
   }
 }

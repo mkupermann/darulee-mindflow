@@ -35,6 +35,8 @@ interface Props {
   catalog: AppCatalog
   selection: Selection
   exec: (command: Command, mergeKey?: string) => unknown
+  /** A change built from the newest document when it runs. */
+  update: (build: (doc: Document) => Command | null, mergeKey?: string) => unknown
   /** Ends a merged undo step (after dragging a slider etc.). */
   seal: () => void
   onCopy: () => void
@@ -89,17 +91,23 @@ function ShapeIcon({ shape, style, branch }: { shape: ShapeKind; style?: Style; 
   )
 }
 
-export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, seal, onCopy, onPaste, canPaste }: Props) {
+export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, update, seal, onCopy, onPaste, canPaste }: Props) {
   const [templateName, setTemplateName] = useState<string | null>(null)
-  const targets = targetsFor(sheet, selection.nodes, selection.edges)
+  const targets = targetsFor(sheet, selection.nodes, selection.edges, selection.frames)
   const kind = targets[0].type
   const styles = targets.map((x) => resolvedOf(resolved, x))
   const overrides = targets.map((x) => overrideOf(sheet, x))
   const val = <K extends StyleKey>(k: K) => shared(styles, k)
   const isOverridden = (k: StyleKey) => overrides.some((o) => o[k] !== undefined)
-  const set = (patch: Partial<Style>, mergeKey?: string) =>
-    exec(patchStyle(sheet, targets, patch), mergeKey ? `fmt:${mergeKey}` : undefined)
-  const reset = (k: StyleKey) => exec(patchStyle(sheet, targets, { [k]: undefined }))
+  // Patches apply to each target's newest override, so quick successive
+  // changes (italic, then underline) never undo each other.
+  const patchLatest = (patch: Partial<Style>, mergeKey?: string) =>
+    update((d) => {
+      const latest = d.sheets.find((x) => x.id === sheet.id)
+      return latest ? patchStyle(latest, targets, patch) : null
+    }, mergeKey ? `fmt:${mergeKey}` : undefined)
+  const set = (patch: Partial<Style>, mergeKey?: string) => patchLatest(patch, mergeKey)
+  const reset = (k: StyleKey) => patchLatest({ [k]: undefined })
   const firstBranch = kind === 'node' ? (resolved?.nodes[(targets[0] as { node: string }).node]?.branch_color ?? '#868e96ff') : '#868e96ff'
 
   const row = (label: string, k: StyleKey, control: React.ReactNode) => (
@@ -274,6 +282,43 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, se
           {toggle(t('format.snap'), 'snap_to_grid')}
         </Section>
         {header}
+      </aside>
+    )
+  }
+
+  if (kind === 'frame') {
+    return (
+      <aside className="format-panel" aria-label={t('frame.title')}>
+        <h2>
+          {t('frame.title')} <small>{targets.length > 1 ? `${targets.length} ${t('format.selectionCount')}` : ''}</small>
+        </h2>
+        {header}
+        <Section title={t('format.fill')}>
+          {fillEditor()}
+          {row(
+            t('format.opacity'),
+            'fill_opacity',
+            <SliderInput label={t('format.opacity')} value={val('fill_opacity') as number} min={0} max={1} onChange={(v) => set({ fill_opacity: v }, 'fill_opacity')} onDone={seal} />,
+          )}
+        </Section>
+        <Section title={t('format.border')}>
+          {color(t('format.color'), 'border_color')}
+          {num(t('format.width'), 'border_width', 0, 20, 0.5)}
+          {select(t('format.dash'), 'border_dash', ['solid', 'dashed', 'dotted', 'dash_dot'], 'dash')}
+          {num(t('format.radius'), 'border_radius', 0, 60)}
+        </Section>
+        <Section title={t('frame.titleBar')}>
+          {row(
+            t('format.font'),
+            'font_family',
+            <Select label={t('format.font')} value={val('font_family') as string} options={catalog.styles.fonts.map((f) => ({ value: f, label: f }))} onChange={(v) => set({ font_family: v })} />,
+          )}
+          {num(t('format.size'), 'font_size', 6, 72)}
+          {select(t('format.weight'), 'font_weight', [300, 400, 500, 600, 700, 800], 'weight')}
+          {color(t('format.color'), 'text_color')}
+          {num(t('format.paddingX'), 'padding_x', 0, 200)}
+          {num(t('format.paddingY'), 'padding_y', 0, 200)}
+        </Section>
       </aside>
     )
   }

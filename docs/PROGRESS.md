@@ -2,7 +2,7 @@
 
 ## Stand
 
-**Aktueller Meilenstein:** 5 – Wissen (noch nicht begonnen)
+**Aktueller Meilenstein:** 6 – Medien (noch nicht begonnen)
 
 ### Meilenstein 0 – Gerüst: fertig (2026-12-02)
 - Cargo-Workspace (Edition 2024): `crates/{core,layout,notation,io}` (Pakete `mindmap-*`), `src-tauri` (Paket `mindmap-app`).
@@ -57,12 +57,26 @@
 - Tests: Property-Test „keine Überlappung, Wurzel bleibt, erneutes Anordnen ändert nichts“ für alle 7 Layouts (300 zufällige Bäume mit zufälligen Größen und eingeklappten Ästen); Property-Test Routing (rechtwinklig, Start/Ende auf dem Rand, kein Segment durch ein Thema; 200 Fälle); Gegenprobe mit absichtlich falschem Abstand schlägt an. Sitzung: Undo nimmt Thema samt Neuanordnung zurück. Vitest: Umsortieren, Brücken. Ende-zu-Ende: 21 neue Prüfungen, insgesamt 45.
 - Behobene Fehler: Bei nur einem Hauptast wuchs die Mindmap nach links statt rechts; Rückgrat und Zeitachse waren weiß und unsichtbar.
 
-## Als Nächstes (Meilenstein 5 – Wissen)
-1. Notizen (formatierter Text) je Thema mit Notizbereich; Schlagworte.
-2. Bedienoberfläche für Aufgaben, Personenverzeichnis, Links (inkl. Verweise auf Themen/Blätter, defekte Verweise anzeigen) – Modell und Befehle gibt es seit Meilenstein 1.
-3. Volltextsuche (Titel, Notizen, Schlagworte) und Filter (ausblenden/abblenden), Aufgabenliste eines Asts („alles Fällige von Anna“).
-4. Gliederungsansicht als zweite Sicht, Änderungen in beide Richtungen.
-5. Blätter umbenennen/verschieben/löschen in der Reiterleiste; Rahmen zum Gruppieren (inkl. Formatierung).
+### Meilenstein 5 – Wissen: fertig (2026-12-02)
+- Kern: `Node.note`, `Node.tags`, `Sheet.frames`; Befehle `SetNote`, `SetTags`, `AddFrame`, `UpdateFrame`, `RemoveFrame`; `StyleTarget::Frame`; Rolle „frame“ in allen Farbschemata.
+- Seitenleiste mit Reitern Format · Thema · Aufgaben · Personen:
+  - Thema: Notiz (Markdown mit Vorschau), Schlagworte (mit Vorschlägen), Aufgabe (Status, Priorität, Beginn, Fällig, Fortschritt, Verantwortliche), Beteiligte, Links (Web/E-Mail, Thema auch auf anderem Blatt, defekte Ziele markiert, Klick springt/öffnet), Anhänge (Liste, Entfernen).
+  - Aufgaben: Liste für Dokument/Blatt/Ast, Filter mit Abfragesprache, überfällig rot, Abhaken.
+  - Personen: Verzeichnis anlegen/bearbeiten/entfernen (Verweise werden im selben Schritt entfernt), „Aufgaben zeigen“.
+- Suchleiste (⌘F) über alle Blätter mit Trefferliste, Weiterspringen (Enter), Filter „abblenden“/„ausblenden“.
+- Gliederungsansicht (⇧⌘O): Enter, Tab, ⇧Tab, ⌥⇧↑↓, ⌫, Pfeile; Aufgaben abhaken; wirkt in beide Richtungen.
+- Rahmen (⌘G) um Auswahl, Titel per Doppelklick, auswählbar über Titelleiste, formatierbar, löschbar.
+- Blattreiter: Doppelklick benennt um, Rechtsklick-Menü (umbenennen, verschieben, löschen mit Rückfrage).
+- Sprung zu Themen klappt eingeklappte Vorfahren auf und zentriert.
+- Weblinks öffnen über `tauri-plugin-opener`.
+- Tests: Kern +2 (Notizen/Schlagworte, Rahmen), Zufallsfolgen um Notiz/Schlagworte/Rahmen erweitert; Vitest +11 (Abfragesprache, Markdown, Gliederung, Übersetzungsschlüssel); Ende-zu-Ende +21, insgesamt 66, stabil in mehreren Läufen.
+- Behobene Fehler: schnelle Folgeänderungen an Aufgabe/Schlagworten/Personen/Stil überschrieben einander; Fokusverlust in der Gliederung nach dem Einrücken.
+
+## Als Nächstes (Meilenstein 6 – Medien)
+1. Assets über die Sitzung: hinzufügen (Bytes, Dateiname, MIME) → Asset-Name; ausliefern an die Oberfläche (Tauri: eigenes URI-Schema oder Kommando; Browser-Modus: Dev-Server-Route).
+2. Bilder, Dateien per Drag-and-drop und Zwischenablage auf Themen/Fläche; Bild als Vorschau am Thema und als Füllung (`fill: image`).
+3. Ton-, Video- und Bildschirmaufnahme (`MediaRecorder`, Formate zur Laufzeit prüfen), in Abschnitten an Rust streamen; Berechtigungen je Betriebssystem (macOS Info.plist: NSMicrophoneUsageDescription, NSCameraUsageDescription).
+4. Wiedergabe am Thema bzw. in der Seitenleiste.
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -73,7 +87,9 @@
 
 ## Nicht geprüft
 - Bildfüllungen (`fill: image`) für Themen und Hintergrund: im Modell vorhanden, Darstellung folgt mit den Medien (Meilenstein 6).
-- Rahmen/Gruppen und ihre Formatierung: Rahmen gibt es noch nicht (Meilenstein 5).
+- Rahmen verschieben (mit Inhalt) per Ziehen gibt es nicht; Rahmen folgen ihren Themen.
+- Weblinks öffnen in der echten App (opener-Plugin): nicht ausprobiert, im Browser-Modus geprüft.
+- Notiz-Editor ist reiner Text mit Vorschau, kein WYSIWYG.
 - Linienbrücken gibt es nur für rechtwinklig geführte Querverbindungen, nicht für gerade/gebogene Linien.
 - Während des Tippens in einem Thema wird nicht neu angeordnet, erst beim Bestätigen; ein wachsendes Thema kann bis dahin Nachbarn überdecken.
 - Leistung der Neuanordnung und Linienführung bei großen Blättern nicht gemessen (Meilenstein 9); jede Änderung löst zwei weitere Kernaufrufe aus.

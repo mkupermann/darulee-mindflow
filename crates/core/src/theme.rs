@@ -31,6 +31,7 @@ pub struct Theme {
     pub sub: Style,
     pub floating: Style,
     pub link: Style,
+    pub frame: Style,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -198,6 +199,22 @@ fn themed(p: &Palette) -> Theme {
             padding_x: Some(16.0),
             padding_y: Some(10.0),
             max_text_width: Some(280.0),
+            ..Style::default()
+        },
+        frame: Style {
+            shape: Some(ShapeKind::RoundedRectangle),
+            fill: Some(Fill::Solid {
+                color: Color(format!("{}14", &p.link[..7])),
+            }),
+            border_color: Some(Color(format!("{}99", &p.link[..7]))),
+            border_width: Some(1.5),
+            border_dash: Some(Dash::Dashed),
+            border_radius: Some(14.0),
+            padding_x: Some(18.0),
+            padding_y: Some(14.0),
+            font_size: Some(13.0),
+            font_weight: Some(600),
+            text_color: Some(c(p.text)),
             ..Style::default()
         },
         link: Style {
@@ -513,7 +530,15 @@ mod tests {
             assert!(theme(id).is_some(), "{id}");
         }
         for t in themes() {
-            for s in [&t.sheet, &t.central, &t.main, &t.sub, &t.floating, &t.link] {
+            for s in [
+                &t.sheet,
+                &t.central,
+                &t.main,
+                &t.sub,
+                &t.floating,
+                &t.link,
+                &t.frame,
+            ] {
                 assert!(s.validate().is_ok(), "{}", t.id);
             }
             assert!(!t.branch_colors.is_empty() && t.branch_colors.iter().all(Color::is_valid));
