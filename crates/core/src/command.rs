@@ -1,0 +1,606 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use thiserror::Error;
+use ts_rs::TS;
+
+use crate::model::{Document, Edge, EdgeId, Node, NodeId, Point, Sheet, SheetId};
+
+/// Every change to a document is a command. Applying a command returns its
+/// inverse, which is again a command. Commands either apply completely or
+/// leave the document untouched.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(tag = "type", rename_all = "snake_case")]
+#[ts(export)]
+pub enum Command {
+    SetDocumentTitle {
+        title: String,
+    },
+    AddSheet {
+        sheet: Sheet,
+        index: usize,
+    },
+    RemoveSheet {
+        sheet: SheetId,
+    },
+    RenameSheet {
+        sheet: SheetId,
+        name: String,
+    },
+    MoveSheet {
+        sheet: SheetId,
+        index: usize,
+    },
+    /// Adds a single new leaf node. `index` is its position among its siblings.
+    AddNode {
+        sheet: SheetId,
+        node: NodeId,
+        parent: Option<NodeId>,
+        index: usize,
+        text: String,
+        position: Point,
+    },
+    /// Removes a node, its whole subtree and every edge touching the subtree.
+    RemoveNode {
+        sheet: SheetId,
+        node: NodeId,
+    },
+    /// Re-inserts a removed subtree. `nodes[0]` is the subtree root.
+    /// Every edge must touch the subtree.
+    InsertSubtree {
+        sheet: SheetId,
+        index: usize,
+        nodes: Vec<Node>,
+        edges: Vec<Edge>,
+    },
+    SetNodeText {
+        sheet: SheetId,
+        node: NodeId,
+        text: String,
+    },
+    MoveNodes {
+        sheet: SheetId,
+        moves: Vec<NodeMove>,
+    },
+    /// Moves a node (with its subtree) to a new parent. `index` is the
+    /// position among the new siblings after the node has been detached.
+    ReparentNode {
+        sheet: SheetId,
+        node: NodeId,
+        parent: Option<NodeId>,
+        index: usize,
+    },
+    SetCollapsed {
+        sheet: SheetId,
+        node: NodeId,
+        collapsed: bool,
+    },
+    AddEdge {
+        sheet: SheetId,
+        edge: Edge,
+    },
+    RemoveEdge {
+        sheet: SheetId,
+        edge: EdgeId,
+    },
+    SetEdgeLabel {
+        sheet: SheetId,
+        edge: EdgeId,
+        label: String,
+    },
+    /// Applies all commands in order, atomically.
+    Batch {
+        commands: Vec<Command>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct NodeMove {
+    pub node: NodeId,
+    pub position: Point,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum CommandError {
+    #[error("sheet {0} does not exist")]
+    SheetNotFound(SheetId),
+    #[error("sheet {0} already exists")]
+    SheetExists(SheetId),
+    #[error("the last sheet of a document cannot be removed")]
+    LastSheet,
+    #[error("node {0} does not exist")]
+    NodeNotFound(NodeId),
+    #[error("node {0} already exists")]
+    NodeExists(NodeId),
+    #[error("edge {0} does not exist")]
+    EdgeNotFound(EdgeId),
+    #[error("edge {0} already exists")]
+    EdgeExists(EdgeId),
+    #[error("index {index} is out of range (max {max})")]
+    IndexOutOfRange { index: usize, max: usize },
+    #[error("node {0} cannot be moved into its own subtree")]
+    Cycle(NodeId),
+    #[error("an edge cannot connect a node to itself")]
+    SelfLoop,
+    #[error("invalid subtree: {0}")]
+    InvalidSubtree(&'static str),
+}
+
+pub type CommandResult<T> = Result<T, CommandError>;
+
+impl Command {
+    /// Sheets whose content this command changes.
+    pub fn touched_sheets(&self) -> BTreeSet<SheetId> {
+        let mut out = BTreeSet::new();
+        self.collect_sheets(&mut out);
+        out
+    }
+
+    fn collect_sheets(&self, out: &mut BTreeSet<SheetId>) {
+        use Command::*;
+        match self {
+            SetDocumentTitle { .. } => {}
+            AddSheet { sheet, .. } => {
+                out.insert(sheet.id);
+            }
+            Batch { commands } => commands.iter().for_each(|c| c.collect_sheets(out)),
+            RemoveSheet { sheet }
+            | RenameSheet { sheet, .. }
+            | MoveSheet { sheet, .. }
+            | AddNode { sheet, .. }
+            | RemoveNode { sheet, .. }
+            | InsertSubtree { sheet, .. }
+            | SetNodeText { sheet, .. }
+            | MoveNodes { sheet, .. }
+            | ReparentNode { sheet, .. }
+            | SetCollapsed { sheet, .. }
+            | AddEdge { sheet, .. }
+            | RemoveEdge { sheet, .. }
+            | SetEdgeLabel { sheet, .. } => {
+                out.insert(*sheet);
+            }
+        }
+    }
+}
+
+/// Applies `cmd` to `doc` and returns the inverse command.
+/// On error the document is unchanged.
+pub fn apply(doc: &mut Document, cmd: Command) -> CommandResult<Command> {
+    use Command::*;
+    match cmd {
+        SetDocumentTitle { title } => {
+            let old = std::mem::replace(&mut doc.title, title);
+            Ok(SetDocumentTitle { title: old })
+        }
+        AddSheet { sheet, index } => {
+            if doc.sheet(sheet.id).is_some() {
+                return Err(CommandError::SheetExists(sheet.id));
+            }
+            check_index(index, doc.sheets.len())?;
+            validate_sheet(&sheet)?;
+            let id = sheet.id;
+            doc.sheets.insert(index, sheet);
+            Ok(RemoveSheet { sheet: id })
+        }
+        RemoveSheet { sheet } => {
+            let index = doc
+                .sheet_index(sheet)
+                .ok_or(CommandError::SheetNotFound(sheet))?;
+            if doc.sheets.len() == 1 {
+                return Err(CommandError::LastSheet);
+            }
+            let removed = doc.sheets.remove(index);
+            Ok(AddSheet {
+                sheet: removed,
+                index,
+            })
+        }
+        RenameSheet { sheet, name } => {
+            let s = doc
+                .sheet_mut(sheet)
+                .ok_or(CommandError::SheetNotFound(sheet))?;
+            let old = std::mem::replace(&mut s.name, name);
+            Ok(RenameSheet { sheet, name: old })
+        }
+        MoveSheet { sheet, index } => {
+            let old = doc
+                .sheet_index(sheet)
+                .ok_or(CommandError::SheetNotFound(sheet))?;
+            check_index(index, doc.sheets.len() - 1)?;
+            let s = doc.sheets.remove(old);
+            doc.sheets.insert(index, s);
+            Ok(MoveSheet { sheet, index: old })
+        }
+        Batch { commands } => apply_batch(doc, commands),
+        other => {
+            let sheet_id = *other
+                .touched_sheets()
+                .first()
+                .expect("sheet commands touch exactly one sheet");
+            let sheet = doc
+                .sheet_mut(sheet_id)
+                .ok_or(CommandError::SheetNotFound(sheet_id))?;
+            apply_to_sheet(sheet, other)
+        }
+    }
+}
+
+fn apply_batch(doc: &mut Document, commands: Vec<Command>) -> CommandResult<Command> {
+    let mut inverses = Vec::with_capacity(commands.len());
+    for cmd in commands {
+        match apply(doc, cmd) {
+            Ok(inv) => inverses.push(inv),
+            Err(err) => {
+                for inv in inverses.into_iter().rev() {
+                    apply(doc, inv).expect("rolling back a batch must succeed");
+                }
+                return Err(err);
+            }
+        }
+    }
+    inverses.reverse();
+    Ok(Command::Batch { commands: inverses })
+}
+
+fn apply_to_sheet(sheet: &mut Sheet, cmd: Command) -> CommandResult<Command> {
+    use Command::*;
+    let sheet_id = sheet.id;
+    match cmd {
+        AddNode {
+            node,
+            parent,
+            index,
+            text,
+            position,
+            ..
+        } => {
+            if sheet.nodes.contains_key(&node) {
+                return Err(CommandError::NodeExists(node));
+            }
+            let siblings = sheet
+                .siblings_mut(parent)
+                .ok_or_else(|| CommandError::NodeNotFound(parent.expect("roots always exist")))?;
+            check_index(index, siblings.len())?;
+            siblings.insert(index, node);
+            sheet
+                .nodes
+                .insert(node, Node::new(node, parent, text, position));
+            Ok(RemoveNode {
+                sheet: sheet_id,
+                node,
+            })
+        }
+        RemoveNode { node, .. } => {
+            let parent = sheet
+                .nodes
+                .get(&node)
+                .ok_or(CommandError::NodeNotFound(node))?
+                .parent;
+            let siblings = sheet.siblings_mut(parent).expect("tree is consistent");
+            let index = siblings
+                .iter()
+                .position(|&n| n == node)
+                .expect("tree is consistent");
+            siblings.remove(index);
+
+            let ids = sheet.subtree(node);
+            let set: BTreeSet<NodeId> = ids.iter().copied().collect();
+            let nodes = ids
+                .iter()
+                .map(|id| sheet.nodes.remove(id).expect("subtree nodes exist"))
+                .collect();
+            let edge_ids: Vec<EdgeId> = sheet
+                .edges
+                .values()
+                .filter(|e| set.contains(&e.source) || set.contains(&e.target))
+                .map(|e| e.id)
+                .collect();
+            let edges = edge_ids
+                .iter()
+                .map(|id| sheet.edges.remove(id).expect("edge exists"))
+                .collect();
+            Ok(InsertSubtree {
+                sheet: sheet_id,
+                index,
+                nodes,
+                edges,
+            })
+        }
+        InsertSubtree {
+            index,
+            nodes,
+            edges,
+            ..
+        } => {
+            validate_subtree(sheet, index, &nodes, &edges)?;
+            let root = &nodes[0];
+            let (root_id, parent) = (root.id, root.parent);
+            sheet
+                .siblings_mut(parent)
+                .expect("validated")
+                .insert(index, root_id);
+            for n in nodes {
+                sheet.nodes.insert(n.id, n);
+            }
+            for e in edges {
+                sheet.edges.insert(e.id, e);
+            }
+            Ok(RemoveNode {
+                sheet: sheet_id,
+                node: root_id,
+            })
+        }
+        SetNodeText { node, text, .. } => {
+            let n = node_mut(sheet, node)?;
+            let old = std::mem::replace(&mut n.text, text);
+            Ok(SetNodeText {
+                sheet: sheet_id,
+                node,
+                text: old,
+            })
+        }
+        MoveNodes { moves, .. } => {
+            for m in &moves {
+                if !sheet.nodes.contains_key(&m.node) {
+                    return Err(CommandError::NodeNotFound(m.node));
+                }
+            }
+            // Undo in reverse order so repeated entries for one node restore correctly.
+            let mut inverse = Vec::with_capacity(moves.len());
+            for m in moves {
+                let n = sheet.nodes.get_mut(&m.node).expect("checked");
+                inverse.push(NodeMove {
+                    node: m.node,
+                    position: std::mem::replace(&mut n.position, m.position),
+                });
+            }
+            inverse.reverse();
+            Ok(MoveNodes {
+                sheet: sheet_id,
+                moves: inverse,
+            })
+        }
+        ReparentNode {
+            node,
+            parent,
+            index,
+            ..
+        } => {
+            let old_parent = sheet
+                .nodes
+                .get(&node)
+                .ok_or(CommandError::NodeNotFound(node))?
+                .parent;
+            if let Some(p) = parent {
+                if !sheet.nodes.contains_key(&p) {
+                    return Err(CommandError::NodeNotFound(p));
+                }
+                if sheet.subtree(node).contains(&p) {
+                    return Err(CommandError::Cycle(node));
+                }
+            }
+            let old_siblings = sheet.siblings(old_parent).expect("tree is consistent");
+            let old_index = old_siblings
+                .iter()
+                .position(|&n| n == node)
+                .expect("tree is consistent");
+            let new_len =
+                sheet.siblings(parent).expect("checked").len() - usize::from(parent == old_parent);
+            check_index(index, new_len)?;
+
+            sheet
+                .siblings_mut(old_parent)
+                .expect("checked")
+                .remove(old_index);
+            sheet
+                .siblings_mut(parent)
+                .expect("checked")
+                .insert(index, node);
+            node_mut(sheet, node)?.parent = parent;
+            Ok(ReparentNode {
+                sheet: sheet_id,
+                node,
+                parent: old_parent,
+                index: old_index,
+            })
+        }
+        SetCollapsed {
+            node, collapsed, ..
+        } => {
+            let n = node_mut(sheet, node)?;
+            let old = std::mem::replace(&mut n.collapsed, collapsed);
+            Ok(SetCollapsed {
+                sheet: sheet_id,
+                node,
+                collapsed: old,
+            })
+        }
+        AddEdge { edge, .. } => {
+            validate_edge(sheet, &edge)?;
+            let id = edge.id;
+            sheet.edges.insert(id, edge);
+            Ok(RemoveEdge {
+                sheet: sheet_id,
+                edge: id,
+            })
+        }
+        RemoveEdge { edge, .. } => {
+            let removed = sheet
+                .edges
+                .remove(&edge)
+                .ok_or(CommandError::EdgeNotFound(edge))?;
+            Ok(AddEdge {
+                sheet: sheet_id,
+                edge: removed,
+            })
+        }
+        SetEdgeLabel { edge, label, .. } => {
+            let e = sheet
+                .edges
+                .get_mut(&edge)
+                .ok_or(CommandError::EdgeNotFound(edge))?;
+            let old = std::mem::replace(&mut e.label, label);
+            Ok(SetEdgeLabel {
+                sheet: sheet_id,
+                edge,
+                label: old,
+            })
+        }
+        SetDocumentTitle { .. }
+        | AddSheet { .. }
+        | RemoveSheet { .. }
+        | RenameSheet { .. }
+        | MoveSheet { .. }
+        | Batch { .. } => unreachable!("document-level commands are handled in apply"),
+    }
+}
+
+fn node_mut(sheet: &mut Sheet, id: NodeId) -> CommandResult<&mut Node> {
+    sheet
+        .nodes
+        .get_mut(&id)
+        .ok_or(CommandError::NodeNotFound(id))
+}
+
+fn check_index(index: usize, max: usize) -> CommandResult<()> {
+    if index > max {
+        Err(CommandError::IndexOutOfRange { index, max })
+    } else {
+        Ok(())
+    }
+}
+
+fn validate_edge(sheet: &Sheet, edge: &Edge) -> CommandResult<()> {
+    if sheet.edges.contains_key(&edge.id) {
+        return Err(CommandError::EdgeExists(edge.id));
+    }
+    for end in [edge.source, edge.target] {
+        if !sheet.nodes.contains_key(&end) {
+            return Err(CommandError::NodeNotFound(end));
+        }
+    }
+    if edge.source == edge.target {
+        return Err(CommandError::SelfLoop);
+    }
+    Ok(())
+}
+
+/// Checks that `nodes` form exactly one well-formed tree rooted at `nodes[0]`
+/// that can be attached to the sheet without id clashes.
+fn validate_subtree(
+    sheet: &Sheet,
+    index: usize,
+    nodes: &[Node],
+    edges: &[Edge],
+) -> CommandResult<()> {
+    let root = nodes
+        .first()
+        .ok_or(CommandError::InvalidSubtree("no nodes"))?;
+    let sibling_count = match root.parent {
+        Some(p) => sheet
+            .nodes
+            .get(&p)
+            .ok_or(CommandError::NodeNotFound(p))?
+            .children
+            .len(),
+        None => sheet.roots.len(),
+    };
+    check_index(index, sibling_count)?;
+    check_tree(sheet, nodes, edges)
+}
+
+fn check_tree(sheet: &Sheet, nodes: &[Node], edges: &[Edge]) -> CommandResult<()> {
+    let by_id: BTreeMap<NodeId, &Node> = nodes.iter().map(|n| (n.id, n)).collect();
+    if by_id.len() != nodes.len() {
+        return Err(CommandError::InvalidSubtree("duplicate node ids"));
+    }
+    if let Some(n) = nodes.iter().find(|n| sheet.nodes.contains_key(&n.id)) {
+        return Err(CommandError::NodeExists(n.id));
+    }
+    let mut reached = 0;
+    let mut stack = vec![nodes[0].id];
+    while let Some(id) = stack.pop() {
+        reached += 1;
+        if reached > nodes.len() {
+            return Err(CommandError::InvalidSubtree("children form a cycle"));
+        }
+        for child in &by_id[&id].children {
+            match by_id.get(child) {
+                Some(c) if c.parent == Some(id) => stack.push(*child),
+                _ => return Err(CommandError::InvalidSubtree("inconsistent children")),
+            }
+        }
+    }
+    if reached != nodes.len() {
+        return Err(CommandError::InvalidSubtree("unreachable nodes"));
+    }
+
+    let mut seen = BTreeSet::new();
+    for e in edges {
+        if sheet.edges.contains_key(&e.id) || !seen.insert(e.id) {
+            return Err(CommandError::EdgeExists(e.id));
+        }
+        if e.source == e.target {
+            return Err(CommandError::SelfLoop);
+        }
+        let inside = |n: &NodeId| by_id.contains_key(n);
+        if !inside(&e.source) && !inside(&e.target) {
+            return Err(CommandError::InvalidSubtree("edge does not touch subtree"));
+        }
+        for end in [e.source, e.target] {
+            if !inside(&end) && !sheet.nodes.contains_key(&end) {
+                return Err(CommandError::NodeNotFound(end));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Checks the structural invariants of a sheet. Used for loading files and in tests.
+pub fn validate_sheet(sheet: &Sheet) -> CommandResult<()> {
+    let mut seen = BTreeSet::new();
+    let mut stack: Vec<(NodeId, Option<NodeId>)> = sheet.roots.iter().map(|&r| (r, None)).collect();
+    while let Some((id, parent)) = stack.pop() {
+        let node = sheet.nodes.get(&id).ok_or(CommandError::NodeNotFound(id))?;
+        if node.id != id || node.parent != parent {
+            return Err(CommandError::InvalidSubtree("inconsistent parent link"));
+        }
+        if !seen.insert(id) {
+            return Err(CommandError::InvalidSubtree("node appears twice"));
+        }
+        stack.extend(node.children.iter().map(|&c| (c, Some(id))));
+    }
+    if seen.len() != sheet.nodes.len() {
+        return Err(CommandError::InvalidSubtree("unreachable nodes"));
+    }
+    for (id, e) in &sheet.edges {
+        if *id != e.id {
+            return Err(CommandError::InvalidSubtree("edge key mismatch"));
+        }
+        if e.source == e.target {
+            return Err(CommandError::SelfLoop);
+        }
+        for end in [e.source, e.target] {
+            if !sheet.nodes.contains_key(&end) {
+                return Err(CommandError::NodeNotFound(end));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Checks the structural invariants of a whole document.
+pub fn validate_document(doc: &Document) -> CommandResult<()> {
+    if doc.sheets.is_empty() {
+        return Err(CommandError::LastSheet);
+    }
+    let mut ids = BTreeSet::new();
+    for s in &doc.sheets {
+        if !ids.insert(s.id) {
+            return Err(CommandError::SheetExists(s.id));
+        }
+        validate_sheet(s)?;
+    }
+    Ok(())
+}
