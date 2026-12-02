@@ -1,0 +1,215 @@
+//! The native file format: a ZIP archive with `document.json`, content-addressed
+//! `assets/` and an optional `preview.png`. See `docs/FORMAT.md`.
+
+use std::collections::BTreeMap;
+use std::fs::{self, File};
+use std::io::{self, BufReader, BufWriter, Read, Seek, Write};
+use std::path::{Path, PathBuf};
+
+use mindmap_core::{Document, validate_document};
+use serde_json::Value;
+use sha2::{Digest, Sha256};
+use thiserror::Error;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+pub const FORMAT_VERSION: u32 = 1;
+pub const EXTENSION: &str = "mindmap";
+
+const DOCUMENT_ENTRY: &str = "document.json";
+const PREVIEW_ENTRY: &str = "preview.png";
+const ASSET_DIR: &str = "assets/";
+/// Guards against archives that claim absurd sizes (zip bombs).
+const MAX_ENTRY_SIZE: u64 = 4 * 1024 * 1024 * 1024;
+
+/// Everything stored in a document file.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Package {
+    pub document: Document,
+    /// Media keyed by [`asset_name`].
+    pub assets: BTreeMap<String, Vec<u8>>,
+    pub preview: Option<Vec<u8>>,
+}
+
+impl Package {
+    pub fn new(document: Document) -> Self {
+        Self {
+            document,
+            ..Self::default()
+        }
+    }
+
+    /// Stores bytes as an asset and returns its name. Identical content is stored once.
+    pub fn add_asset(&mut self, bytes: Vec<u8>, extension: &str) -> String {
+        let name = asset_name(&bytes, extension);
+        self.assets.entry(name.clone()).or_insert(bytes);
+        name
+    }
+}
+
+#[derive(Debug, Error)]
+pub enum FileError {
+    #[error("the file could not be read or written: {0}")]
+    Io(#[from] io::Error),
+    #[error("the file is not a valid document archive: {0}")]
+    Archive(#[from] zip::result::ZipError),
+    #[error("the file does not contain {DOCUMENT_ENTRY}")]
+    MissingDocument,
+    #[error("the document data is damaged: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("the file has no format version")]
+    MissingVersion,
+    #[error(
+        "the file was created by a newer version of the app (format {0}, supported up to {FORMAT_VERSION})"
+    )]
+    TooNew(u64),
+    #[error("the document structure is inconsistent: {0}")]
+    Invalid(#[from] mindmap_core::CommandError),
+    #[error("the archive contains an invalid entry: {0}")]
+    BadEntry(String),
+}
+
+/// Content-addressed name: SHA-256 of the bytes plus a sanitized extension.
+pub fn asset_name(bytes: &[u8], extension: &str) -> String {
+    let hash = Sha256::digest(bytes);
+    let mut name: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+    let ext: String = extension
+        .trim_start_matches('.')
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .take(10)
+        .collect::<String>()
+        .to_ascii_lowercase();
+    if !ext.is_empty() {
+        name.push('.');
+        name.push_str(&ext);
+    }
+    name
+}
+
+fn is_valid_asset_name(name: &str) -> bool {
+    let (hash, ext) = name.split_once('.').unwrap_or((name, ""));
+    hash.len() == 64
+        && hash.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        && ext.len() <= 10
+        && ext
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+}
+
+pub fn write_package<W: Write + Seek>(writer: W, pkg: &Package) -> Result<W, FileError> {
+    let deflate = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    // Media is usually compressed already; storing avoids wasted CPU.
+    let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+    let mut zip = ZipWriter::new(writer);
+
+    let envelope = serde_json::json!({
+        "format_version": FORMAT_VERSION,
+        "document": pkg.document,
+    });
+    zip.start_file(DOCUMENT_ENTRY, deflate)?;
+    serde_json::to_writer(&mut zip, &envelope)?;
+
+    for (name, bytes) in &pkg.assets {
+        if !is_valid_asset_name(name) {
+            return Err(FileError::BadEntry(name.clone()));
+        }
+        zip.start_file(format!("{ASSET_DIR}{name}"), stored)?;
+        zip.write_all(bytes)?;
+    }
+    if let Some(preview) = &pkg.preview {
+        zip.start_file(PREVIEW_ENTRY, stored)?;
+        zip.write_all(preview)?;
+    }
+    Ok(zip.finish()?)
+}
+
+pub fn read_package<R: Read + Seek>(reader: R) -> Result<Package, FileError> {
+    let mut zip = ZipArchive::new(reader)?;
+    let mut document = None;
+    let mut assets = BTreeMap::new();
+    let mut preview = None;
+
+    for i in 0..zip.len() {
+        let mut entry = zip.by_index(i)?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name()?.into_owned();
+        if entry.size() > MAX_ENTRY_SIZE {
+            return Err(FileError::BadEntry(name));
+        }
+        let mut bytes = Vec::with_capacity(entry.size().min(64 * 1024 * 1024) as usize);
+        entry.read_to_end(&mut bytes)?;
+
+        if name == DOCUMENT_ENTRY {
+            document = Some(parse_document(&bytes)?);
+        } else if name == PREVIEW_ENTRY {
+            preview = Some(bytes);
+        } else if let Some(asset) = name.strip_prefix(ASSET_DIR) {
+            if !is_valid_asset_name(asset) {
+                return Err(FileError::BadEntry(name));
+            }
+            assets.insert(asset.to_owned(), bytes);
+        }
+        // Unknown entries are ignored so newer minor additions do not break older readers.
+    }
+
+    Ok(Package {
+        document: document.ok_or(FileError::MissingDocument)?,
+        assets,
+        preview,
+    })
+}
+
+fn parse_document(bytes: &[u8]) -> Result<Document, FileError> {
+    let mut envelope: Value = serde_json::from_slice(bytes)?;
+    let version = envelope
+        .get("format_version")
+        .and_then(Value::as_u64)
+        .ok_or(FileError::MissingVersion)?;
+    if version > u64::from(FORMAT_VERSION) {
+        return Err(FileError::TooNew(version));
+    }
+    crate::migrate::migrate(&mut envelope, version)?;
+    let document: Document = serde_json::from_value(
+        envelope
+            .get_mut("document")
+            .map(Value::take)
+            .ok_or(FileError::MissingDocument)?,
+    )?;
+    validate_document(&document)?;
+    Ok(document)
+}
+
+/// Writes the package to `path` atomically: a crash or full disk never
+/// leaves a half-written file in place of the previous version.
+pub fn save(path: &Path, pkg: &Package) -> Result<(), FileError> {
+    let tmp = temp_path(path);
+    let result = (|| {
+        let file = File::create(&tmp)?;
+        let writer = write_package(BufWriter::new(file), pkg)?;
+        let file = writer
+            .into_inner()
+            .map_err(io::IntoInnerError::into_error)?;
+        file.sync_all()?;
+        fs::rename(&tmp, path)?;
+        Ok(())
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    result
+}
+
+pub fn open(path: &Path) -> Result<Package, FileError> {
+    read_package(BufReader::new(File::open(path)?))
+}
+
+fn temp_path(path: &Path) -> PathBuf {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    path.with_file_name(format!(".{name}.tmp-{}", std::process::id()))
+}
