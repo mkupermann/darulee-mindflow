@@ -26,11 +26,16 @@ MOD = "Meta" if sys.platform == "darwin" else "Control"
 
 
 def main() -> int:
+    # Snapshots left by earlier runs would open the recovery dialog over every scenario.
+    import shutil, tempfile
+    shutil.rmtree(Path(tempfile.gettempdir()) / "mindmap-recovery-5174", ignore_errors=True)
+    (Path(tempfile.gettempdir()) / "mindmap-recovery-5174").mkdir(exist_ok=True)
     errors: list[str] = []
     with sync_playwright() as p:
         for scheme in ("light", "dark"):
             browser = getattr(p, ENGINE).launch()
             page = browser.new_page(viewport={"width": 1280, "height": 800}, color_scheme=scheme, locale="de-DE")
+            page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
             page.on("console", lambda m: m.type == "error" and errors.append(f"[{scheme}] {m.text}"))
             page.on("pageerror", lambda e: errors.append(f"[{scheme}] {e}"))
             page.goto(URL)
@@ -104,6 +109,7 @@ def main() -> int:
 
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1280, "height": 800}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[mouse] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[mouse] {e}"))
         mouse_scenario(page, errors)
@@ -111,6 +117,7 @@ def main() -> int:
 
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1400, "height": 860}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[format] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[format] {e}"))
         format_scenario(page, errors)
@@ -118,6 +125,7 @@ def main() -> int:
 
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1400, "height": 860}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[layout] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[layout] {e}"))
         layout_scenario(page, errors)
@@ -125,6 +133,7 @@ def main() -> int:
 
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1440, "height": 880}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[knowledge] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[knowledge] {e}"))
         knowledge_scenario(page, errors)
@@ -132,6 +141,7 @@ def main() -> int:
 
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1440, "height": 880}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[media] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[media] {e}"))
         media_scenario(page, errors)
@@ -140,6 +150,7 @@ def main() -> int:
         # Fake camera/microphone, permission prompts accepted automatically.
         browser = getattr(p, ENGINE).launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
         page = browser.new_page(viewport={"width": 1440, "height": 880}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[record] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[record] {e}"))
         record_scenario(page, errors)
@@ -147,6 +158,7 @@ def main() -> int:
 
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[export] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[export] {e}"))
         export_scenario(page, errors)
@@ -154,6 +166,7 @@ def main() -> int:
 
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[mcp] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[mcp] {e}"))
         mcp_scenario(page, errors)
@@ -161,6 +174,7 @@ def main() -> int:
 
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[notation] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[notation] {e}"))
         notation_scenario(page, errors)
@@ -691,9 +705,14 @@ def media_scenario(page, errors):
         return sh["nodes"][sh["roots"][0]]
 
     page.goto(URL)
-    page.evaluate("localStorage.clear()")
+    page.evaluate("localStorage.clear(); localStorage.setItem('welcome', 'show')")
     page.goto(URL)
     page.wait_for_selector("[data-node]")
+    check(page.locator(".welcome").count() == 1, "first start shows three tips")
+    page.get_by_role("button", name="Verstanden").click()
+    page.reload()
+    page.wait_for_selector("[data-node]")
+    check(page.locator(".welcome").count() == 0, "tips stay away once dismissed")
 
     # Sidebar collapses, remembers it, and expands again.
     page.get_by_role("button", name="Seitenleiste einklappen").click()

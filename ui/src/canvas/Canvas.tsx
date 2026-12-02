@@ -75,6 +75,8 @@ interface Props {
   onResize?: (node: string, size: Vec, position: Vec) => void
   /** Elements and lines that rule hints refer to. */
   problems?: Set<string>
+  /** Topics glide to new positions (after a re-arrangement) instead of jumping. */
+  animate?: boolean
   /** Drawing for a file: no grid, optionally no background. */
   forExport?: { transparent: boolean }
 }
@@ -89,6 +91,8 @@ type Interaction =
 
 const DRAG_THRESHOLD = 4
 const CULL_MARGIN_PX = 240
+/** From this many topics in view, pan and zoom move the finished drawing instead of re-drawing per event. */
+const HEAVY_VIEW = 600
 /** Must match STACK_INDENT in crates/layout/src/arrange.rs. */
 const STACK_INDENT = 22
 
@@ -112,6 +116,41 @@ export function Canvas(props: Props) {
     latest.current = { vp, onViewport }
   })
 
+  // With very many topics in view, re-drawing for every wheel or pan event is
+  // too slow. Then the finished drawing is moved as a whole (a cheap CSS
+  // transform) and drawn anew once the gesture pauses.
+  const svgRef = useRef<SVGSVGElement>(null)
+  const heavy = useRef(false)
+  const pending = useRef<{ vp: Viewport; timer: ReturnType<typeof setTimeout> } | null>(null)
+  const flushView = () => {
+    const p = pending.current
+    if (!p) return
+    clearTimeout(p.timer)
+    latest.current.onViewport(p.vp)
+  }
+  const moveView = (change: (vp: Viewport) => Viewport) => {
+    const drawn = latest.current.vp
+    const next = change(pending.current?.vp ?? drawn)
+    if (!heavy.current || !svgRef.current) return latest.current.onViewport(next)
+    if (pending.current) clearTimeout(pending.current.timer)
+    pending.current = { vp: next, timer: setTimeout(flushView, 90) }
+    const k = next.zoom / drawn.zoom
+    const a = toScreen(next, { x: drawn.cx, y: drawn.cy })
+    const b = toScreen(drawn, { x: drawn.cx, y: drawn.cy })
+    svgRef.current.style.transformOrigin = '0 0'
+    svgRef.current.style.transform = `translate(${a.x - k * b.x}px, ${a.y - k * b.y}px) scale(${k})`
+  }
+  const moveViewRef = useRef(moveView)
+  useLayoutEffect(() => {
+    moveViewRef.current = moveView
+  })
+  useLayoutEffect(() => {
+    // The new drawing is in place: drop the temporary shift.
+    if (pending.current) clearTimeout(pending.current.timer)
+    pending.current = null
+    if (svgRef.current) svgRef.current.style.transform = ''
+  }, [vp])
+
   // Wheel: pinch / Ctrl / Cmd zooms around the pointer, plain wheel pans.
   // Safari/WKWebView pinch arrives as gesture events instead.
   useEffect(() => {
@@ -122,14 +161,15 @@ export function Canvas(props: Props) {
     }
     const onWheel = (e: WheelEvent) => {
       e.preventDefault()
-      const { vp, onViewport } = latest.current
       const scale = e.deltaMode === 1 ? 16 : 1
       if (e.ctrlKey || e.metaKey) {
-        onViewport(zoomAt(vp, local(e), Math.exp(-e.deltaY * scale * 0.01)))
+        const at = local(e)
+        const factor = Math.exp(-e.deltaY * scale * 0.01)
+        moveViewRef.current((vp) => zoomAt(vp, at, factor))
       } else {
         const dx = e.shiftKey && e.deltaX === 0 ? e.deltaY : e.deltaX
         const dy = e.shiftKey && e.deltaX === 0 ? 0 : e.deltaY
-        onViewport(panBy(vp, -dx * scale, -dy * scale))
+        moveViewRef.current((vp) => panBy(vp, -dx * scale, -dy * scale))
       }
     }
     let gestureScale = 1
@@ -140,8 +180,9 @@ export function Canvas(props: Props) {
     const onGestureChange = (e: Event) => {
       e.preventDefault()
       const g = e as Event & { scale: number; clientX: number; clientY: number }
-      const { vp, onViewport } = latest.current
-      onViewport(zoomAt(vp, local(g), g.scale / gestureScale))
+      const at = local(g)
+      const factor = g.scale / gestureScale
+      moveViewRef.current((vp) => zoomAt(vp, at, factor))
       gestureScale = g.scale
     }
     el.addEventListener('wheel', onWheel, { passive: false })
@@ -202,6 +243,8 @@ export function Canvas(props: Props) {
   }
 
   const onPointerDown = (e: ReactPointerEvent) => {
+    // Positions are computed from the drawn view: finish a pending shift first.
+    if (pending.current) return flushView()
     const target = e.target as Element
     if (target.closest('.overlay')) return
     const p = local(e)
@@ -330,7 +373,8 @@ export function Canvas(props: Props) {
     if (it.pointer !== e.pointerId) return
 
     if (it.kind === 'pan') {
-      onViewport(panBy(vp, p.x - it.last.x, p.y - it.last.y))
+      const d = { x: p.x - it.last.x, y: p.y - it.last.y }
+      moveView((v) => panBy(v, d.x, d.y))
       it.last = p
     } else if (it.kind === 'resize') {
       setResizeBox(resized(it.node, p))
@@ -438,6 +482,9 @@ export function Canvas(props: Props) {
   // Culling: only what intersects the visible world area (plus a margin).
   const view = visibleWorld(vp, CULL_MARGIN_PX)
   const visible = scene.order.filter((n) => !isHidden(n) && intersects(worldBounds(n), view))
+  useLayoutEffect(() => {
+    heavy.current = visible.length > HEAVY_VIEW
+  })
   const dimmed = (id: string) => filter?.mode === 'dim' && !filter.matches.has(id)
   const selectedNodes = useMemo(() => new Set(selection.nodes), [selection.nodes])
   const selectedEdges = useMemo(() => new Set(selection.edges), [selection.edges])
@@ -651,7 +698,7 @@ export function Canvas(props: Props) {
       }}
       data-testid="canvas"
     >
-      <svg width={vp.width} height={vp.height} className="canvas-svg">
+      <svg ref={svgRef} width={vp.width} height={vp.height} className={`canvas-svg ${props.animate && !dragOffset ? 'animating' : ''}`}>
         <defs>
           {bgDefs}
           {sheetStyle.grid === 'dots' && (
@@ -787,6 +834,7 @@ export function Canvas(props: Props) {
                 pinned={props.layout !== 'free' && n.node.pinned}
                 problem={props.problems?.has(n.id)}
                 sheetColor={sheetColor}
+                glide={!props.forExport}
               />
             )
           })}

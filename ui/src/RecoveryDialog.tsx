@@ -1,11 +1,15 @@
+import { useRef } from 'react'
 import type { RecoveryEntry } from './generated/RecoveryEntry'
 import { t } from './i18n'
+import { useDialogFocus } from './useDialogFocus'
 
 /** Offered at start when a previous session ended with unsaved changes. */
 export function RecoveryDialog({ entries, onRecover, onDiscard, onClose }: { entries: RecoveryEntry[]; onRecover: (e: RecoveryEntry) => void; onDiscard: (e: RecoveryEntry) => void; onClose: () => void }) {
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
   return (
     <div className="palette-backdrop">
-      <div className="export-dialog mcp-dialog" role="alertdialog" aria-label={t('recovery.title')}>
+      <div className="export-dialog mcp-dialog" ref={dialogRef} role="alertdialog" aria-label={t('recovery.title')}>
         <header>
           <h2>{t('recovery.title')}</h2>
         </header>

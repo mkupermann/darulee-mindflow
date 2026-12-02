@@ -28,6 +28,8 @@ interface Props {
   pinned: boolean
   /** A rule hint refers to this element. */
   problem?: boolean
+  /** Position changes may be animated (not while exporting). */
+  glide?: boolean
   /** Sheet background colour, used for the gap of double borders. */
   sheetColor: string
 }
@@ -55,7 +57,7 @@ function effects(style: Full, id: string, defs: ReactNode[]): string | undefined
  * One topic, drawn in world units inside a translate+scale group so all
  * numbers inside stay small and the drawing is resolution independent.
  */
-export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, problem, sheetColor }: Props) {
+export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, problem, glide, sheetColor }: Props) {
   const { style: s, w, h } = n
   const key = n.id.replace(/[^a-zA-Z0-9]/g, '')
   const defs: ReactNode[] = []
@@ -76,7 +78,14 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
   const badgeColor = s.fill.type === 'solid' && luminance(s.fill.color) < 0.45 && s.fill_opacity > 0.5 ? '#ffffff' : css(s.text_color)
 
   return (
-    <g transform={`translate(${sx},${sy}) scale(${zoom})`} data-node={n.id} className="node" opacity={dimmed ? 0.22 : undefined}>
+    <g
+      transform={`translate(${sx},${sy}) scale(${zoom})`}
+      // The same transform as CSS, so a re-arrangement can glide (CSS cannot animate the attribute).
+      style={glide ? { transform: `translate(${sx}px,${sy}px) scale(${zoom})` } : undefined}
+      data-node={n.id}
+      className="node"
+      opacity={dimmed ? 0.22 : undefined}
+    >
       {defs.length > 0 && <defs>{defs}</defs>}
       <g filter={filter}>
         <path

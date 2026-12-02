@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { Toggle } from '../format/controls'
 import { t } from '../i18n'
+import { useDialogFocus } from '../useDialogFocus'
 import { mcpConfigure, mcpStatus, snippets, type McpStatus } from './mcp'
 
 function Snippet({ title, hint, text }: { title: string; hint: string; text: string }) {
@@ -38,9 +39,11 @@ export function McpDialog({ onClose }: { onClose: () => void }) {
   const change = (c: Parameters<typeof mcpConfigure>[0]) => mcpConfigure(c).then(setS)
   const snip = s && snippets(s)
 
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
   return (
     <div className="palette-backdrop" onPointerDown={onClose}>
-      <div className="export-dialog mcp-dialog" role="dialog" aria-label={t('mcp.heading')} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="export-dialog mcp-dialog" ref={dialogRef} role="dialog" aria-label={t('mcp.heading')} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
         <header>
           <h2>{t('mcp.heading')}</h2>
           <button className="mini" onClick={onClose} aria-label={t('export.cancel')}>

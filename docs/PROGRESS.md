@@ -120,10 +120,19 @@
 - BPMN- und ArchiMate-Blätter: Elementpalette mit Suche, 44 BPMN- und 62 ArchiMate-Elemente, alle Beziehungstypen, Typ ändern, Größe ändern, Flächen nehmen Inhalt mit, Regelhinweise mit Markierung, Export/Import BPMN 2.0 XML und ArchiMate-Austauschformat.
 - Tests: Notation 6, Export/Interchange +4, Sitzung +1, Kern +1, Ende-zu-Ende 131.
 
+### Meilenstein 9 – Feinschliff (2026-12-02, Autopilot)
+- **Leistung mit 5.000 Themen gemessen** (Release-Build, M-Prozessor): Aufbau 107 ms, Neuanordnung 96–208 ms je nach Layout, eine Änderung 88 ms (Antwort 7,5 MB), Rückgängig 97 ms, Speichern 126 ms, Öffnen 105 ms. In der Oberfläche: Verschieben/Zoomen der ganz herausgezoomten Karte von 148 ms auf 8 ms je Bild (fertige Zeichnung wird verschoben, neu gezeichnet erst in der Pause; ab 600 sichtbaren Themen). Bei 100 % sind nur sichtbare Themen im Bild (8 ms).
+- Ausrichten (6 Arten) und gleichmäßig Verteilen (2) für Mehrfachauswahl auf freien Blättern: Kontextmenü und ⌘K.
+- Animation beim Neuanordnen (Themen gleiten, Linien blenden ein), abschaltbar über ⌘K, aus bei „Bewegung reduzieren“ und über 1.500 Themen.
+- Tastatur: Dialoge halten den Fokus, Tab bleibt darin, Esc schließt, Fokus kehrt zurück; sichtbarer Fokusrahmen überall; Auswahllisten geben die Tastatur nach der Wahl an die Karte zurück.
+- Wiederherstellung nach Absturz: siehe oben (Autosave).
+- Installationspakete: `scripts/package.sh` baut für das eigene System; macOS-Paket gebaut und gestartet (`.app` 26 MB, `.dmg` 10 MB, Apple Silicon). Windows/Linux/universelles macOS über `.github/workflows/release.yml` (bei Versions-Tag).
+- Usability: Willkommenskarte mit drei Tipps beim ersten Start; „⋯“ am aktiven Blattreiter.
+
 ## Als Nächstes
-1. Meilenstein 9 (Leistung, Tastatur, Installationspakete), Ausrichten/Verteilen, Animationen.
-2. Offene Usability-Befunde.
-3. Lernfunktion (Meilenstein 10, Konzept mit dem Auftraggeber besprochen).
+1. Lernfunktion (Meilenstein 10, Konzept mit dem Auftraggeber besprochen).
+2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).
+3. Offene Usability-Befunde (Werkzeugleiste beschriften, WYSIWYG-Notizen), Dateizuordnung `.mindmap` im Finder, Signierung/Notarisierung der Pakete.
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -133,6 +142,9 @@
 - keine
 
 ## Nicht geprüft
+- Installationspakete für Windows und Linux nicht gebaut (nur Workflow geschrieben, nicht ausgeführt). Das macOS-Paket ist nicht signiert und nicht notarisiert; Gatekeeper warnt beim ersten Öffnen.
+- Bearbeiten in der Oberfläche mit 5.000 Themen nicht als Ganzes gemessen (nur Kernaufrufe und Bildrate); spürbare Verzögerung je Änderung ist zu erwarten.
+- Tastaturbedienung nicht mit einem Screenreader geprüft.
 - BPMN-/ArchiMate-Dateien nicht in Camunda Modeler, bpmn.io oder Archi geöffnet (nicht installiert); nur Rundlauf und Strukturprüfung.
 - Symbole der ArchiMate-Elemente sind vereinfachte eigene Zeichnungen, nicht die Normsymbole im Detail.
 - MCP mit echtem Claude Desktop / OpenCode nicht verbunden (Protokoll über HTTP und stdio-Brücke von Hand geprüft). Unter Windows schreibt die Release-Version ohne Konsole; ob die stdio-Brücke dort mit Pipes funktioniert, ist ungetestet.

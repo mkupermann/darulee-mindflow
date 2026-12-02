@@ -143,6 +143,9 @@ Ein Thema zeigt sein erstes Bild über dem Text (höchstens 240 × 180, Seitenve
 ## 2026-12-02 – Mehrere Wege zu jeder Funktion
 Nach der Usability-Prüfung (`docs/USABILITY.md`): jede Funktion am Thema ist über Kontextmenü (auch Kontextmenütaste/⇧F10), Befehlspalette ⌘K und – wo sinnvoll – Klick auf das Symbol am Thema erreichbar. Die Seitenleiste lässt sich über einen sichtbaren Knopf und ⌘\ einklappen und hinterlässt eine Symbolleiste mit den Reitern.
 
+## 2026-12-02 – Leistung: Zeichnung verschieben statt neu zeichnen
+Messung mit 5.000 Themen zeigte: Der Kern ist schnell genug (rund 0,1 s je Aufruf), langsam war das Verschieben der ganz herausgezoomten Karte (148 ms je Bild), weil jedes Rad-Ereignis alle Themen neu zeichnete. Ab 600 sichtbaren Themen wird die fertige SVG-Zeichnung per CSS-Transformation bewegt und erst 90 ms nach der letzten Bewegung neu gezeichnet. Offen bleibt die Übertragung des ganzen Dokuments je Änderung.
+
 ## 2026-12-02 – BPMN und ArchiMate (Meilenstein 7)
 - Fachlicher Typ getrennt vom Aussehen: `Node.kind`/`Edge.kind` (z. B. `bpmn.task.user`, `archimate.BusinessActor`; ArchiMate-Typen heißen wie im Austauschformat). Das Standardaussehen kommt aus dem Katalog in `crates/notation` und ist in der Stilkaskade die Basis anstelle der Mindmap-Rolle; Schablonen und eigene Formatierung überschreiben es weiterhin (`resolve_sheet_with`).
 - Diagrammelemente haben eine feste Größe (`Node.size`, Eckgriff zum Ändern). Diagrammblätter sind immer „Frei“ mit Rasterfang; Elemente sind Wurzelknoten. Pools, Lanes, aufgeklappte Teilprozesse und Gruppierungen sind Flächen: Zugehörigkeit ergibt sich aus der Lage (Mittelpunkt liegt darin), beim Verschieben wandert der Inhalt mit, ebenso angeheftete Ereignisse mit ihrer Aktivität. Flächen sind durchsichtig und stehen in der Zeichenreihenfolge vorn, weil Linien unter den Formen liegen.

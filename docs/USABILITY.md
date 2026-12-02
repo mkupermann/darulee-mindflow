@@ -39,10 +39,10 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 | 8 | Konsistenz | Format-Reiter sagt „Themen“ auch bei einem Thema | 1 | behoben |
 | 9 | Erkennen statt Erinnern | Werkzeugleiste nur mit Symbolen; Bedeutung erst im Tooltip | 2 | offen – Beschriftungen ab Fensterbreite X erwägen; Palette mildert es |
 | 10 | Sichtbarkeit des Systemzustands | Kein automatisches Speichern; nur „•“ im Fenstertitel | 3 | behoben (automatisches Speichern, Sicherung, Statusanzeige) |
-| 11 | Erkennen statt Erinnern | Blätter umbenennen/löschen nur per Doppel-/Rechtsklick | 2 | offen – sichtbares „⋯“ am aktiven Reiter |
+| 11 | Erkennen statt Erinnern | Blätter umbenennen/löschen nur per Doppel-/Rechtsklick | 2 | behoben („⋯“ am aktiven Reiter, auch per Tastatur) |
 | 12 | Übereinstimmung mit Erwartungen | Notiz wird als Markdown-Text bearbeitet, Formatierung erst in der Vorschau | 2 | offen – WYSIWYG-Editor prüfen |
 | 13 | Ästhetik | Fußleisten-Hinweis wird bei schmalen Fenstern abgeschnitten | 1 | offen |
-| 14 | Hilfe | Kein Einstieg für Erstnutzer (leere Map, keine Tour) | 2 | offen – kurze Willkommenskarte mit 3 Tipps und Link auf ⌘K |
+| 14 | Hilfe | Kein Einstieg für Erstnutzer (leere Map, keine Tour) | 2 | behoben (Willkommenskarte mit drei Tipps) |
 | 15 | Flexibilität | Rahmen lassen sich nicht direkt verschieben | 1 | offen |
 | 16 | Konsistenz | Titelfeld „Ohne Titel“ wirkt wie eine Beschriftung, nicht wie ein Eingabefeld | 1 | offen |
 | 17 | Kontrolle und Freiheit | Themen/Zweige ließen sich in automatischen Layouts nicht frei verschieben (sprangen zurück) | 4 | behoben (Anheften, „Automatisch anordnen“) |

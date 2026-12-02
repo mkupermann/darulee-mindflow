@@ -7,7 +7,7 @@ import { Icon } from './canvas/Icons'
 import type { IconName } from './canvas/iconPaths'
 import { InlineEditor, type AfterCommit, type TextFormatKey } from './canvas/InlineEditor'
 import { neighbour, placeChild, placeSiblingBelow, SIBLING_GAP_Y, type Direction } from './canvas/navigation'
-import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, shapeSizes, topmost, withDescendants } from './canvas/scene'
+import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, shapeSizes, topmost, withContained, withDescendants } from './canvas/scene'
 import { clearMeasureCache, measureWithCanvas } from './canvas/text'
 import {
   fitTo,
@@ -29,6 +29,7 @@ import { prepareAttachment } from './media/attach'
 import { canRecord, startRecording, type Recorder, type RecordKind } from './media/record'
 import { RecordingBar } from './media/RecordingBar'
 import { ExportDialog } from './export/ExportDialog'
+import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
 import { addElement, defaultRelation, freeSpot, notationOf } from './notation/notation'
 import type { ElementInfo } from './generated/ElementInfo'
@@ -92,6 +93,13 @@ export default function App() {
   const [panMode, setPanMode] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [exportOpen, setExportOpen] = useState(false)
+  const [welcome, setWelcome] = useState(() => localStorage.getItem('welcome') !== 'done')
+  const closeWelcome = () => {
+    localStorage.setItem('welcome', 'done')
+    setWelcome(false)
+  }
+  const [animations, setAnimationsState] = useState(() => localStorage.getItem('animations') !== 'off')
+  const [settledRevision, setSettledRevision] = useState<number | null>(null)
   const [recovery, setRecovery] = useState<RecoveryEntry[]>([])
   const [autosaveFile, setAutosaveFileState] = useState(() => localStorage.getItem('autosave') !== 'off')
   const setAutosaveFile = (v: boolean) => {
@@ -298,7 +306,7 @@ export default function App() {
     // oxlint-disable-next-line react/set-state-in-effect
     setViewport((vp) => (b ? fitBeside(vp, b, paletteWidth) : { ...vp, cx: 0, cy: 0, zoom: 1 }))
     setFitPending(false)
-  }, [scene, viewport.width, fitPending])
+  }, [scene, viewport.width, fitPending, paletteWidth])
 
 
   // Centre a topic once its sheet is shown (after goTo).
@@ -316,6 +324,15 @@ export default function App() {
   }, [centerOn, scene, sheet?.id])
 
   // Routes for orthogonal cross-links, recomputed after every change.
+  // After a change, topics glide to their new places for a moment. The flag is
+  // derived, so it is already set in the render that brings the new positions.
+  const glideRevision = doc?.revision ?? null
+  useEffect(() => {
+    const timer = setTimeout(() => setSettledRevision(glideRevision), 280)
+    return () => clearTimeout(timer)
+  }, [glideRevision])
+  const gliding = animations && settledRevision !== null && glideRevision !== settledRevision
+
   // Rule hints on diagram sheets.
   const [problems, setProblems] = useState<Problem[]>([])
   const diagramSheet = sheet && sheet.kind !== 'mindmap' ? sheet.id : null
@@ -670,6 +687,27 @@ export default function App() {
     return () => clearTimeout(timer)
   }, [autosaveRevision, hasPath, autosaveFile, editing])
 
+  /** Aligns or evenly spaces the selected topics (whole branches move along). */
+  const canArrange = !!sheet && sheet.layout === 'free' && selection.nodes.length >= 2
+  const arrangeSelection = (mode: AlignMode) => {
+    if (!sheet || !scene || !canArrange) return
+    const tops = topmost(sheet, selection.nodes)
+    const moves = arrangeBoxes(
+      tops.flatMap((id) => {
+        const n = scene.nodes.get(id)
+        return n ? [{ id, rect: nodeRect(n) }] : []
+      }),
+      mode,
+    )
+    // Subtrees and the content of containers follow their top element.
+    const all = moves.flatMap((m) => {
+      const from = sheet.nodes[m.node].position
+      const d = { x: m.position.x - from.x, y: m.position.y - from.y }
+      return [...withContained(scene, withDescendants(sheet, [m.node]))].map((id) => ({ node: id, position: { x: sheet.nodes[id].position.x + d.x, y: sheet.nodes[id].position.y + d.y } }))
+    })
+    if (all.length) exec({ type: 'move_nodes', sheet: sheet.id, moves: all })
+  }
+
   const exportTo = async (settings: ExportSettings) => {
     if (!doc || !sheet) return
     setExportOpen(false)
@@ -918,6 +956,7 @@ export default function App() {
       ...(sheet && sheet.layout !== 'free' && n?.pinned
         ? [{ label: t('menu.unpin'), run: () => exec({ type: 'set_pinned', sheet: sheet.id, node, pinned: false }) }]
         : []),
+      ...(canArrange ? ALIGN_MODES.filter((m) => selection.nodes.length >= 3 || !m.startsWith('distribute')).map((m) => ({ label: t(`arrange.${m}`), run: () => arrangeSelection(m) })) : []),
       { label: t('menu.format'), run: () => (setPanelOpen(true), setSideTab('format')) },
       { label: '', separator: true, run: () => {} },
       { label: t('menu.delete'), shortcut: '⌫', run: removeSelected },
@@ -998,7 +1037,7 @@ export default function App() {
         setView((v) => (v === 'map' ? 'outline' : 'map'))
         return
       }
-      if (target.closest('input, textarea, select, [contenteditable]')) return
+      if (target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]')) return
       if (view === 'outline') return
       const editing = editingStore.get()
       if (editing) {
@@ -1136,7 +1175,17 @@ export default function App() {
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
     { id: 'mcp', label: t('mcp.title'), keywords: 'mcp ki ai assistent claude opencode verbinden connect', run: () => setMcpOpen(true) },
+    {
+      id: 'animations',
+      label: animations ? t('animations.turnOff') : t('animations.turnOn'),
+      keywords: 'animation bewegung motion',
+      run: () => {
+        localStorage.setItem('animations', animations ? 'off' : 'on')
+        setAnimationsState(!animations)
+      },
+    },
     { id: 'autosave', label: autosaveFile ? t('autosave.turnOff') : t('autosave.turnOn'), keywords: 'autosave speichern automatisch', run: () => setAutosaveFile(!autosaveFile) },
+    ...ALIGN_MODES.map((m) => ({ id: `arrange-${m}`, label: t(`arrange.${m}`), keywords: 'ausrichten verteilen align distribute', disabled: !canArrange || (m.startsWith('distribute') && selection.nodes.length < 3), run: () => arrangeSelection(m) })),
     { id: 'export', label: t('export.title'), shortcut: '⌘E', keywords: 'export pdf png jpg bild markdown drucken print svg', run: () => setExportOpen(true) },
     { id: 'save-as', label: t('palette.saveAs'), shortcut: '⇧⌘S', run: () => saveDocument(true) },
     { id: 'undo', label: plain('toolbar.undo'), shortcut: '⌘Z', disabled: !doc.can_undo, run: () => apply(api.undo) },
@@ -1378,6 +1427,7 @@ export default function App() {
             exec({ type: 'batch', commands: [{ type: 'set_node_size', sheet: sheet.id, node, size }, { type: 'move_nodes', sheet: sheet.id, moves: [{ node, position }] }] })
           }
           problems={problemIds}
+          animate={gliding && Object.keys(sheet.nodes).length <= 1500}
           frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
           onOpenDetails={openDetails}
           onContextMenu={({ x, y, node, world }) => {
@@ -1478,6 +1528,19 @@ export default function App() {
             onEdgeKind={(edge, kind) => exec({ type: 'set_edge_kind', sheet: sheet.id, edge, kind })}
             onShowProblem={(p) => setSelection({ nodes: p.nodes, edges: p.edges, frames: [] })}
           />
+        )}
+        {welcome && recovery.length === 0 && (
+          <aside className="welcome overlay" aria-label={t('welcome.title')} onPointerDown={(e) => e.stopPropagation()}>
+            <strong>{t('welcome.title')}</strong>
+            <ul>
+              <li>{t('welcome.tip1')}</li>
+              <li>{t('welcome.tip2')}</li>
+              <li>{t('welcome.tip3')}</li>
+            </ul>
+            <button className="mini primary" onClick={closeWelcome}>
+              {t('welcome.ok')}
+            </button>
+          </aside>
         )}
         {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
         {exportOpen && sheet && doc && (
@@ -1628,6 +1691,29 @@ export default function App() {
               }}
             >
               {s.name}
+              {s.id === sheet.id && (
+                <span
+                  className="sheet-more"
+                  role="button"
+                  tabIndex={0}
+                  aria-label={t('sheet.more')}
+                  title={t('sheet.more')}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+                    setSheetMenu({ id: s.id, x: r.left, y: r.top })
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key !== 'Enter' && e.key !== ' ') return
+                    e.preventDefault()
+                    e.stopPropagation()
+                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+                    setSheetMenu({ id: s.id, x: r.left, y: r.top })
+                  }}
+                >
+                  ⋯
+                </span>
+              )}
             </button>
           ),
         )}

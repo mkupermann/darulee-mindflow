@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useRef } from 'react'
 import { assetUrl } from '../api'
 import { Segmented, Select, Toggle } from '../format/controls'
 import type { ExportContent } from '../generated/ExportContent'
 import { t } from '../i18n'
+import { useDialogFocus } from '../useDialogFocus'
 import { buildPages, isOutlineFormat, DEFAULT_SETTINGS, EXPORT_STORAGE, loadSettings, type ExportContext, type ExportFormat, type ExportScope, type ExportSettings } from './exporter'
 import type { MapMode, Orientation, Paper } from './pages'
 
@@ -76,9 +77,11 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
     </label>
   )
 
+  const dialogRef = useRef<HTMLDivElement>(null)
+  useDialogFocus(dialogRef)
   return (
     <div className="palette-backdrop" onPointerDown={onClose}>
-      <div className="export-dialog" role="dialog" aria-label={t('export.title')} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="export-dialog" ref={dialogRef} role="dialog" aria-label={t('export.title')} onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && onClose()}>
         <header>
           <h2>{t('export.title')}</h2>
           <button className="mini" onClick={onClose} aria-label={t('export.cancel')}>

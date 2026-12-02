@@ -2190,3 +2190,81 @@ label.inline {
   text-align: left;
   line-height: 1.35;
 }
+
+/* Re-arrangement: topics glide, lines fade back in at the new place. */
+.canvas-svg.animating .node {
+  transition: transform 200ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.canvas-svg.animating .connectors,
+.canvas-svg.animating .edges {
+  animation: lines-in 260ms ease-out;
+}
+
+@keyframes lines-in {
+  0%,
+  45% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .canvas-svg.animating .node {
+    transition: none;
+  }
+
+  .canvas-svg.animating .connectors,
+  .canvas-svg.animating .edges {
+    animation: none;
+  }
+}
+
+/* Keyboard focus is always visible. */
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+textarea:focus-visible,
+summary:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2px solid var(--selection);
+  outline-offset: 1px;
+}
+
+.canvas:focus-visible {
+  outline: none;
+}
+
+.welcome {
+  position: absolute;
+  right: 16px;
+  bottom: 64px;
+  z-index: 6;
+  width: 320px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.14);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.welcome ul {
+  margin: 6px 0 10px;
+  padding-left: 18px;
+}
+
+.sheet-more {
+  margin-left: 6px;
+  padding: 0 3px;
+  border-radius: 4px;
+  color: var(--muted);
+}
+
+.sheet-more:hover {
+  background: var(--hover);
+  color: var(--fg);
+}

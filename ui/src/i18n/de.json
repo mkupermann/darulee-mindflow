@@ -453,5 +453,21 @@
   "export.summary.bpmn": "BPMN 2.0 XML mit Diagramm",
   "export.summary.archimate": "ArchiMate-Austauschdatei",
   "export.hint.bpmn": "Das Modell dieses Blatts mit Positionen (BPMN DI), zum Öffnen in Camunda Modeler, bpmn.io und anderen BPMN-Werkzeugen. Farben und eigene Formatierung werden nicht übertragen.",
-  "export.hint.archimate": "Elemente, Beziehungen und je Blatt eine Ansicht im Model Exchange File Format der Open Group, zum Öffnen in Archi und anderen ArchiMate-Werkzeugen."
+  "export.hint.archimate": "Elemente, Beziehungen und je Blatt eine Ansicht im Model Exchange File Format der Open Group, zum Öffnen in Archi und anderen ArchiMate-Werkzeugen.",
+  "arrange.left": "Links ausrichten",
+  "arrange.center": "Horizontal zentrieren",
+  "arrange.right": "Rechts ausrichten",
+  "arrange.top": "Oben ausrichten",
+  "arrange.middle": "Vertikal zentrieren",
+  "arrange.bottom": "Unten ausrichten",
+  "arrange.distribute_h": "Horizontal gleichmäßig verteilen",
+  "arrange.distribute_v": "Vertikal gleichmäßig verteilen",
+  "animations.turnOff": "Animationen ausschalten",
+  "animations.turnOn": "Animationen einschalten",
+  "welcome.title": "Willkommen bei D'arulee MindMap",
+  "welcome.tip1": "Tab legt ein Unterthema an, Enter ein Thema daneben. Einfach lostippen ersetzt den Text.",
+  "welcome.tip2": "Rechtsklick auf ein Thema: Notiz, Datei, Aufnahme, Aufgabe. Alles Weitere steht in der Seitenleiste rechts.",
+  "welcome.tip3": "⌘K findet jeden Befehl, auch Export, BPMN- und ArchiMate-Blätter und die Verbindung zu KI-Assistenten.",
+  "welcome.ok": "Verstanden",
+  "sheet.more": "Blatt umbenennen, verschieben, löschen"
 }
