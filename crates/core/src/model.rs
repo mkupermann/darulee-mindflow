@@ -292,6 +292,16 @@ pub struct Node {
     /// (`Projekte/Angebot`); the text then lives in that file, not in `note`.
     #[serde(default)]
     pub note_ref: Option<String>,
+    /// This topic and everything below it is learning material.
+    #[serde(default)]
+    pub study: bool,
+    /// Cards written for this topic (questions, gap texts).
+    #[serde(default)]
+    pub cards: Vec<crate::learn::Card>,
+    /// Repetition state by card id (own cards and the derived ones:
+    /// `topic`, `children`, `gap:<n>`).
+    #[serde(default)]
+    pub reviews: BTreeMap<String, crate::learn::Review>,
     /// Fixed outer size (width, height) for diagram elements and containers;
     /// `None` sizes the node by its content.
     #[serde(default)]
@@ -336,6 +346,9 @@ impl Node {
             pinned: false,
             kind: None,
             note_ref: None,
+            study: false,
+            cards: Vec::new(),
+            reviews: BTreeMap::new(),
             size: None,
             task: None,
             people: Vec::new(),

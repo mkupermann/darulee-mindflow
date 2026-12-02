@@ -304,3 +304,72 @@ fn notes_of_the_note_folder() {
         .0
     );
 }
+
+#[test]
+fn assistant_prepares_learning_material() {
+    let mut s = Session::new_document("", "Blatt", "Vertrieb");
+    let server = Server::default();
+    let root = s.state().document.sheets[0].roots[0].0.to_string();
+    assert!(
+        call(
+            &server,
+            &mut s,
+            "list_study_cards",
+            json!({ "today": "2026-12-02" })
+        )
+        .1
+        .starts_with("No learning cards")
+    );
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "set_study",
+            json!({ "topic": root, "study": true })
+        )
+        .0
+    );
+    let (err, msg) = call(
+        &server,
+        &mut s,
+        "propose_cards",
+        json!({ "topic": root, "cards": [{ "front": "Ohne Antwort" }] }),
+    );
+    assert!(err && msg.contains("=="), "{msg}");
+    let (err, msg) = call(
+        &server,
+        &mut s,
+        "propose_cards",
+        json!({ "topic": root, "cards": [
+        { "front": "Was ist Akquise?", "back": "Kunden gewinnen" }, { "front": "Ein Angebot gilt ==30 Tage==" } ] }),
+    );
+    assert!(!err, "{msg}");
+    let cards = &s.state().document.sheets[0]
+        .nodes
+        .values()
+        .next()
+        .unwrap()
+        .cards
+        .clone();
+    assert!(cards.len() == 2 && cards.iter().all(|c| c.proposed));
+    // Suggestions are not asked before the user accepts them.
+    let (_, list) = call(
+        &server,
+        &mut s,
+        "list_study_cards",
+        json!({ "today": "2026-12-02" }),
+    );
+    assert!(
+        list.contains("No learning cards") || list.contains("2 suggested"),
+        "{list}"
+    );
+    assert!(
+        call(
+            &server,
+            &mut s,
+            "list_study_cards",
+            json!({ "today": "morgen" })
+        )
+        .0
+    );
+}

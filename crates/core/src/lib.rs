@@ -4,6 +4,7 @@
 
 pub mod command;
 pub mod history;
+pub mod learn;
 pub mod model;
 pub mod resolve;
 pub mod spans;
@@ -12,6 +13,7 @@ pub mod theme;
 
 pub use command::{Command, CommandError, NodeMove, StyleTarget, apply, validate_document};
 pub use history::{Editor, Outcome};
+pub use learn::{Card, Grade, Mastery, Review};
 pub use model::*;
 pub use resolve::{ResolvedNode, ResolvedSheet, Role, resolve_sheet};
 pub use style::*;

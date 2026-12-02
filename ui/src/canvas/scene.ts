@@ -229,7 +229,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     children: [],
     text,
     position: { x: 0, y: 0 },
-    collapsed: false, pinned: false, kind: null, size: null, note_ref: null,
+    collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {},
     task: null,
     people: [],
     links: [],

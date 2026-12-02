@@ -14,6 +14,7 @@ import { paint } from './paint'
 import { measureWithCanvas } from './text'
 import { EMPTY_SELECTION, type Selection } from './selection'
 import { sideOf } from './navigation'
+import type { Mastery } from '../generated/Mastery'
 import { nodeBounds, nodeRect, withContained, withDescendants, topmost, type Full, type Scene, type SceneNode } from './scene'
 import {
   gridPhase,
@@ -73,6 +74,8 @@ interface Props {
   children?: React.ReactNode
   /** A fixed-size element was resized by its corner handle (new size and centre). */
   onResize?: (node: string, size: Vec, position: Vec) => void
+  /** How well each topic is known (learning), shown as a coloured dot. */
+  mastery?: Partial<Record<string, Mastery>>
   /** Elements and lines that rule hints refer to. */
   problems?: Set<string>
   /** Topics glide to new positions (after a re-arrangement) instead of jumping. */
@@ -833,6 +836,7 @@ export function Canvas(props: Props) {
                 dimmed={dimmed(n.id)}
                 pinned={props.layout !== 'free' && n.node.pinned}
                 problem={props.problems?.has(n.id)}
+                mastery={props.mastery?.[n.id]}
                 sheetColor={sheetColor}
                 glide={!props.forExport}
               />

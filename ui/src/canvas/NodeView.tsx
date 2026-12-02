@@ -1,6 +1,10 @@
 import { memo, type ReactNode } from 'react'
 import { assetUrl } from '../api'
 import { NotationMarks } from './NotationMarks'
+import type { Mastery } from '../generated/Mastery'
+
+/** New, shaky, learning, solid: grey, red, amber, green. */
+const MASTERY_COLORS: Record<Mastery, string> = { new: '#adb5bd', shaky: '#e03131', learning: '#f59f00', solid: '#2f9e44' }
 import { css, dashArray } from './color'
 import { fontStack } from './fonts'
 import { ICON_PATHS } from './iconPaths'
@@ -28,6 +32,8 @@ interface Props {
   pinned: boolean
   /** A rule hint refers to this element. */
   problem?: boolean
+  /** How well the topic is known (learning). */
+  mastery?: Mastery
   /** Position changes may be animated (not while exporting). */
   glide?: boolean
   /** Sheet background colour, used for the gap of double borders. */
@@ -57,7 +63,7 @@ function effects(style: Full, id: string, defs: ReactNode[]): string | undefined
  * One topic, drawn in world units inside a translate+scale group so all
  * numbers inside stay small and the drawing is resolution independent.
  */
-export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, problem, glide, sheetColor }: Props) {
+export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, problem, glide, mastery, sheetColor }: Props) {
   const { style: s, w, h } = n
   const key = n.id.replace(/[^a-zA-Z0-9]/g, '')
   const defs: ReactNode[] = []
@@ -164,6 +170,11 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           />
         ))}
 
+      {mastery && (
+        <g transform={`translate(0,${h}) scale(${inv})`} className={`mastery-mark ${mastery}`} aria-hidden="true">
+          <circle r={5.5} fill={MASTERY_COLORS[mastery]} stroke="#fff" strokeWidth={1.5} />
+        </g>
+      )}
       {problem && (
         <g transform={`translate(${w},0) scale(${inv})`} className="problem-mark">
           <path d="M0,-9 L9,7 H-9 Z" fill="#f59f00" stroke="#fff" strokeWidth={1.5} strokeLinejoin="round" />

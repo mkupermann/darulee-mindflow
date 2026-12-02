@@ -401,9 +401,10 @@ button {
 .sidebar {
   display: flex;
   flex-direction: column;
-  width: 312px;
+  width: 336px;
   flex: none;
   min-height: 0;
+  overflow: hidden;
   border-left: 1px solid var(--border);
   background: var(--panel);
   font-size: 12.5px;
@@ -418,7 +419,8 @@ button {
 
 .side-tabs button {
   flex: 1;
-  padding: 7px 4px 8px;
+  min-width: 0;
+  padding: 7px 2px 8px;
   border: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
@@ -2519,4 +2521,218 @@ summary:focus-visible,
   font: inherit;
   font-size: 13px;
   text-align: left;
+}
+
+/* Learning */
+.learn-panel section {
+  padding-bottom: 10px;
+}
+.learn-counts {
+  margin: 4px 0 8px;
+  font-size: 14px;
+}
+.learn-start {
+  width: 100%;
+  margin: 8px 0;
+  padding: 7px;
+}
+.learn-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 4px 0 0;
+}
+.mastery-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.mastery-dot.new {
+  background: #adb5bd;
+}
+.mastery-dot.shaky {
+  background: #e03131;
+}
+.mastery-dot.learning {
+  background: #f59f00;
+}
+.mastery-dot.solid {
+  background: #2f9e44;
+}
+.learn-card {
+  position: relative;
+  margin: 6px 0;
+  padding: 7px 26px 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  font-size: 13px;
+}
+.learn-card .q {
+  font-weight: 600;
+  white-space: pre-wrap;
+}
+.learn-card .a {
+  margin-top: 3px;
+  color: var(--muted);
+  white-space: pre-wrap;
+}
+.learn-card .x {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+}
+.learn-card .row,
+.learn-panel .row {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.learn-input {
+  display: block;
+  width: 100%;
+  margin: 6px 0 0;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+  resize: vertical;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.learn-panel .learn-input + .mini {
+  margin-top: 6px;
+}
+.learn-session {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  z-index: 7;
+  width: min(560px, 90%);
+  max-height: 60%;
+  overflow-y: auto;
+  transform: translateX(-50%);
+  padding: 10px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  outline: none;
+  background: var(--panel);
+  box-shadow: 0 10px 32px rgba(0, 0, 0, 0.2);
+  user-select: text;
+  -webkit-user-select: text;
+}
+.learn-session header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.learn-session .spacer {
+  flex: 1;
+}
+.learn-front {
+  margin: 6px 0 2px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.learn-back {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border);
+  font-size: 14.5px;
+  line-height: 1.5;
+}
+.learn-front p,
+.learn-back p {
+  margin: 4px 0;
+}
+.learn-back p {
+  white-space: pre-wrap;
+}
+.learn-grades {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.learn-grades .mini {
+  padding: 5px 10px;
+}
+.learn-grades kbd {
+  opacity: 0.6;
+  font-size: 11px;
+}
+.grade-again {
+  border-color: #e03131;
+}
+.grade-easy {
+  border-color: #2f9e44;
+}
+.learn-done {
+  padding: 10px 0 4px;
+  text-align: center;
+}
+
+.learn-start,
+.learn-input {
+  box-sizing: border-box;
+}
+
+.learn-panel select {
+  min-width: 0;
+  max-width: 190px;
+}
+
+/* The toolbar never grows wider than the window: title, status and search give way. */
+.app {
+  grid-template-columns: minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.toolbar {
+  min-width: 0;
+}
+
+.toolbar .doc-title {
+  flex: 0 1 200px;
+  min-width: 80px;
+}
+
+.toolbar .save-state {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.toolbar .searchbar {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.toolbar .searchbar input {
+  width: 300px;
+  min-width: 120px;
+  flex: 1 1 120px;
+}
+
+@media (max-width: 1250px) {
+  .toolbar .save-state,
+  .toolbar .searchbar select {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .toolbar .doc-title {
+    display: none;
+  }
+
+  .toolbar .searchbar input {
+    width: 130px;
+    min-width: 80px;
+    flex-basis: 80px;
+  }
 }

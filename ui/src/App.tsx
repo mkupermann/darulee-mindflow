@@ -29,6 +29,12 @@ import { prepareAttachment } from './media/attach'
 import { canRecord, startRecording, type Recorder, type RecordKind } from './media/record'
 import { RecordingBar } from './media/RecordingBar'
 import { ExportDialog } from './export/ExportDialog'
+import { LearnPanel, type LearnScope } from './learn/LearnPanel'
+import { LearnSession } from './learn/LearnSession'
+import { cardPages, learn, sessionCards } from './learn/learn'
+import { finishPages } from './export/pages'
+import type { Study } from './generated/Study'
+import type { StudyCard } from './generated/StudyCard'
 import { NotesView } from './notes/NotesView'
 import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing } from './notes/vault'
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
@@ -95,6 +101,13 @@ export default function App() {
   const [panMode, setPanMode] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [exportOpen, setExportOpen] = useState(false)
+  // Learning: cards of the chosen scope, the running session, mastery colours.
+  const [learnScope, setLearnScope] = useState<LearnScope>('all')
+  const [learnMixed, setLearnMixed] = useState(false)
+  const [showMastery, setShowMasteryState] = useState(() => localStorage.getItem('mastery') === 'on')
+  const [study, setStudy] = useState<Study | null>(null)
+  const [learnSession, setLearnSession] = useState<StudyCard[] | null>(null)
+  const [learnHide, setLearnHide] = useState<string | null>(null)
   // The note folder: Markdown files next to the maps.
   const [vault, setVault] = useState<VaultListing>({ path: null, notes: [] })
   const [notesOpen, setNotesOpen] = useState(false)
@@ -134,7 +147,7 @@ export default function App() {
   const [newMenu, setNewMenu] = useState(false)
   const [routes, setRoutes] = useState<Record<string, Point[]>>({})
   const [view, setView] = useState<'map' | 'outline'>('map')
-  const [sideTab, setSideTab] = useState<'format' | 'details' | 'tasks' | 'people'>('format')
+  const [sideTab, setSideTab] = useState<'format' | 'details' | 'tasks' | 'people' | 'learn'>('format')
   const [query, setQuery] = useState('')
   const [filterMode, setFilterMode] = useState<FilterMode>('dim')
   const [taskQuery, setTaskQuery] = useState('')
@@ -383,6 +396,23 @@ export default function App() {
   }, [doc])
 
   const focused = selection.nodes[selection.nodes.length - 1] ?? null
+
+  // Learning cards follow every change of the document.
+  const learnActive = sideTab === 'learn' || showMastery || !!learnSession
+  const learnNode = learnScope === 'branch' ? focused : null
+  useEffect(() => {
+    if (!learnActive || !sheet) return
+    let cancelled = false
+    learn
+      .cards(learnScope === 'all' ? {} : learnScope === 'sheet' ? { sheet: sheet.id } : { sheet: sheet.id, node: learnNode ?? undefined })
+      .then((st) => !cancelled && setStudy(st))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.revision, learnActive, learnScope, learnNode, sheet?.id])
+
 
   // ----- topic creation and editing -----
 
@@ -717,6 +747,43 @@ export default function App() {
     if (all.length) exec({ type: 'move_nodes', sheet: sheet.id, moves: all })
   }
 
+  const setShowMastery = (v: boolean) => {
+    localStorage.setItem('mastery', v ? 'on' : 'off')
+    setShowMasteryState(v)
+  }
+
+  const startLearning = () => {
+    const cards = sessionCards(study?.cards ?? [], learnMixed)
+    if (cards.length) setLearnSession(cards)
+  }
+
+  /** Asks where to write a file (save dialog, or a path prompt in the browser). */
+  const askPath = async (suggested: string, name: string, ext: string): Promise<string | null> => {
+    if (isTauri) {
+      const { save } = await import('@tauri-apps/plugin-dialog')
+      return save({ defaultPath: suggested, filters: [{ name, extensions: [ext] }] })
+    }
+    return window.prompt(t('file.pathPrompt'), `/tmp/${suggested}`)
+  }
+
+  const exportCards = async (format: 'anki' | 'pdf') => {
+    if (!doc || !sheet || !study?.cards.length) return
+    const base = (doc.document.title || sheet.name).replace(/[\\/:*?"<>|]/g, '-')
+    const path = await askPath(`${base} ${t('learn.cards')}.${format === 'anki' ? 'txt' : 'pdf'}`, format === 'anki' ? 'Anki' : 'PDF', format === 'anki' ? 'txt' : 'pdf')
+    if (!path) return
+    try {
+      if (format === 'anki') {
+        await learn.exportAnki(path, learnScope === 'all' ? {} : learnScope === 'sheet' ? { sheet: sheet.id } : { sheet: sheet.id, node: focused ?? undefined })
+      } else {
+        const setup = { paper: 'a4' as const, orientation: 'portrait' as const, marginMm: 10, mapMode: 'fit' as const, header: false }
+        await api.exportFile({ format: 'pdf', path, pages: finishPages(cardPages(study.cards, measureWithCanvas), setup, '') })
+      }
+      toast(t('export.done'), path)
+    } catch (error) {
+      report(error)
+    }
+  }
+
   const exportTo = async (settings: ExportSettings) => {
     if (!doc || !sheet) return
     setExportOpen(false)
@@ -792,10 +859,16 @@ export default function App() {
   const parsedQuery = useMemo(() => parseQuery(query), [query])
   const hits: Hit[] = useMemo(() => (doc && !isEmpty(parsedQuery) ? search(doc.document, parsedQuery) : []), [doc, parsedQuery])
   const canvasFilter = useMemo(() => {
+    // Asking for subtopics: they stay hidden until the answer is revealed.
+    if (sheet && learnHide && sheet.nodes[learnHide]) {
+      const below = withDescendants(sheet, [learnHide])
+      below.delete(learnHide)
+      return { mode: 'hide' as const, matches: new Set<string>(), keep: new Set(Object.keys(sheet.nodes).filter((id) => !below.has(id))) }
+    }
     if (!sheet || filterMode === 'off' || isEmpty(parsedQuery)) return null
     const matches = new Set(hits.filter((h) => h.sheet === sheet.id).map((h) => h.node))
     return { mode: filterMode, matches, keep: withAncestors(sheet, matches) }
-  }, [sheet, filterMode, parsedQuery, hits])
+  }, [sheet, filterMode, parsedQuery, hits, learnHide])
 
   /** Shows a topic: switches sheet, expands collapsed ancestors, selects and centres it. */
   const goTo = useCallback(
@@ -1028,6 +1101,10 @@ export default function App() {
         openDetails(node, 'task')
       } },
       { label: t('menu.tags'), run: () => openDetails(node, 'tags') },
+      {
+        label: n?.study ? t('learn.unmark') : t('learn.mark'),
+        run: () => sheet && (exec({ type: 'set_study', sheet: sheet.id, node, study: !n?.study }), setPanelOpen(true), setSideTab('learn')),
+      },
       { label: '', separator: true, run: () => {} },
       { label: t('toolbar.addChild').replace(/ \(.*\)$/, ''), shortcut: 'Tab', run: () => addChild(node) },
       { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), shortcut: '↵', run: () => addSibling(node) },
@@ -1284,6 +1361,14 @@ export default function App() {
       },
     },
     { id: 'export-bundled', label: t('notes.exportBundled'), keywords: 'eine datei weitergeben export notizen eingebettet', run: exportBundled },
+    { id: 'learn', label: t('learn.open'), keywords: 'lernen karten wiederholen abfragen study flashcards', run: () => (setPanelOpen(true), setSideTab('learn')) },
+    {
+      id: 'learn-mark',
+      label: focused && sheet.nodes[focused]?.study ? t('learn.unmark') : t('learn.mark'),
+      keywords: 'lernen vormerken lernstoff',
+      disabled: !focused,
+      run: () => focused && (exec({ type: 'set_study', sheet: sheet.id, node: focused, study: !sheet.nodes[focused].study }), setPanelOpen(true), setSideTab('learn')),
+    },
     { id: 'export', label: t('export.title'), shortcut: '⌘E', keywords: 'export pdf png jpg bild markdown drucken print svg', run: () => setExportOpen(true) },
     { id: 'save-as', label: t('palette.saveAs'), shortcut: '⇧⌘S', run: () => saveDocument(true) },
     { id: 'undo', label: plain('toolbar.undo'), shortcut: '⌘Z', disabled: !doc.can_undo, run: () => apply(api.undo) },
@@ -1304,7 +1389,7 @@ export default function App() {
     { id: 'search', label: t('search.label'), shortcut: '⌘F', run: () => searchRef.current?.focus() },
     { id: 'outline', label: plain('toolbar.outline'), shortcut: '⇧⌘O', run: () => setView((v) => (v === 'map' ? 'outline' : 'map')) },
     { id: 'sidebar', label: plain('toolbar.sidebar'), shortcut: '⌘\\', run: () => setPanelOpen((o) => !o) },
-    ...(['format', 'details', 'tasks', 'people'] as const).map((tab) => ({ id: `tab-${tab}`, label: `${t('palette.show')}: ${t(`side.${tab}`)}`, run: () => (setPanelOpen(true), setSideTab(tab)) })),
+    ...(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => ({ id: `tab-${tab}`, label: `${t('palette.show')}: ${t(`side.${tab}`)}`, run: () => (setPanelOpen(true), setSideTab(tab)) })),
     { id: 'fit', label: plain('toolbar.fit'), shortcut: '⇧1', run: fit },
     { id: 'zoom100', label: plain('toolbar.zoomReset'), shortcut: '⌘0', run: () => setViewport((vp) => ({ ...vp, zoom: 1 })) },
     { id: 'sheet', label: t('sheet.add'), run: () => addSheet() },
@@ -1551,6 +1636,7 @@ export default function App() {
             exec({ type: 'batch', commands: [{ type: 'set_node_size', sheet: sheet.id, node, size }, { type: 'move_nodes', sheet: sheet.id, moves: [{ node, position }] }] })
           }
           problems={problemIds}
+          mastery={showMastery || learnSession ? study?.mastery : undefined}
           animate={gliding && Object.keys(sheet.nodes).length <= 1500}
           frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
           onOpenDetails={openDetails}
@@ -1666,6 +1752,19 @@ export default function App() {
             </button>
           </aside>
         )}
+        {learnSession && (
+          <LearnSession
+            cards={learnSession}
+            recording={!!recording}
+            onShow={(card, revealed) => {
+              setLearnHide(card && card.kind === 'children' && !revealed ? card.node : null)
+              if (card && !revealed) goTo(card.sheet, card.node)
+            }}
+            onRate={(card, grade) => apply(() => learn.rate(card, grade))}
+            onRecord={(card) => record('audio', card.node)}
+            onClose={() => setLearnSession(null)}
+          />
+        )}
         {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
         {exportOpen && sheet && doc && (
           <ExportDialog ctx={{ doc, sheet, routes, focused }} onExport={exportTo} onClose={() => setExportOpen(false)} />
@@ -1708,7 +1807,7 @@ export default function App() {
       {panelOpen && catalog && (
         <div className="sidebar">
           <div className="side-tabs" role="tablist">
-            {(['format', 'details', 'tasks', 'people'] as const).map((tab) => (
+            {(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => (
               <button key={tab} role="tab" aria-selected={sideTab === tab} className={sideTab === tab ? 'on' : ''} onClick={() => setSideTab(tab)}>
                 {t(`side.${tab}`)}
               </button>
@@ -1748,6 +1847,23 @@ export default function App() {
             {sideTab === 'tasks' && (
               <TasksPanel ctx={knowledge} query={taskQuery} onQuery={setTaskQuery} scope={taskScope} onScope={setTaskScope} branch={focused} />
             )}
+            {sideTab === 'learn' && (
+              <LearnPanel
+                ctx={knowledge}
+                sheet={sheet}
+                focused={focused ? (sheet.nodes[focused] ?? null) : null}
+                study={study}
+                scope={learnScope}
+                onScope={setLearnScope}
+                mixed={learnMixed}
+                onMixed={setLearnMixed}
+                showMastery={showMastery}
+                onShowMastery={setShowMastery}
+                onStart={startLearning}
+                onExportAnki={() => exportCards('anki')}
+                onExportPdf={() => exportCards('pdf')}
+              />
+            )}
             {sideTab === 'people' && (
               <PeoplePanel
                 ctx={knowledge}
@@ -1766,7 +1882,7 @@ export default function App() {
           <button title={t('side.expand')} aria-label={t('side.expand')} onClick={() => setPanelOpen(true)}>
             «
           </button>
-          {(['format', 'details', 'tasks', 'people'] as const).map((tab) => (
+          {(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => (
             <button
               key={tab}
               title={t(`side.${tab}`)}
@@ -1776,7 +1892,7 @@ export default function App() {
                 setPanelOpen(true)
               }}
             >
-              <Icon name={({ format: 'brush', details: 'note', tasks: 'check', people: 'person' } as const)[tab]} size={17} />
+              <Icon name={({ format: 'brush', details: 'note', tasks: 'check', people: 'person', learn: 'target' } as const)[tab]} size={17} />
             </button>
           ))}
         </nav>

@@ -270,6 +270,25 @@ pub enum Command {
         node: NodeId,
         note_ref: Option<String>,
     },
+    /// Marks a topic (with its subtree) as learning material, or not.
+    SetStudy {
+        sheet: SheetId,
+        node: NodeId,
+        study: bool,
+    },
+    /// Replaces the cards written for a topic; ids must be unique and non-empty.
+    SetCards {
+        sheet: SheetId,
+        node: NodeId,
+        cards: Vec<crate::learn::Card>,
+    },
+    /// Sets or clears the repetition state of one card of a topic.
+    SetReview {
+        sheet: SheetId,
+        node: NodeId,
+        card: String,
+        review: Option<crate::learn::Review>,
+    },
     /// Sets or clears the notation type of an edge.
     SetEdgeKind {
         sheet: SheetId,
@@ -441,6 +460,9 @@ impl Command {
             | SetPinned { sheet, .. }
             | SetNodeKind { sheet, .. }
             | SetNoteRef { sheet, .. }
+            | SetStudy { sheet, .. }
+            | SetCards { sheet, .. }
+            | SetReview { sheet, .. }
             | SetEdgeKind { sheet, .. }
             | SetNodeSize { sheet, .. }
             | SetEdgeEnds { sheet, .. }
@@ -1011,6 +1033,51 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                     &mut n.note_ref,
                     note_ref.filter(|r| !r.trim().is_empty()),
                 ),
+            })
+        }
+        SetStudy { node, study, .. } => {
+            let n = node_mut(sheet, node)?;
+            Ok(SetStudy {
+                sheet: sheet_id,
+                node,
+                study: std::mem::replace(&mut n.study, study),
+            })
+        }
+        SetCards { node, cards, .. } => {
+            let unique = cards
+                .iter()
+                .enumerate()
+                .all(|(i, c)| !c.id.trim().is_empty() && cards[..i].iter().all(|o| o.id != c.id));
+            if !unique {
+                return Err(CommandError::InvalidValue("cards"));
+            }
+            let n = node_mut(sheet, node)?;
+            Ok(SetCards {
+                sheet: sheet_id,
+                node,
+                cards: std::mem::replace(&mut n.cards, cards),
+            })
+        }
+        SetReview {
+            node, card, review, ..
+        } => {
+            if let Some(r) = &review
+                && (crate::learn::day_number(&r.due).is_none()
+                    || !r.interval.is_finite()
+                    || !r.ease.is_finite())
+            {
+                return Err(CommandError::InvalidValue("review"));
+            }
+            let n = node_mut(sheet, node)?;
+            let old = match review {
+                Some(r) => n.reviews.insert(card.clone(), r),
+                None => n.reviews.remove(&card),
+            };
+            Ok(SetReview {
+                sheet: sheet_id,
+                node,
+                card,
+                review: old,
             })
         }
         SetEdgeKind { edge, kind, .. } => {

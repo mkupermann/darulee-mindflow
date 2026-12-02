@@ -1067,3 +1067,47 @@ fn notation_kind_and_size() {
     assert_eq!(r.nodes[&node].style.shape, Some(ShapeKind::Hexagon));
     assert_eq!(r.nodes[&node].style.border_width, Some(7.0));
 }
+
+#[test]
+fn study_cards_and_reviews() {
+    let d = roundtrip(Command::SetStudy {
+        sheet: sid(S),
+        node: nid(2),
+        study: true,
+    });
+    assert!(sheet(&d).nodes[&nid(2)].study);
+    let card = |id: &str| Card {
+        id: id.into(),
+        front: "Was?".into(),
+        back: "Das.".into(),
+        proposed: false,
+    };
+    let d = roundtrip(Command::SetCards {
+        sheet: sid(S),
+        node: nid(2),
+        cards: vec![card("a"), card("b")],
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].cards.len(), 2);
+    rejected(Command::SetCards {
+        sheet: sid(S),
+        node: nid(2),
+        cards: vec![card("a"), card("a")],
+    });
+    let review = mindmap_core::learn::rate(None, Grade::Good, "2026-12-02").unwrap();
+    let d = roundtrip(Command::SetReview {
+        sheet: sid(S),
+        node: nid(2),
+        card: "topic".into(),
+        review: Some(review.clone()),
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].reviews["topic"], review);
+    rejected(Command::SetReview {
+        sheet: sid(S),
+        node: nid(2),
+        card: "topic".into(),
+        review: Some(Review {
+            due: "morgen".into(),
+            ..review
+        }),
+    });
+}

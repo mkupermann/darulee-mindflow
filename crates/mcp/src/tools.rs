@@ -132,6 +132,45 @@ static TOOLS: &[Tool] = &[
         run: write_note,
     },
     Tool {
+        name: "list_study_cards",
+        read_only: true,
+        description: "Learning cards of the topics the user marked as learning material: question, answer, state (new/due/later). Derived from notes, subtopics, ==marked== gaps and written cards.",
+        schema: || {
+            obj(
+                json!({ "today": { "type": "string", "description": "YYYY-MM-DD" }, "branch": { "type": "string", "description": "Only this topic and its subtree." } }),
+                &["today"],
+            )
+        },
+        run: list_study_cards,
+    },
+    Tool {
+        name: "propose_cards",
+        read_only: false,
+        description: "Suggest learning cards for a topic: questions with answers, gap texts (mark the gap with ==double equals== and leave back empty), mnemonics, examples. The user accepts or discards each suggestion in the app.",
+        schema: || {
+            obj(
+                json!({
+                    "topic": { "type": "string", "description": "Topic id." },
+                    "cards": { "type": "array", "items": { "type": "object", "properties": { "front": { "type": "string" }, "back": { "type": "string" } }, "required": ["front"] } }
+                }),
+                &["topic", "cards"],
+            )
+        },
+        run: propose_cards,
+    },
+    Tool {
+        name: "set_study",
+        read_only: false,
+        description: "Mark a topic with its subtree as learning material (or remove the mark).",
+        schema: || {
+            obj(
+                json!({ "topic": { "type": "string" }, "study": { "type": "boolean" } }),
+                &["topic", "study"],
+            )
+        },
+        run: set_study,
+    },
+    Tool {
         name: "add_topics",
         read_only: false,
         description: "Add topics (with nested children) under a parent topic, in one undo step. Returns the new ids.",
@@ -684,6 +723,117 @@ fn write_note(session: &mut Session, args: &Value) -> Result<String, String> {
             .map_err(|e| format!("{e}; set overwrite to replace it"))?;
         Ok(format!("Created note {name}."))
     }
+}
+
+fn list_study_cards(session: &mut Session, args: &Value) -> Result<String, String> {
+    let today = need_str(args, "today")?;
+    if mindmap_core::learn::day_number(today).is_none() {
+        return Err("'today' must be a date YYYY-MM-DD".into());
+    }
+    let doc = session.document();
+    let branch = match arg_str(args, "branch") {
+        Some(b) => Some(locate(doc, b)?.1),
+        None => None,
+    };
+    let st = mindmap_session::study::study(doc, session.vault(), today, "en", None, branch);
+    if st.cards.is_empty() {
+        return Ok("No learning cards. Topics become learning material with set_study (or \"Zum Lernen vormerken\" in the app).".into());
+    }
+    let mut out = String::new();
+    for c in &st.cards {
+        let _ = writeln!(
+            out,
+            "- [{}] {} (topic id: {}, {})\n  Q: {}\n  A: {}",
+            c.status,
+            c.path,
+            c.node.0,
+            c.kind,
+            one_line(&c.front),
+            one_line(&c.back)
+        );
+    }
+    if !st.proposed.is_empty() {
+        let _ = writeln!(
+            out,
+            "\n{} suggested card(s) wait for the user's decision.",
+            st.proposed.len()
+        );
+    }
+    Ok(out)
+}
+
+fn propose_cards(session: &mut Session, args: &Value) -> Result<String, String> {
+    let doc = session.document();
+    let (sid, node) = locate(doc, need_str(args, "topic")?)?;
+    let n = &doc
+        .sheets
+        .iter()
+        .find(|s| s.id == sid)
+        .expect("located")
+        .nodes[&node];
+    let list = args
+        .get("cards")
+        .and_then(Value::as_array)
+        .filter(|a| !a.is_empty())
+        .ok_or("missing argument 'cards'")?;
+    let mut cards = n.cards.clone();
+    for c in list {
+        let front = c
+            .get("front")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|f| !f.is_empty())
+            .ok_or("every card needs 'front'")?;
+        let back = c
+            .get("back")
+            .and_then(Value::as_str)
+            .unwrap_or_default()
+            .trim();
+        if back.is_empty() && mindmap_session::study::gaps(front).is_empty() {
+            return Err(format!(
+                "card '{front}' has no answer: give 'back', or mark a gap with ==double equals=="
+            ));
+        }
+        cards.push(mindmap_core::Card {
+            id: Uuid::new_v4().simple().to_string(),
+            front: front.to_string(),
+            back: back.to_string(),
+            proposed: true,
+        });
+    }
+    let count = list.len();
+    run(
+        session,
+        Command::SetCards {
+            sheet: sid,
+            node,
+            cards,
+        },
+    )?;
+    Ok(format!(
+        "Suggested {count} card(s). The user decides in the app (tab \"Lernen\") which to keep."
+    ))
+}
+
+fn set_study(session: &mut Session, args: &Value) -> Result<String, String> {
+    let (sid, node) = locate(session.document(), need_str(args, "topic")?)?;
+    let study = args
+        .get("study")
+        .and_then(Value::as_bool)
+        .ok_or("missing argument 'study'")?;
+    run(
+        session,
+        Command::SetStudy {
+            sheet: sid,
+            node,
+            study,
+        },
+    )?;
+    Ok(if study {
+        "Marked as learning material.".into()
+    } else {
+        "No longer learning material.".into()
+    })
 }
 
 // ---------- changing ----------

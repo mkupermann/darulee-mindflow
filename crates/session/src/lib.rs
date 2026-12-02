@@ -44,6 +44,7 @@ pub struct AppCatalog {
 }
 
 pub mod media;
+pub mod study;
 pub mod templates;
 pub mod vault;
 
@@ -967,6 +968,25 @@ fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Val
 }
 
 #[derive(Deserialize)]
+struct StudyParams {
+    today: String,
+    #[serde(default)]
+    locale: String,
+    #[serde(default)]
+    sheet: Option<SheetId>,
+    #[serde(default)]
+    node: Option<NodeId>,
+    /// `rate`: the card key and how well it was known.
+    #[serde(default)]
+    card: String,
+    #[serde(default)]
+    grade: Option<mindmap_core::Grade>,
+    /// `study_export`: where to write the Anki text file.
+    #[serde(default)]
+    path: String,
+}
+
+#[derive(Deserialize)]
 struct RecoverParams {
     file: String,
 }
@@ -1047,6 +1067,9 @@ pub fn catalog() -> AppCatalog {
 /// | `vault_map` `{ name }` | new sheet from a note and its links |
 /// | `vault_from_branch` `{ sheet, node, folder? }` | one note per topic of a branch |
 /// | `save_bundled` `{ path }` | copy with all linked notes embedded |
+/// | `study_cards` `{ today, locale, sheet?, node? }` | cards with their state, mastery per topic, proposed cards |
+/// | `rate` `{ sheet, node, card, grade, today }` | records a repetition |
+/// | `study_export` `{ path, today, locale, sheet?, node? }` | Anki text import file |
 /// | `set_ui_context` | `{ sheet, selection }` – what the user looks at (for assistants) |
 /// | `begin_recording` | `{ extension }` – returns `{ id }` |
 /// | `append_recording` | `{ id, data (base64) }` |
@@ -1102,6 +1125,22 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             let p: VaultParams = params(p)?;
             session.save_bundled(Path::new(&p.path))?;
             Ok(Value::Null)
+        }
+        "study_cards" | "study_export" => {
+            let p: StudyParams = params(p)?;
+            let doc = session.editor.document();
+            let st = study::study(doc, session.vault(), &p.today, &p.locale, p.sheet, p.node);
+            if method == "study_cards" {
+                return Ok(serde_json::to_value(st).expect("serializes"));
+            }
+            let deck = if doc.title.trim().is_empty() {
+                "D'arulee MindMap"
+            } else {
+                doc.title.trim()
+            };
+            std::fs::write(&p.path, study::anki(&st.cards, deck))
+                .map_err(|e| ApiError::new("export_failed", e))?;
+            Ok(serde_json::json!({ "cards": st.cards.len() }))
         }
         "set_ui_context" => {
             session.ui = params(p)?;
@@ -1232,6 +1271,37 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 return Err(ApiError::new("bad_request", "sheet and node missing"));
             };
             session.notes_from_branch(sheet, node, &p.folder)?;
+        }
+        "rate" => {
+            let p: StudyParams = params(p)?;
+            let (Some(sheet), Some(node), Some(grade)) = (p.sheet, p.node, p.grade) else {
+                return Err(ApiError::new(
+                    "bad_request",
+                    "sheet, node and grade are needed",
+                ));
+            };
+            let previous = session
+                .editor
+                .document()
+                .sheets
+                .iter()
+                .find(|s| s.id == sheet)
+                .and_then(|s| s.nodes.get(&node))
+                .ok_or_else(|| ApiError::new("bad_request", "unknown topic"))?
+                .reviews
+                .get(&p.card)
+                .cloned();
+            let review = mindmap_core::learn::rate(previous.as_ref(), grade, &p.today)
+                .ok_or_else(|| ApiError::new("bad_request", "today must be YYYY-MM-DD"))?;
+            session.execute(
+                Command::SetReview {
+                    sheet,
+                    node,
+                    card: p.card,
+                    review: Some(review),
+                },
+                None,
+            )?;
         }
         "recover" => {
             let p: RecoverParams = params(p)?;

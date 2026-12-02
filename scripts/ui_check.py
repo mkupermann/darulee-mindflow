@@ -188,6 +188,14 @@ def main() -> int:
         notes_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[learn] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[learn] {e}"))
+        learn_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1260,6 +1268,119 @@ def notes_scenario(page, errors):
     doc = doc.get("document", doc)
     notes = {n["text"]: (n.get("note"), n.get("note_ref")) for s in doc["sheets"] for n in s["nodes"].values()}
     check(notes["Projekt Alpha"] == ("Start im Januar", None) and notes["Mittelstand"] == ("Fertigung und Handel", None), "export as one file embeds the notes")
+
+
+def learn_scenario(page, errors):
+    import tempfile
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[learn] {what}")
+
+    out = Path(tempfile.mkdtemp(prefix="mindmap-learn-"))
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    sh = core_state(page)["document"]["sheets"][0]
+    root = sh["roots"][0]
+    ids = ["00000000-0000-4000-8000-00000000000%d" % i for i in (1, 2, 3)]
+    page.evaluate(
+        """([s, r, ids]) => fetch('http://127.0.0.1:5174/rpc', {method:'POST', body: JSON.stringify({method:'execute', params:{command:{type:'batch', commands:[
+          {type:'set_node_text', sheet:s, node:r, text:'Vertrieb'},
+          {type:'add_node', sheet:s, node:ids[0], parent:r, index:0, text:'Akquise', position:{x:0,y:0}},
+          {type:'add_node', sheet:s, node:ids[1], parent:r, index:1, text:'Angebot', position:{x:0,y:0}},
+          {type:'add_node', sheet:s, node:ids[2], parent:r, index:2, text:'Abschluss', position:{x:0,y:0}},
+          {type:'set_note', sheet:s, node:ids[0], note:'Erstkontakt per ==Telefon==.'},
+        ]}}})})""",
+        [sh["id"], root, ids],
+    )
+    page.wait_for_function("[...document.querySelectorAll('[data-node]')].some(n => n.textContent.includes('Abschluss'))", timeout=6000)
+    page.wait_for_timeout(500)
+
+    # Mark for learning from the context menu; the tab shows what is new.
+    node_by_text(page, "Vertrieb").click(button="right")
+    page.get_by_role("menuitem", name="Zum Lernen vormerken").click()
+    page.wait_for_selector(".learn-panel")
+    page.wait_for_function("document.querySelector('.learn-counts')?.textContent.includes('3 neu')", timeout=5000)
+    check(True, "marking a topic makes cards from subtopics, note and marked gap (3 new)")
+
+    # An own card for the selected topic.
+    node_by_text(page, "Angebot").click()
+    page.get_by_label("Frage oder Lückentext").fill("Wie lange gilt ein Angebot?")
+    page.get_by_label("Antwort", exact=True).fill("30 Tage")
+    page.get_by_role("button", name="Karte hinzufügen").click()
+    page.wait_for_function("document.querySelector('.learn-counts')?.textContent.includes('4 neu')", timeout=5000)
+    check(page.locator("[data-section=topic-cards] .learn-card").count() == 1, "own question card added")
+    page.screenshot(path=str(OUT / "learn-01-panel.png"))
+
+    # Session: the subtopics are hidden on the map until revealed.
+    page.get_by_role("button", name="Lernen starten").click()
+    page.wait_for_selector(".learn-session")
+    page.wait_for_timeout(500)
+    check("Welche Unterthemen" in page.locator(".learn-front").inner_text() and node_by_text(page, "Akquise").count() == 0, "asking for subtopics hides them on the map")
+    page.screenshot(path=str(OUT / "learn-02-question.png"))
+    page.keyboard.press("Space")
+    page.wait_for_timeout(400)
+    check(page.locator(".learn-back li").count() == 3 and page.locator(".learn-back li").first.inner_text().strip() == "Akquise" and node_by_text(page, "Akquise").count() == 1, "revealing shows the numbered order and the branch again")
+    page.keyboard.press("3")
+    page.wait_for_function("document.querySelector('.learn-front')?.textContent.includes('Akquise')", timeout=5000)
+    page.keyboard.press("Space")
+    page.keyboard.press("1")
+    page.wait_for_function("document.querySelector('.learn-front')?.textContent.includes('Was fehlt')", timeout=5000)
+    check("[ … ]" in page.locator(".learn-front").inner_text(), "marked passage is asked as a gap")
+    page.keyboard.press("Space")
+    check(page.locator(".learn-back").inner_text().strip() == "Telefon", "the gap's answer")
+    page.keyboard.press("4")
+    page.wait_for_function("document.querySelector('.learn-front')?.textContent.includes('Wie lange')", timeout=5000)
+    page.keyboard.press("Space")
+    page.keyboard.press("3")
+    # The forgotten card comes back before the session ends.
+    page.wait_for_function("document.querySelector('.learn-front')?.textContent.includes('Was weißt du')", timeout=5000)
+    check(True, "a forgotten card is asked again in the same session")
+    page.keyboard.press("Space")
+    page.keyboard.press("3")
+    page.wait_for_selector(".learn-done")
+    nodes = core_state(page)["document"]["sheets"][0]["nodes"]
+    r = nodes[root]["reviews"]["children"]
+    check(r["interval"] == 1 and nodes[ids[0]]["reviews"]["gap:0"]["interval"] == 4 and nodes[ids[0]]["reviews"]["topic"]["reps"] == 1, "ratings are scheduled (good 1 day, easy 4 days, forgotten then known)")
+    page.get_by_role("button", name="Lernen beenden").last.click()
+    page.wait_for_function("document.querySelector('.learn-counts')?.textContent.includes('0 fällig')", timeout=5000)
+    check("Für heute erledigt" in page.locator(".learn-start").inner_text(), "nothing left for today")
+
+    # Mastery on the map.
+    page.get_by_label("Wissensstand auf der Map zeigen").check()
+    page.wait_for_selector(".mastery-mark")
+    check(page.locator(".mastery-mark.shaky").count() >= 2, "mastery dots on the topics")
+    page.screenshot(path=str(OUT / "learn-03-mastery.png"))
+
+    # A suggestion by an assistant waits for a decision.
+    import json as _json, urllib.request
+    def tool(name, args):
+        msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
+        req = urllib.request.Request("http://127.0.0.1:5174/mcp", data=_json.dumps(msg).encode(), headers={"content-type": "application/json"})
+        return _json.loads(urllib.request.urlopen(req).read())["result"]
+    tool("propose_cards", {"topic": ids[2], "cards": [{"front": "Wer unterschreibt?", "back": "Zwei Personen"}]})
+    page.wait_for_selector("[data-section=proposed] .learn-card", timeout=6000)
+    page.locator("[data-section=proposed]").get_by_role("button", name="Übernehmen").click()
+    page.wait_for_function("document.querySelector('.learn-counts')?.textContent.includes('1 neu')", timeout=5000)
+    check(page.locator("[data-section=proposed]").count() == 0, "accepted suggestion becomes a card")
+
+    # Export: Anki text and fold cards as PDF.
+    page.once("dialog", lambda d: d.accept(str(out / "karten.txt")))
+    page.get_by_role("button", name="Für Anki").click()
+    for _ in range(50):
+        if (out / "karten.txt").exists():
+            break
+        page.wait_for_timeout(100)
+    anki = (out / "karten.txt").read_text()
+    check(anki.startswith("#separator:tab") and "Wer unterschreibt?\tZwei Personen" in anki, "Anki import file written")
+    page.once("dialog", lambda d: d.accept(str(out / "karten.pdf")))
+    page.get_by_role("button", name="PDF zum Falten").click()
+    for _ in range(80):
+        if (out / "karten.pdf").exists():
+            break
+        page.wait_for_timeout(100)
+    check((out / "karten.pdf").read_bytes().startswith(b"%PDF"), "cards as PDF written")
 
 
 if __name__ == "__main__":

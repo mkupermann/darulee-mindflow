@@ -123,6 +123,7 @@ export const api = {
   /** Any call that answers with data instead of the document (note folder). */
   call: <T>(method: string, params: unknown = null) => rpc<T>(method, params),
   saveBundled: (path: string) => rpc<null>('save_bundled', { path }),
+  rate: (params: { sheet: string; node: string; card: string; grade: string; today: string }) => rpc('rate', params),
   autosave: () => rpc<{ written: boolean }>('autosave'),
   recoveryList: () => rpc<RecoveryEntry[]>('recovery_list'),
   recover: (file: string) => rpc('recover', { file }),

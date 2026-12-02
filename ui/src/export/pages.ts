@@ -62,7 +62,7 @@ function inner(svg: string): string {
   return svg.slice(svg.indexOf('>') + 1, svg.lastIndexOf('</svg>'))
 }
 
-function textEl(x: number, y: number, s: string, size: number, opts: { weight?: number; fill?: string; anchor?: string; italic?: boolean } = {}) {
+export function textEl(x: number, y: number, s: string, size: number, opts: { weight?: number; fill?: string; anchor?: string; italic?: boolean } = {}) {
   return `<text x="${x.toFixed(2)}" y="${y.toFixed(2)}" font-family='${FAMILY}' font-size="${size}" font-weight="${opts.weight ?? 400}" font-variation-settings="'wght' ${opts.weight ?? 400}"${opts.italic ? ' font-style="italic"' : ''} fill="${opts.fill ?? '#1f2328'}"${opts.anchor ? ` text-anchor="${opts.anchor}"` : ''}>${esc(s)}</text>`
 }
 

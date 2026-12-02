@@ -135,8 +135,16 @@
 - MCP: `list_notes`, `read_note`, `write_note`.
 - Tests: Sitzung +3 (Vault), MCP +1, Vitest +3, Ende-zu-Ende +11 (insgesamt 144).
 
+### Lernfunktion (2026-12-02)
+- Reiter „Lernen“: fällig/neu/später, Umfang, Zweige mischen, Sitzung starten, Wissensstand auf der Map, Vorschläge des Assistenten, eigene Karten am Thema, Export.
+- „Zum Lernen vormerken“ im Kontextmenü und über ⌘K; Karten aus Notiz, Unterthemen, `==Lücken==` und eigenen Karten.
+- Sitzung unter der Map mit Tastatur (Leertaste aufdecken, 1–4 bewerten, Esc beenden); Abfragen der Unterthemen direkt auf der Map; Erklärung aufnehmen.
+- MCP: drei Werkzeuge; Export für Anki (Textimport) und PDF-Faltkarten.
+- Nebenbei behoben: Die Werkzeugleiste wurde breiter als das Fenster (Seite ließ sich seitlich verschieben); Titel, Status und Suche geben jetzt nach.
+- Tests: Kern +3, Sitzung +2, MCP +1, Vitest +3, Ende-zu-Ende +13 (insgesamt 157).
+
 ## Als Nächstes
-1. Lernfunktion (Meilenstein 10, Konzept mit dem Auftraggeber besprochen); Lernkarten können jetzt auf den Notizdateien aufbauen.
+1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).
 3. Offene Usability-Befunde (Werkzeugleiste beschriften, WYSIWYG-Notizen), Dateizuordnung `.mindmap` im Finder, Signierung/Notarisierung der Pakete.
 
@@ -148,6 +156,8 @@
 - keine
 
 ## Nicht geprüft
+- Anki-Import nicht in Anki selbst ausprobiert (nicht installiert); die Datei folgt dem dokumentierten Textimport. PDF-Faltkarten nicht ausgedruckt.
+- Lernplan nur mit simulierten Tagen in Tests geprüft, nicht über echte Wochen.
 - Notizordner mit einem echten Obsidian-Vault nicht ausprobiert (nur mit selbst angelegten Dateien); Ordnerauswahl der echten App nicht durchgeklickt. Änderungen an Dateien von außen (Obsidian, Cloud-Abgleich) werden erst beim erneuten Öffnen der Notiz bzw. der Liste gesehen, es gibt keine Dateiüberwachung und keine Konflikterkennung.
 - Installationspakete für Windows und Linux nicht gebaut (nur Workflow geschrieben, nicht ausgeführt). Das macOS-Paket ist nicht signiert und nicht notarisiert; Gatekeeper warnt beim ersten Öffnen.
 - Bearbeiten in der Oberfläche mit 5.000 Themen nicht als Ganzes gemessen (nur Kernaufrufe und Bildrate); spürbare Verzögerung je Änderung ist zu erwarten.
