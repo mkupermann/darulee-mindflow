@@ -1,5 +1,5 @@
-import { useId, type ReactNode } from 'react'
-import { rgbHex } from '../canvas/color'
+import { createContext, useContext, useId, useRef, useState, type ReactNode } from 'react'
+import { css, rgbHex } from '../canvas/color'
 import { t } from '../i18n'
 import { MIXED, type Shared } from './formatting'
 
@@ -46,23 +46,85 @@ interface ColorProps {
   label: string
 }
 
-/** Colour well; keeps the current alpha when a new colour is picked. */
+/** Colours of the document's colour scheme, offered before the free colour picker. */
+export const PaletteContext = createContext<string[]>([])
+
+const RECENT_KEY = 'recentColors'
+function recentColors(): string[] {
+  try {
+    const stored = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]')
+    return Array.isArray(stored) ? stored.filter((c) => /^#[0-9a-f]{8}$/i.test(c)).slice(0, 8) : []
+  } catch {
+    return []
+  }
+}
+function rememberColor(color: string) {
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([color, ...recentColors().filter((c) => c !== color)].slice(0, 8)))
+  } catch {
+    // Without storage there are simply no recent colours.
+  }
+}
+
+/**
+ * Colour well with the scheme's colours and the last used ones. A picked colour
+ * is applied exactly as picked (opaque), whatever transparency the preset had.
+ */
 export function ColorInput({ value, onChange, branch, label }: ColorProps) {
   const mixed = value === MIXED
   const current = typeof value === 'string' ? value : undefined
-  const alphaHex = current && current.length === 9 ? current.slice(7) : 'ff'
-  const transparent = alphaHex === '00'
+  const transparent = !!current && current.length === 9 && current.slice(7) === '00'
+  const scheme = useContext(PaletteContext)
+  const [open, setOpen] = useState(false)
+  const picked = useRef<string | null>(null)
+  const choose = (c: string) => {
+    rememberColor(c)
+    onChange(c)
+    setOpen(false)
+  }
+  const swatches = (colors: string[], title: string) =>
+    colors.length > 0 && (
+      <div className="palette-row" role="group" aria-label={title}>
+        <small>{title}</small>
+        {colors.map((c) => (
+          <button key={c} className="palette-color" style={{ background: css(c) }} title={c.slice(0, 7)} aria-label={`${label}: ${c.slice(0, 7)}`} onClick={() => choose(c)} />
+        ))}
+      </div>
+    )
   return (
     <div className="color-input">
       <label className={`swatch ${mixed ? 'mixed' : ''} ${transparent ? 'transparent' : ''}`} title={mixed ? t('format.mixed') : current}>
-        <span style={{ background: mixed || !current ? undefined : current }} />
+        <span style={{ background: mixed || !current ? undefined : css(current) }} />
         <input
           type="color"
           aria-label={label}
           value={rgbHex(current)}
-          onChange={(e) => onChange(`${e.target.value}${transparent ? 'ff' : alphaHex}`)}
+          onChange={(e) => {
+            picked.current = `${e.target.value}ff`
+            onChange(picked.current)
+          }}
+          onBlur={() => {
+            if (picked.current) rememberColor(picked.current)
+            picked.current = null
+          }}
         />
       </label>
+      <button className="mini palette-toggle" aria-expanded={open} aria-label={`${label}: ${t('format.palette')}`} title={t('format.palette')} onClick={() => setOpen((o) => !o)}>
+        ▾
+      </button>
+      {open && (
+        <div
+          className="palette-pop"
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return
+            e.stopPropagation()
+            setOpen(false)
+          }}
+        >
+          {swatches(scheme, t('format.paletteScheme'))}
+          {swatches(recentColors(), t('format.paletteRecent'))}
+        </div>
+      )}
       {branch && (
         <button className="mini" onClick={() => onChange('branch')} title={t('format.branchColor')}>
           {t('format.branchColor')}
@@ -98,6 +160,7 @@ export function NumberInput({ value, onChange, onDone, min, max, step = 1, label
         min={min}
         max={max}
         step={step}
+        title={`${min} – ${max}`}
         placeholder={mixed ? '—' : undefined}
         value={mixed || value === undefined ? '' : Math.round(value * 100) / 100}
         onChange={(e) => {
@@ -153,6 +216,8 @@ export function Select<T extends string | number>({ value, options, onChange, la
       }}
     >
       {mixed && <option value="">{t('format.mixed')}</option>}
+      {/* A value outside the list (from the colour scheme) is shown as it is, not as the first entry. */}
+      {!mixed && value !== undefined && !options.some((o) => o.value === value) && <option value={String(value)}>{String(value)}</option>}
       {options.map((o) => (
         <option key={String(o.value)} value={String(o.value)}>
           {o.label}

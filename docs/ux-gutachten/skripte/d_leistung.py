@@ -37,11 +37,14 @@ with sync_playwright() as p:
         snap = page.evaluate("[...document.querySelectorAll('[data-node]')].map(g => g.getAttribute('transform')).join('|')"); t0 = time.perf_counter(); lay.select_option(label=opt)
         page.wait_for_function("v => [...document.querySelectorAll('[data-node]')].map(g => g.getAttribute('transform')).join('|') !== v", arg=snap, timeout=8000); times["Layoutwechsel"].append(time.perf_counter() - t0); page.wait_for_timeout(1200)
     page.get_by_role("tab", name="Thema").click(); page.get_by_role("button", name="An Fenster anpassen (⇧1)").click(); page.wait_for_timeout(900)
-    for name in ("Arbeitspaket 1", "Arbeitspaket 2", "Arbeitspaket 4"):
-        nd = node(page, name)
-        bb = nd.bounding_box()
-        if not bb or bb["x"] < 0 or bb["y"] < 50 or bb["x"] > 1050 or bb["y"] > 820: continue
-        t0 = time.perf_counter(); nd.click(); page.wait_for_function("t => (document.querySelector('.side-body h2')||{}).textContent === t", arg=name, timeout=5000); times["Auswahl→Seitenleiste"].append(time.perf_counter() - t0)
+    for idx in (10, 40, 90):
+        nd = page.locator("[data-node]").nth(idx); bb = nd.bounding_box()
+        if not bb: continue
+        old = page.locator(".side-body h2").first.inner_text() if page.locator(".side-body h2").count() else ""
+        t0 = time.perf_counter(); page.mouse.click(bb["x"] + bb["width"]/2, bb["y"] + bb["height"]/2)
+        try:
+            page.wait_for_function("t => document.querySelector('.side-body h2') && document.querySelector('.side-body h2').textContent !== t", arg=old, timeout=3000); times["Auswahl→Seitenleiste"].append(time.perf_counter() - t0)
+        except Exception: print("   Auswahl bei 13 % Zoom traf kein Thema (idx %d, Größe %.0f×%.0f px)" % (idx, bb["width"], bb["height"]))
     for k, v in times.items(): print(f"{k}: n={len(v)} median={statistics.median(v)*1000:.0f} ms max={max(v)*1000:.0f} ms" if v else f"{k}: keine Messung")
     # pan frame time: wheel events, measure rAF intervals
     fr = page.evaluate("""async () => { const ts = []; let run = true; const tick = t => { ts.push(t); if (run) requestAnimationFrame(tick) }; requestAnimationFrame(tick);

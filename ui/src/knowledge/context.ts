@@ -16,6 +16,8 @@ export interface KnowledgeCtx {
   linkNote?: (node: string) => void
   /** A note folder is open. */
   hasVault?: boolean
+  /** Opens the person directory. */
+  showPeople?: () => void
 }
 
 /** Where a node lives, across all sheets. */

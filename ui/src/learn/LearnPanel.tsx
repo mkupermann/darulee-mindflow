@@ -86,7 +86,7 @@ export function LearnPanel({ ctx, sheet, focused, study, scope, onScope, mixed, 
           {t('learn.mixed')}
         </label>
         <button className="mini primary learn-start" disabled={!startable} onClick={onStart}>
-          {startable ? t('learn.start').replace('{count}', String(startable)) : c.later ? t('learn.doneToday') : t('learn.nothing')}
+          {startable ? t(startable === 1 ? 'learn.startOne' : 'learn.start').replace('{count}', String(startable)) : c.later ? t('learn.doneToday') : t('learn.nothing')}
         </button>
         {!study?.cards.length && <p className="muted small">{t('learn.howto')}</p>}
         <label className="export-check">

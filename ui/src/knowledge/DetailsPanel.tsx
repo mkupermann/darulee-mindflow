@@ -40,6 +40,20 @@ export function DetailsPanel({ ctx, nodeId, frameId, ...media }: { ctx: Knowledg
   return <NodeDetails key={node.id} ctx={ctx} node={node} {...media} />
 }
 
+/**
+ * A full address for what was typed, or null when it is neither a web
+ * address, an e-mail address nor an address with a scheme (file:, tel:, …).
+ */
+export function linkAddress(input: string): string | null {
+  const u = input.trim()
+  if (!u || /\s/.test(u)) return null
+  if (/^[a-z][a-z0-9+.-]*:\S+$/i.test(u)) return u
+  if (isEmail(u)) return `mailto:${u}`
+  return /^[^/@]+\.[^/.@]{2,}(\/.*)?$/.test(u) || /^localhost(:\d+)?(\/.*)?$/.test(u) ? `https://${u}` : null
+}
+
+export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)
+
 function FrameDetails({ ctx, frameId }: { ctx: KnowledgeCtx; frameId: string }) {
   const f = ctx.sheet.frames[frameId]
   return (
@@ -78,6 +92,16 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
   const [noteDraft, setNoteDraft] = useState<string | null>(null)
   const [tagInput, setTagInput] = useState('')
   const [url, setUrl] = useState('')
+  const [urlInvalid, setUrlInvalid] = useState(false)
+  const [dateInvalid, setDateInvalid] = useState(false)
+  /** Dates are checked here, so the field can say what is wrong instead of jumping back. */
+  const setDate = (key: 'start' | 'due', value: string) => {
+    const other = key === 'start' ? node.task?.due : node.task?.start
+    const [start, due] = key === 'start' ? [value, other] : [other, value]
+    if (start && due && start > due) return setDateInvalid(true)
+    setDateInvalid(false)
+    patchTask({ [key]: value || null })
+  }
   const [linkSearch, setLinkSearch] = useState('')
   const [lightbox, setLightbox] = useState<Attachment | null>(null)
   const [dragOver, setDragOver] = useState(false)
@@ -289,12 +313,17 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
             </label>
             <label className="field">
               <span>{t('details.start')}</span>
-              <input type="date" value={node.task.start ?? ''} max={node.task.due ?? undefined} onChange={(e) => patchTask({ start: e.target.value || null })} />
+              <input type="date" value={node.task.start ?? ''} max={node.task.due ?? undefined} aria-invalid={dateInvalid || undefined} onChange={(e) => setDate('start', e.target.value)} />
             </label>
             <label className="field">
               <span>{t('details.due')}</span>
-              <input type="date" value={node.task.due ?? ''} min={node.task.start ?? undefined} onChange={(e) => patchTask({ due: e.target.value || null })} />
+              <input type="date" value={node.task.due ?? ''} min={node.task.start ?? undefined} aria-invalid={dateInvalid || undefined} onChange={(e) => setDate('due', e.target.value)} />
             </label>
+            {dateInvalid && (
+              <p className="field-error span2" role="alert">
+                {t('details.dateOrder')}
+              </p>
+            )}
             <label className="field span2">
               <span>
                 {t('details.progress')} {node.task.progress ?? 0} %
@@ -318,7 +347,16 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
           {node.people.map((id) => personChip(id, () => setPeople((people) => people.filter((x) => x !== id))))}
           {personPicker(node.people, (id) => setPeople((people) => (people.includes(id) ? people : [...people, id])), t('details.addPerson'))}
         </div>
-        {!people.length && <p className="muted small">{t('details.noPeople')}</p>}
+        {!people.length && (
+          <p className="muted small">
+            {t('details.noPeople')}{' '}
+            {ctx.showPeople && (
+              <button className="link" onClick={ctx.showPeople}>
+                {t('details.openPeople')}
+              </button>
+            )}
+          </p>
+        )}
       </section>
 
       <section data-section="links">
@@ -362,16 +400,31 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
             e.preventDefault()
             const u = url.trim()
             if (!u) return
-            const full = /^[a-z]+:/i.test(u) ? u : u.includes('@') ? `mailto:${u}` : `https://${u}`
+            const full = linkAddress(u)
+            if (!full) return setUrlInvalid(true)
             addLink({ type: 'url', url: full }, '')
             setUrl('')
           }}
         >
-          <input aria-label={t('details.addUrl')} placeholder={t('details.addUrl')} value={url} onChange={(e) => setUrl(e.target.value)} />
-          <button className="mini" type="submit">
+          <input
+            aria-label={t('details.addUrl')}
+            placeholder={t('details.addUrl')}
+            value={url}
+            aria-invalid={urlInvalid || undefined}
+            onChange={(e) => {
+              setUrl(e.target.value)
+              setUrlInvalid(false)
+            }}
+          />
+          <button className="mini" type="submit" aria-label={t('details.addUrl')}>
             +
           </button>
         </form>
+        {urlInvalid && (
+          <p className="field-error" role="alert">
+            {t('details.urlInvalid')}
+          </p>
+        )}
         <input className="full" aria-label={t('details.linkTopic')} placeholder={t('details.linkTopic')} value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)} />
         {linkCandidates.length > 0 && (
           <ul className="candidates">

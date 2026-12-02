@@ -1,14 +1,17 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { newId } from '../api'
 import type { Person } from '../generated/Person'
 import { t } from '../i18n'
 import { initials, personColor, removePersonCommand, type KnowledgeCtx } from './context'
+import { isEmail } from './DetailsPanel'
 
 /** The document's person directory. */
 export function PeoplePanel({ ctx, onShowTasks }: { ctx: KnowledgeCtx; onShowTasks: (name: string) => void }) {
   const { doc, exec } = ctx
   const [name, setName] = useState('')
   const [open, setOpen] = useState<string | null>(null)
+  const [badEmail, setBadEmail] = useState(false)
+  const nameRef = useRef<HTMLInputElement>(null)
   const people = Object.values(doc.people).sort((a, b) => a.name.localeCompare(b.name))
 
   const count = (id: string) => {
@@ -26,20 +29,21 @@ export function PeoplePanel({ ctx, onShowTasks }: { ctx: KnowledgeCtx; onShowTas
         onSubmit={(e) => {
           e.preventDefault()
           const n = name.trim()
-          if (!n) return
+          // Nothing typed yet: show where the name goes instead of doing nothing.
+          if (!n) return nameRef.current?.focus()
           exec({ type: 'add_person', person: { id: newId(), name: n, email: '', role: '', color: '' } })
           setName('')
         }}
       >
-        <input aria-label={t('people.new')} placeholder={t('people.new')} value={name} onChange={(e) => setName(e.target.value)} />
-        <button className="mini" type="submit">
+        <input ref={nameRef} aria-label={t('people.new')} placeholder={t('people.new')} value={name} onChange={(e) => setName(e.target.value)} />
+        <button className="mini" type="submit" aria-label={t('people.add')} title={t('people.add')}>
           +
         </button>
       </form>
       <ul className="people-list">
         {people.map((p) => (
           <li key={p.id}>
-            <button className="person-row" onClick={() => setOpen(open === p.id ? null : p.id)} aria-expanded={open === p.id}>
+            <button className="person-row" onClick={() => (setBadEmail(false), setOpen(open === p.id ? null : p.id))} aria-expanded={open === p.id}>
               <i style={{ background: personColor(p.id, p.color) }}>{initials(p.name)}</i>
               <span>
                 {p.name}
@@ -56,8 +60,21 @@ export function PeoplePanel({ ctx, onShowTasks }: { ctx: KnowledgeCtx; onShowTas
                       key={p[k]}
                       defaultValue={p[k]}
                       type={k === 'email' ? 'email' : 'text'}
-                      onBlur={(e) => e.target.value.trim() !== p[k] && (k !== 'name' || e.target.value.trim()) && update(p, { [k]: e.target.value.trim() })}
+                      aria-invalid={(k === 'email' && badEmail) || undefined}
+                      onBlur={(e) => {
+                        const v = e.target.value.trim()
+                        if (k === 'email') {
+                          setBadEmail(!!v && !isEmail(v))
+                          if (v && !isEmail(v)) return
+                        }
+                        if (v !== p[k] && (k !== 'name' || v)) update(p, { [k]: v })
+                      }}
                     />
+                    {k === 'email' && badEmail && (
+                      <small className="field-error" role="alert">
+                        {t('people.emailInvalid')}
+                      </small>
+                    )}
                   </label>
                 ))}
                 <label className="field">

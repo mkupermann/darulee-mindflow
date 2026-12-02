@@ -61,6 +61,7 @@ import type { DocState } from './generated/DocState'
 import type { Node } from './generated/Node'
 import type { Sheet } from './generated/Sheet'
 import { createStore, useStore } from './store'
+import { copyBranches, outlineToClip, parseOutline, pasteBranches, type Clip } from './clipboard'
 import { locale, translate, type MessageKey } from './i18n'
 import { deleteSelection, indexAfter, moveNodes, previewAddNode, reparentOnly, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
 
@@ -72,11 +73,22 @@ type Editing =
 
 interface Toast {
   id: number
+  kind: 'info' | 'error'
   message: string
   detail?: string
-  /** Informational toasts (not errors) may offer one action, e.g. undo. */
+  /** One action, e.g. undo. */
   info?: { action: string; run: () => void }
 }
+
+/** What the core says when it refuses a change, and the message that explains it. */
+const REJECTIONS: [RegExp, MessageKey][] = [
+  [/start must not be after due/, 'reject.dateOrder'],
+  [/dates must be/, 'reject.date'],
+  [/priority must be/, 'reject.priority'],
+  [/progress must be/, 'reject.progress'],
+  [/tag/, 'reject.tags'],
+  [/colour/, 'reject.colour'],
+]
 
 const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey
 const ZOOM_STEP = 1.25
@@ -144,6 +156,7 @@ export default function App() {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [detailsFocus, setDetailsFocus] = useState<DetailsFocus | null>(null)
   const [copied, setCopied] = useState<CopiedFormat | null>(null)
+  const [clip, setClip] = useState<Clip | null>(null)
   const [newMenu, setNewMenu] = useState(false)
   const [routes, setRoutes] = useState<Record<string, Point[]>>({})
   const [view, setView] = useState<'map' | 'outline'>('map')
@@ -182,23 +195,31 @@ export default function App() {
       : { nodes, edges, frames }
   }, [sheet, rawSelection])
 
-  const toast = useCallback((message: string, detail?: string, info?: Toast['info']) => {
+  const notify = useCallback((kind: Toast['kind'], message: string, detail?: string, info?: Toast['info']) => {
     const id = Date.now() + Math.random()
-    setToasts((ts) => [...ts, { id, message, detail, info }])
-    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), info ? 6000 : 7000)
+    // The same message again replaces the earlier one; at most three are shown.
+    setToasts((ts) => [...ts.filter((x) => x.message !== message), { id, kind, message, detail, info }].slice(-3))
+    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), kind === 'error' ? 9000 : 6000)
   }, [])
+  /** A neutral hint (done, copied, exported). */
+  const toast = useCallback((message: string, detail?: string, info?: Toast['info']) => notify('info', message, detail, info), [notify])
+  /** Something did not work. */
+  const warn = useCallback((message: string, detail?: string) => notify('error', message, detail), [notify])
 
   const report = useCallback(
     (error: unknown) => {
       if (error instanceof RpcError) {
         const key = `error.${error.code}` as MessageKey
         const known = translate('en', key) !== undefined
-        toast(known ? t(key) : t('error.generic'), error.detail)
+        // A refused change is explained in the user's language where the reason is known.
+        const reason = error.code === 'command_rejected' ? REJECTIONS.find(([pattern]) => pattern.test(error.detail))?.[1] : undefined
+        if (reason) warn(t(reason))
+        else warn(known ? t(key) : t('error.generic'), error.detail)
       } else {
-        toast(t('error.generic'), String(error))
+        warn(t('error.generic'), String(error))
       }
     },
-    [toast],
+    [warn],
   )
 
   // Topics shown before the core confirmed them. Answers to earlier commands
@@ -615,13 +636,75 @@ export default function App() {
     showDocument(await apply(() => api.newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), template, locale)))
   }
 
+  // ----- clipboard: copy, cut, paste and duplicate topics -----
+
+  const copyTopics = (cut = false) => {
+    if (!sheet || !selection.nodes.length) return
+    const taken = copyBranches(sheet, selection.nodes)
+    if (!taken) return
+    setClip(taken)
+    // Other programs get the branch as an indented list.
+    navigator.clipboard?.writeText(taken.text).catch(() => {})
+    const count = taken.branches.flat().length
+    if (cut) removeSelected()
+    else toast(`${count} ${count === 1 ? t('clip.copiedOne') : t('clip.copiedMany')}`, undefined, { action: t('clip.paste'), run: () => pasteTopics(taken) })
+  }
+
+  /** Inserts branches below the selected topic; `beside` puts them next to their originals. */
+  const pasteTopics = async (content: Clip | null = clip, beside = false) => {
+    if (!sheet || !scene || !content) return
+    const diagram = sheet.kind !== 'mindmap'
+    const first = content.branches[0][0]
+    // Diagram elements keep their container; topics go below the selected topic.
+    const parent = diagram || beside ? (first.parent && sheet.nodes[first.parent] ? first.parent : null) : focused
+    const siblings = parent ? sheet.nodes[parent].children : sheet.roots
+    const index = beside && siblings.includes(first.id) ? siblings.indexOf(content.branches[content.branches.length - 1][0].id) + 1 : siblings.length
+    const original = (n: Node) => sheet.nodes[n.id]?.position ?? n.position
+    const place = (root: Node, nth: number): Vec => {
+      if (diagram || (beside && sheet.layout === 'free')) return { x: original(root).x + 24, y: original(root).y + 24 }
+      const size = scene.nodes.get(root.id) ?? sizeOf(root.text, parent)
+      const at = parent ? placeChild(scene, sheet, parent, size) : { x: viewport.cx, y: viewport.cy }
+      return { x: at.x, y: at.y + nth * (size.h + SIBLING_GAP_Y) }
+    }
+    if (parent && sheet.nodes[parent].collapsed) await exec({ type: 'set_collapsed', sheet: sheet.id, node: parent, collapsed: false })
+    const { command, roots } = pasteBranches(sheet, content, parent, index, place, newId)
+    if (await exec(command)) {
+      setSelection({ nodes: roots, edges: [], frames: [] })
+      return roots.length
+    }
+  }
+
+  const duplicateTopics = () => {
+    if (!sheet || !selection.nodes.length) return
+    const taken = copyBranches(sheet, selection.nodes.filter((id) => sheet.kind !== 'mindmap' || sheet.nodes[id]?.parent))
+    if (taken) pasteTopics(taken, true)
+  }
+
+  /** Text from the clipboard becomes topics: one per line, nested by indentation. */
+  const pasteText = async (text: string) => {
+    const content = outlineToClip(parseOutline(text), newId)
+    if (!content) return
+    const count = content.branches.flat().length
+    if (await pasteTopics(content)) toast(`${count} ${count === 1 ? t('clip.pastedOne') : t('clip.pastedMany')}`, undefined, { action: t('toast.undo'), run: () => apply(api.undo) })
+  }
+
+  /** Paste from a menu: the clipboard is read on request there. */
+  const pasteFromMenu = async () => {
+    const text = await navigator.clipboard?.readText().catch(() => '')
+    if (clip && (!text || text === clip.text)) return void pasteTopics()
+    if (text) return void pasteText(text)
+    toast(t('clip.empty'))
+  }
+
   // ----- formatting -----
 
   const formatTargets = () => (sheet ? targetsFor(sheet, selection.nodes, selection.edges, selection.frames) : [])
 
   const copyFormatNow = () => {
     const [first] = formatTargets()
-    if (sheet && first && first.type !== 'sheet') setCopied(copyFormat(sheet, first))
+    if (!sheet || !first || first.type === 'sheet') return
+    setCopied(copyFormat(sheet, first))
+    toast(t('format.copied'))
   }
 
   const pasteFormatNow = () => {
@@ -912,9 +995,9 @@ export default function App() {
 
   /** Shows the notes, on one note if given; asks for the folder the first time. */
   const openNotes = async (name?: string) => {
-    if (!vault.path && !(await chooseVault())) return
     if (name !== undefined) setCurrentNote(name)
-    await refreshVault()
+    // Without a folder the notes view explains what it is and offers to choose one.
+    if (vault.path) await refreshVault()
     setNotesOpen(true)
   }
 
@@ -1013,7 +1096,7 @@ export default function App() {
   const attachFiles = async (sheetId: string, node: string, files: File[]) => {
     for (const file of files) {
       if (file.size > MAX_FILE) {
-        toast(t('media.tooLarge'), `${file.name}: ${Math.round(file.size / 1024 / 1024)} MB`)
+        warn(t('media.tooLarge'), `${file.name}: ${Math.round(file.size / 1024 / 1024)} MB`)
         continue
       }
       try {
@@ -1031,7 +1114,7 @@ export default function App() {
   /** Records sound, camera or screen and attaches it to `node` when stopped. */
   const record = async (kind: RecordKind, node: string) => {
     if (!sheet || recording) return
-    if (!canRecord(kind)) return toast(t('record.unavailable'))
+    if (!canRecord(kind)) return warn(t('record.unavailable'))
     try {
       const recorder = await startRecording(kind)
       const entry = { recorder, sheet: sheet.id, node }
@@ -1039,9 +1122,9 @@ export default function App() {
       setRecording(entry)
     } catch (error) {
       const name = (error as DOMException)?.name
-      if (name === 'NotAllowedError' || name === 'SecurityError') toast(t('record.denied'), t(`record.deniedHint.${kind}`))
-      else if (name === 'NotFoundError') toast(t('record.noDevice'))
-      else if (String((error as Error)?.message) === 'unsupported') toast(t('record.unavailable'))
+      if (name === 'NotAllowedError' || name === 'SecurityError') warn(t('record.denied'), t(`record.deniedHint.${kind}`))
+      else if (name === 'NotFoundError') warn(t('record.noDevice'))
+      else if (String((error as Error)?.message) === 'unsupported') warn(t('record.unavailable'))
       else report(error)
     }
   }
@@ -1056,7 +1139,7 @@ export default function App() {
         return n ? { type: 'add_attachment', sheet: entry.sheet, node: entry.node, index: n.attachments.length, attachment } : null
       })
       if (done) toast(t('record.saved'))
-      else toast(t('record.topicGone'))
+      else warn(t('record.topicGone'))
     } catch (error) {
       report(error)
     }
@@ -1110,6 +1193,11 @@ export default function App() {
       { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), shortcut: '↵', run: () => addSibling(node) },
       { label: t('menu.edit'), shortcut: 'F2', run: () => startEdit(node) },
       { label: t('menu.frame'), shortcut: '⌘G', run: addFrame },
+      { label: '', separator: true, run: () => {} },
+      { label: t('clip.cut'), shortcut: '⌘X', run: () => copyTopics(true) },
+      { label: t('clip.copy'), shortcut: '⌘C', run: () => copyTopics() },
+      { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
+      { label: t('clip.duplicate'), shortcut: '⌘D', run: duplicateTopics },
       ...(sheet && sheet.layout !== 'free' && n?.pinned
         ? [{ label: t('menu.unpin'), run: () => exec({ type: 'set_pinned', sheet: sheet.id, node, pinned: false }) }]
         : []),
@@ -1122,6 +1210,7 @@ export default function App() {
 
   const canvasMenu = (world: Vec): MenuItem[] => [
     { label: t('menu.newTopicHere'), run: () => createAt(world) },
+    { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
     { label: t('menu.attachHere'), run: () => {
       const input = document.createElement('input')
       input.type = 'file'
@@ -1151,7 +1240,20 @@ export default function App() {
       const target = e.target as HTMLElement
       if (target.closest?.('input, textarea, [contenteditable]')) return
       const files = [...(e.clipboardData?.files ?? [])]
-      if (!files.length || !sheet) return
+      if (!sheet) return
+      if (!files.length) {
+        // Topics copied here, or text from elsewhere (one topic per line).
+        if (view !== 'map' || target.closest?.('button, select, [role=dialog], [role=alertdialog], .notes')) return
+        const text = e.clipboardData?.getData('text/plain') ?? ''
+        if (clip && (!text || text === clip.text)) {
+          e.preventDefault()
+          pasteTopics()
+        } else if (text.trim()) {
+          e.preventDefault()
+          pasteText(text)
+        }
+        return
+      }
       e.preventDefault()
       const named = files.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `${t('media.pasted')} ${new Date().toLocaleString().replace(/[/:]/g, '-')}${i ? `-${i}` : ''}.${f.type.split('/')[1] ?? 'bin'}`, { type: f.type })))
       if (focused) attachFiles(sheet.id, focused, named)
@@ -1162,6 +1264,45 @@ export default function App() {
   })
 
   // ----- keyboard -----
+
+  const focusMap = () => stageRef.current?.querySelector<HTMLElement>('.canvas, .outline textarea')?.focus()
+
+  /** F6 moves the focus between toolbar, map, sidebar and sheet bar. */
+  const cycleRegion = (step: number) => {
+    const regions = ['.toolbar', '.stage', '.sidebar, .side-rail', '.sheetbar'].map((sel) => document.querySelector<HTMLElement>(sel)).filter((el): el is HTMLElement => !!el && el.offsetParent !== null)
+    const active = document.activeElement as HTMLElement | null
+    const at = regions.findIndex((r) => active && active !== document.body && r.contains(active))
+    const current = at < 0 ? regions.findIndex((r) => r.classList.contains('stage')) : at
+    const next = regions[(current + step + regions.length) % regions.length]
+    if (!next) return
+    if (next.classList.contains('stage')) return focusMap()
+    next.querySelector<HTMLElement>('button:not([disabled]), input, select, textarea, [tabindex="0"]')?.focus()
+  }
+
+  const showSheet = (id: string) => {
+    if (!sheet || id === sheet.id) return
+    setFitPending(true)
+    setSheetId(id)
+    setSelection(EMPTY_SELECTION)
+  }
+
+  const stepSheet = (step: number) => {
+    if (!doc || !sheet) return
+    const all = doc.document.sheets
+    const at = all.findIndex((x) => x.id === sheet.id)
+    showSheet(all[(at + step + all.length) % all.length].id)
+  }
+
+  // A click with the mouse does not leave the focus on the button (as in Safari and
+  // the app's own web view), so the keys of the map keep working after a click.
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const active = document.activeElement as HTMLElement | null
+      if (e.detail > 0 && active?.matches('button, [role=tab]') && !active.closest('[role=dialog], [role=alertdialog], [role=menu]')) active.blur()
+    }
+    window.addEventListener('click', onClick)
+    return () => window.removeEventListener('click', onClick)
+  }, [])
 
   useEffect(() => {
     const onKeyDown = async (e: KeyboardEvent) => {
@@ -1194,8 +1335,27 @@ export default function App() {
         setView((v) => (v === 'map' ? 'outline' : 'map'))
         return
       }
+      if (e.key === 'F6') {
+        e.preventDefault()
+        return cycleRegion(e.shiftKey ? -1 : 1)
+      }
+      if (isMod(e) && e.shiftKey && (e.code === 'BracketRight' || e.code === 'BracketLeft')) {
+        e.preventDefault()
+        return stepSheet(e.code === 'BracketRight' ? 1 : -1)
+      }
+      if (e.ctrlKey && (e.key === 'PageDown' || e.key === 'PageUp')) {
+        e.preventDefault()
+        return stepSheet(e.key === 'PageDown' ? 1 : -1)
+      }
       if (target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]')) return
       if (view === 'outline') return
+      // The keys of the map (Tab, Enter, typing, arrows, Delete) act only while the map
+      // has the focus. On a button, Tab moves on and Enter presses it; Escape returns to the map.
+      const onMap = target === document.body || !!target.closest('.canvas')
+      if (!onMap && !isMod(e)) {
+        if (e.key === 'Escape' && !target.closest('[role=menu]')) focusMap()
+        return
+      }
       const editing = editingStore.get()
       if (editing) {
         // Keys typed before the editor has focus (it mounts a moment later) belong to it.
@@ -1223,6 +1383,8 @@ export default function App() {
         if (k === 'z' && !e.shiftKey) return handled(), apply(api.undo)
         if ((k === 'z' && e.shiftKey) || k === 'y') return handled(), apply(api.redo)
         if (k === 'f' && e.shiftKey) return handled(), setPanelOpen((o) => !o)
+        if (!e.altKey && !e.shiftKey && (k === 'c' || k === 'x') && selection.nodes.length) return handled(), copyTopics(k === 'x')
+        if (!e.altKey && !e.shiftKey && k === 'd') return handled(), duplicateTopics()
         if (e.altKey && (k === 'c' || e.code === 'KeyC')) return handled(), copyFormatNow()
         if (e.altKey && (k === 'v' || e.code === 'KeyV')) return handled(), pasteFormatNow()
         if (k === 'b') return handled(), toggleTopicStyle('bold')
@@ -1232,7 +1394,7 @@ export default function App() {
         if (k === 'e') return handled(), setExportOpen(true)
         if (k === 'n' && e.shiftKey) return handled(), void openNotes()
         if (k === 'o') return handled(), openDocument()
-        if (k === 'n') return handled(), newDocument()
+        if (k === 'n') return handled(), setNewMenu(true)
         if (k === 'l') return handled(), connect()
         if (k === 'g') return handled(), addFrame()
         if (k === 'a') {
@@ -1260,9 +1422,12 @@ export default function App() {
 
       switch (e.key) {
         case 'Tab':
+          // Without a selection Tab leaves the map like any other control.
+          if (!focused || e.shiftKey) return
           e.preventDefault()
           return addChild()
         case 'Enter':
+          if (!focused) return
           e.preventDefault()
           return addSibling()
         case 'F2':
@@ -1324,7 +1489,7 @@ export default function App() {
     return <div className="fatal">{t('app.loading')}</div>
   }
 
-  const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl, linkNote: linkTopicToNote, hasVault: !!vault.path }
+  const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl, linkNote: linkTopicToNote, hasVault: !!vault.path, showPeople: () => (setPanelOpen(true), setSideTab('people')) }
 
   const plain = (key: MessageKey) => t(key).replace(/ \(.*\)$/, '').replace(/ …$/, '')
   const actions: Action[] = [
@@ -1375,6 +1540,10 @@ export default function App() {
     { id: 'redo', label: plain('toolbar.redo'), shortcut: '⇧⌘Z', disabled: !doc.can_redo, run: () => apply(api.redo) },
     { id: 'child', label: plain('toolbar.addChild'), shortcut: 'Tab', disabled: !focused, run: () => addChild() },
     { id: 'sibling', label: plain('toolbar.addSibling'), shortcut: '↵', disabled: !focused, run: () => addSibling() },
+    { id: 'copy', label: t('clip.copy'), shortcut: '⌘C', keywords: 'kopieren copy zwischenablage clipboard', disabled: !selection.nodes.length, run: () => copyTopics() },
+    { id: 'cut', label: t('clip.cut'), shortcut: '⌘X', keywords: 'ausschneiden cut zwischenablage clipboard', disabled: !selection.nodes.length, run: () => copyTopics(true) },
+    { id: 'paste', label: t('clip.paste'), shortcut: '⌘V', keywords: 'einfügen paste zwischenablage clipboard liste text', run: pasteFromMenu },
+    { id: 'duplicate', label: t('clip.duplicate'), shortcut: '⌘D', keywords: 'duplizieren verdoppeln duplicate kopie', disabled: !selection.nodes.length, run: duplicateTopics },
     { id: 'note', label: t('menu.addNote'), keywords: 'notiz note', disabled: !focused, run: () => focused && openDetails(focused, 'note') },
     { id: 'rec-audio', label: t('record.menuAudio'), keywords: 'aufnahme ton mikrofon audio record', disabled: !focused || !!recording, run: () => focused && record('audio', focused) },
     { id: 'rec-video', label: t('record.menuVideo'), keywords: 'aufnahme video kamera record camera', disabled: !focused || !!recording, run: () => focused && record('video', focused) },
@@ -1393,6 +1562,9 @@ export default function App() {
     { id: 'fit', label: plain('toolbar.fit'), shortcut: '⇧1', run: fit },
     { id: 'zoom100', label: plain('toolbar.zoomReset'), shortcut: '⌘0', run: () => setViewport((vp) => ({ ...vp, zoom: 1 })) },
     { id: 'sheet', label: t('sheet.add'), run: () => addSheet() },
+    { id: 'sheet-next', label: t('sheet.next'), shortcut: '⇧⌘]', keywords: 'blatt wechseln sheet tab', disabled: doc.document.sheets.length < 2, run: () => stepSheet(1) },
+    { id: 'sheet-prev', label: t('sheet.previous'), shortcut: '⇧⌘[', keywords: 'blatt wechseln sheet tab', disabled: doc.document.sheets.length < 2, run: () => stepSheet(-1) },
+    ...doc.document.sheets.filter((x) => x.id !== sheet.id).map((x) => ({ id: `sheet-go-${x.id}`, label: `${t('sheet.goTo')}: ${x.name}`, keywords: 'blatt wechseln sheet', run: () => showSheet(x.id) })),
     { id: 'sheet-bpmn', label: t('sheet.addBpmn'), keywords: 'bpmn prozess process diagramm', run: () => addSheet('bpmn') },
     { id: 'sheet-archimate', label: t('sheet.addArchimate'), keywords: 'archimate architektur architecture diagramm', run: () => addSheet('archimate') },
     {
@@ -1447,10 +1619,28 @@ export default function App() {
         <div className="group new-group">
           {button('newDoc', 'toolbar.new', () => setNewMenu((o) => !o))}
           {newMenu && catalog && (
-            <div className="menu" role="menu" onPointerLeave={() => setNewMenu(false)}>
+            <div
+              className="menu"
+              role="menu"
+              aria-label={t('newDoc.title')}
+              onPointerLeave={() => setNewMenu(false)}
+              onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setNewMenu(false)}
+              onKeyDown={(e) => {
+                const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')]
+                const at = items.indexOf(document.activeElement as HTMLElement)
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+                } else if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  setNewMenu(false)
+                  focusMap()
+                }
+              }}
+            >
               <div className="menu-title">{t('newDoc.title')}</div>
-              {catalog.document_templates.map((d) => (
-                <button key={d.id} role="menuitem" onClick={() => newDocument(d.id)}>
+              {catalog.document_templates.map((d, i) => (
+                <button key={d.id} role="menuitem" autoFocus={i === 0} onClick={() => newDocument(d.id)}>
                   {locale === 'de' ? d.name_de : d.name_en}
                 </button>
               ))}
@@ -1459,7 +1649,9 @@ export default function App() {
           {button('open', 'toolbar.open', openDocument)}
           {button('save', 'toolbar.save', () => saveDocument())}
           {button('export', 'toolbar.export', () => setExportOpen(true))}
-          {button('note', 'toolbar.notes', () => (notesOpen ? setNotesOpen(false) : openNotes()))}
+          <button className={`tool ${notesOpen ? 'on' : ''}`} title={t('toolbar.notes')} aria-label={t('toolbar.notes')} aria-pressed={notesOpen} onClick={() => (notesOpen ? setNotesOpen(false) : openNotes())}>
+            <Icon name="note" />
+          </button>
         </div>
         <div className="group">
           {button('undo', 'toolbar.undo', () => apply(api.undo), !doc.can_undo)}
@@ -1517,7 +1709,11 @@ export default function App() {
             if (e.target.value !== doc.document.title) exec({ type: 'set_document_title', title: e.target.value })
           }}
         />
-        <span className={`save-state ${doc.dirty ? 'dirty' : ''}`} role="status" title={[doc.path, savedAt && savedAt.toLocaleTimeString()].filter(Boolean).join(' · ')}>
+        <span
+          className={`save-state ${doc.dirty ? 'dirty' : ''}`}
+          role="status"
+          title={[doc.dirty && !(doc.path && autosaveFile) ? t('save.unsavedHint') : '', doc.path, savedAt && savedAt.toLocaleTimeString()].filter(Boolean).join(' · ')}
+        >
           {!doc.dirty
             ? doc.path
               ? t('save.saved')
@@ -1555,7 +1751,21 @@ export default function App() {
           onClose={() => setNotesOpen(false)}
         />
       )}
-      <main className="stage" ref={stageRef} style={notesOpen && vault.path ? { display: 'none' } : undefined}>
+      {notesOpen && !vault.path && (
+        <section className="notes-empty" aria-label={t('notes.open')}>
+          <h2>{t('notes.emptyTitle')}</h2>
+          <p>{t('notes.emptyText')}</p>
+          <div className="row">
+            <button className="mini primary" autoFocus onClick={() => chooseVault()}>
+              {t('notes.chooseFolder')}
+            </button>
+            <button className="mini" onClick={() => setNotesOpen(false)}>
+              {t('notes.backToMap')}
+            </button>
+          </div>
+        </section>
+      )}
+      <main className="stage" ref={stageRef} style={notesOpen ? { display: 'none' } : undefined}>
         {view === 'outline' ? (
           <Outline ctx={knowledge} selected={focused} onSelect={(id) => setSelection({ nodes: [id], edges: [], frames: [] })} filter={canvasFilter} />
         ) : (
@@ -1777,35 +1987,9 @@ export default function App() {
             onCancel={() => finishRecording(recording, false)}
           />
         )}
-        <div className="toasts" role="status">
-          {toasts.map((x) => (
-            <div key={x.id} className={`toast ${x.info ? 'info' : ''}`}>
-              <div className="toast-row">
-                <span>{x.message}</span>
-                {x.info && (
-                  <button
-                    className="mini"
-                    onClick={() => {
-                      setToasts((ts) => ts.filter((y) => y.id !== x.id))
-                      x.info!.run()
-                    }}
-                  >
-                    {x.info.action}
-                  </button>
-                )}
-              </div>
-              {x.detail && (
-                <details>
-                  <summary>{t('error.details')}</summary>
-                  <code>{x.detail}</code>
-                </details>
-              )}
-            </div>
-          ))}
-        </div>
       </main>
       {/* The sidebar is about the map; with the notes open it would only take room. */}
-      {panelOpen && catalog && !(notesOpen && vault.path) && (
+      {panelOpen && catalog && !notesOpen && (
         <div className="sidebar">
           <div className="side-tabs" role="tablist">
             {(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => (
@@ -1878,7 +2062,7 @@ export default function App() {
           </div>
         </div>
       )}
-      {(!panelOpen || !catalog) && !(notesOpen && vault.path) && (
+      {(!panelOpen || !catalog) && !notesOpen && (
         <nav className="side-rail" aria-label={t('toolbar.sidebar')}>
           <button title={t('side.expand')} aria-label={t('side.expand')} onClick={() => setPanelOpen(true)}>
             «
@@ -1919,12 +2103,8 @@ export default function App() {
             <Fragment key={s.id}>
             <button
               className={`sheet-tab ${s.id === sheet.id ? 'active' : ''}`}
-              onClick={() => {
-                if (s.id === sheet.id) return
-                setFitPending(true)
-                setSheetId(s.id)
-                setSelection(EMPTY_SELECTION)
-              }}
+              aria-current={s.id === sheet.id ? 'page' : undefined}
+              onClick={() => showSheet(s.id)}
               onDoubleClick={() => setRenamingSheet(s.id)}
               onContextMenu={(e) => {
                 e.preventDefault()
@@ -1989,6 +2169,32 @@ export default function App() {
           {t('canvas.hint')} · <kbd>⌘K</kbd> {t('palette.title')}
         </button>
       </footer>
+      <div className="toasts" role="status">
+        {toasts.map((x) => (
+          <div key={x.id} className={`toast ${x.kind}`} role={x.kind === 'error' ? 'alert' : undefined}>
+            <div className="toast-row">
+              <span>{x.message}</span>
+              {x.info && (
+                <button
+                  className="mini"
+                  onClick={() => {
+                    setToasts((ts) => ts.filter((y) => y.id !== x.id))
+                    x.info!.run()
+                  }}
+                >
+                  {x.info.action}
+                </button>
+              )}
+            </div>
+            {x.detail && (
+              <details>
+                <summary>{x.kind === 'error' ? t('error.details') : t('toast.where')}</summary>
+                <code>{x.detail}</code>
+              </details>
+            )}
+          </div>
+        ))}
+      </div>
       {paletteOpen && <CommandPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>

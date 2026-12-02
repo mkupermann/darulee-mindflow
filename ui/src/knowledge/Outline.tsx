@@ -27,9 +27,12 @@ function positionNear(sheet: Sheet, parent: string | null, after: string | null)
  */
 export function Outline({ ctx, selected, onSelect, filter }: Props) {
   const { sheet, doc, exec } = ctx
-  const [focus, setFocus] = useState<string | null>(selected)
-  const refs = useRef(new Map<string, HTMLTextAreaElement>())
   const rows = outlineRows(sheet).filter((r) => !(filter?.mode === 'hide' && !filter.keep.has(r.id)))
+  // Opening the outline puts the caret into the selected topic (or the first row).
+  const [focus, setFocus] = useState<string | null>(selected ?? rows[0]?.id ?? null)
+  const refs = useRef(new Map<string, HTMLTextAreaElement>())
+  // Characters typed while the core creates a new row; they belong to that row.
+  const pending = useRef<{ id: string; typed: string } | null>(null)
 
   // Rows are re-created when their stored text changes (so undo shows up);
   // after every document change, put the caret back where the user works.
@@ -38,6 +41,10 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
     const el = refs.current.get(focus)
     const active = document.activeElement
     const elsewhere = active && active !== document.body && !active.closest('.outline')
+    if (el && pending.current?.id === focus) {
+      el.value = pending.current.typed + el.value
+      pending.current = null
+    }
     if (el && active !== el && !elsewhere) {
       el.focus()
       el.setSelectionRange(el.value.length, el.value.length)
@@ -63,7 +70,11 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
     const command: Command = parent
       ? { type: 'add_node', sheet: sheet.id, node: fresh, parent, index: siblings.indexOf(id) + 1, text: '', position: positionNear(sheet, parent, id) }
       : { type: 'add_node', sheet: sheet.id, node: fresh, parent: id, index: 0, text: '', position: positionNear(sheet, id, null) }
-    run(command, fresh)
+    pending.current = { id: fresh, typed: '' }
+    Promise.resolve(exec(command)).then((done) => {
+      if (done) setFocus(fresh)
+      else pending.current = null
+    })
   }
 
   const removeEmpty = (id: string, index: number) => {
@@ -121,6 +132,11 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
               onKeyDown={(e) => {
                 const el = e.currentTarget
                 if (e.nativeEvent.isComposing) return
+                if (pending.current && e.key.length === 1 && !e.metaKey && !e.ctrlKey) {
+                  e.preventDefault()
+                  pending.current.typed += e.key
+                  return
+                }
                 if (e.key === 'Enter' && !e.shiftKey) {
                   e.preventDefault()
                   commitText(id, el.value)

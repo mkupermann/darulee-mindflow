@@ -16,7 +16,7 @@ import type { ShapeKind } from '../generated/ShapeKind'
 import type { Sheet } from '../generated/Sheet'
 import type { Style } from '../generated/Style'
 import { t } from '../i18n'
-import { ColorInput, NumberInput, Row, Section, Segmented, Select, SliderInput, Toggle } from './controls'
+import { ColorInput, NumberInput, PaletteContext, Row, Section, Segmented, Select, SliderInput, Toggle } from './controls'
 import {
   MIXED,
   overrideOf,
@@ -93,7 +93,19 @@ function ShapeIcon({ shape, style, branch }: { shape: ShapeKind; style?: Style; 
   )
 }
 
-export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, update, seal, onCopy, onPaste, canPaste }: Props) {
+const BASIC_COLORS = ['#ffffffff', '#f1f3f5ff', '#ced4daff', '#868e96ff', '#343a40ff', '#000000ff']
+
+export function FormatPanel(props: Props) {
+  const theme = props.catalog.styles.themes.find((th) => th.id === props.doc.theme)
+  const palette = [...new Set([...(theme?.branch_colors ?? []), ...(theme ? [theme.neutral_color] : []), ...BASIC_COLORS].map((c) => (c.length === 7 ? `${c}ff` : c).toLowerCase()))]
+  return (
+    <PaletteContext.Provider value={palette}>
+      <FormatPanelBody {...props} />
+    </PaletteContext.Provider>
+  )
+}
+
+function FormatPanelBody({ doc, sheet, resolved, catalog, selection, exec, update, seal, onCopy, onPaste, canPaste }: Props) {
   const [templateName, setTemplateName] = useState<string | null>(null)
   const targets = targetsFor(sheet, selection.nodes, selection.edges, selection.frames)
   const kind = targets[0].type
@@ -268,11 +280,7 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
     </div>
   )
 
-  if (kind === 'sheet') {
-    return (
-      <aside className="format-panel" aria-label={t('format.sheet')}>
-        <h2>{t('format.sheet')}</h2>
-        <Section title={t('format.theme')}>
+  const themeGrid = (
           <div className="theme-grid">
             {catalog.styles.themes.map((th) => {
               const bg = th.sheet.fill?.type === 'solid' ? th.sheet.fill.color : '#ffffff'
@@ -295,7 +303,20 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
               )
             })}
           </div>
-        </Section>
+  )
+  // The colour scheme belongs to the document; it stays reachable whatever is selected.
+  const themeSection = (
+    <Section title={`${t('format.theme')} (${t('format.document')})`} defaultOpen={false}>
+      {themeGrid}
+    </Section>
+  )
+
+  if (kind === 'sheet') {
+    return (
+      <aside className="format-panel" aria-label={t('format.sheet')}>
+        <h2>{t('format.document')}</h2>
+        <Section title={t('format.theme')}>{themeGrid}</Section>
+        <h2>{t('format.sheet')}</h2>
         <Section title={t('format.background')}>
           {fillEditor()}
           {row(
@@ -350,6 +371,7 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
           {num(t('format.paddingX'), 'padding_x', 0, 200)}
           {num(t('format.paddingY'), 'padding_y', 0, 200)}
         </Section>
+        {themeSection}
       </aside>
     )
   }
@@ -381,6 +403,7 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
           {color(t('format.color'), 'text_color')}
           {color(t('format.textBackground'), 'text_background')}
         </Section>
+        {themeSection}
       </aside>
     )
   }
@@ -594,6 +617,7 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
         {select(t('format.lineShape'), 'line_shape', ['straight', 'curved', 'orthogonal'], 'line')}
         {toggle(t('format.taper'), 'line_taper')}
       </Section>
+      {themeSection}
     </aside>
   )
 }
