@@ -46,6 +46,7 @@ import type { ElementInfo } from './generated/ElementInfo'
 import type { Problem } from './generated/Problem'
 import { RecoveryDialog } from './RecoveryDialog'
 import { HelpDialog } from './HelpDialog'
+import { NativeMenu } from './NativeMenu'
 import { newTable, writeCells } from './knowledge/table'
 import { ProjectDialog } from './project/ProjectDialog'
 import { inFolder, PACKED_EXT, PROJECT_KEY, projects } from './project/project'
@@ -367,7 +368,10 @@ export default function App() {
     // After switching the language the interface reloads and keeps the open document.
     const resume = sessionStorage.getItem(RESUME_KEY) === '1'
     sessionStorage.removeItem(RESUME_KEY)
-    const first = resume ? api.state() : api.newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), 'blank', locale)
+    const fresh = () => api.newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), 'blank', locale)
+    // In the desktop app the core outlives a reload of the interface. A document that
+    // was worked on (or has a file) is picked up again instead of being replaced.
+    const first = resume ? api.state() : isTauri ? api.state().then((d) => (d.dirty || d.path || d.can_undo ? d : fresh())) : fresh()
     first
       .then((d) => {
         setDoc(d)
@@ -1953,6 +1957,9 @@ export default function App() {
     ...(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => ({ id: `tab-${tab}`, label: `${t('palette.show')}: ${t(`side.${tab}`)}`, run: () => (setPanelOpen(true), setSideTab(tab)) })),
     { id: 'fit', label: plain('toolbar.fit'), shortcut: '⇧1', run: fit },
     { id: 'zoom100', label: plain('toolbar.zoomReset'), shortcut: '⌘0', run: () => setViewport((vp) => ({ ...vp, zoom: 1 })) },
+    { id: 'zoom-in', label: plain('toolbar.zoomIn'), shortcut: '⌘+', run: () => zoomBy(ZOOM_STEP) },
+    { id: 'zoom-out', label: plain('toolbar.zoomOut'), shortcut: '⌘−', run: () => zoomBy(1 / ZOOM_STEP) },
+    { id: 'palette', label: t('palette.all'), shortcut: '⌘K', run: () => setPaletteOpen(true) },
     { id: 'sheet', label: t('sheet.add'), run: () => addSheet() },
     { id: 'sheet-next', label: t('sheet.next'), shortcut: '⇧⌘]', keywords: 'blatt wechseln sheet tab', disabled: doc.document.sheets.length < 2, run: () => stepSheet(1) },
     { id: 'sheet-prev', label: t('sheet.previous'), shortcut: '⇧⌘[', keywords: 'blatt wechseln sheet tab', disabled: doc.document.sheets.length < 2, run: () => stepSheet(-1) },
@@ -2702,6 +2709,7 @@ export default function App() {
           </div>
         ))}
       </div>
+      <NativeMenu actions={actions} onUnavailable={(label) => toast(`${t('menu.unavailable')}: ${label}`)} />
       {paletteOpen && <CommandPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>

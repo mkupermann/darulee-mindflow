@@ -265,3 +265,13 @@ Bewusst nicht gebaut, mit Grund:
 - Rahmen mit Inhalt per Ziehen verschieben: eigener Eingriff in die Zieh-Logik der Fläche, kein Befund des Gutachtens.
 - Ein Notiz-Editor, der im Text selbst formatiert: die Vorschau beim Tippen deckt den Befund ab; ein solcher Editor müsste Markdown verlustfrei hin- und zurückwandeln.
 
+## 2026-12-02 – Menüleiste aus denselben Aktionen wie Palette und Werkzeugleiste
+Meldung des Auftraggebers: In der Menüleiste fehlten Funktionen wie „Sichern unter“. Die App hatte kein eigenes Menü, nur das Standardmenü von Tauri. Jetzt baut die Oberfläche die Menüleiste über die Menü-Schnittstelle von Tauri 2 (`ui/src/menuBar.ts`, `ui/src/NativeMenu.tsx`): Ablage, Bearbeiten, Einfügen, Darstellung, Blatt, Fenster, Hilfe. Jeder Eintrag ruft eine Aktion der Befehlspalette über ihre Kennung auf; dadurch gibt es nichts nur im Menü, die Texte kommen aus den Sprachdateien, und ein Test prüft, dass jede Kennung existiert. Gebaut in der Oberfläche statt in Rust, weil dort Sprache und Aktionen liegen.
+
+Tastenkürzel im Menü tragen nur Aktionen, die auch beim Tippen in einem Textfeld unschädlich sind (Sichern, Suchen, Zoom …). Ausschneiden, Kopieren, Einsetzen und „Alles auswählen“ bleiben die Einträge des Systems, damit sie in jedem Textfeld funktionieren; die Map-Varianten stehen ohne Kürzel daneben. Rückgängig und Wiederholen wirken in einem Textfeld auf den Text, sonst auf das Dokument. Ein Kürzel, das die Seite selbst schon behandelt hat, wird nicht ein zweites Mal über das Menü ausgeführt (300 ms Sperre).
+
+Geprüft: Titel und Einträge wurden an der laufenden App über die Bedienungshilfen ausgelesen, „Sichern unter …“ steht mit ⇧⌘S unter „Ablage“. Nicht geprüft: das Anklicken der Einträge, die deutschen Namen der Systemeinträge (erst nach einem Neustart der App sichtbar), Windows und Linux.
+
+## 2026-12-02 – Oberfläche lädt neu, Dokument bleibt
+In der Desktop-App überlebt der Kern ein Neuladen der Oberfläche (Entwicklungsmodus, Sprachwechsel). Bisher legte die Oberfläche bei jedem Start ein neues Dokument an und ersetzte damit das offene. Jetzt fragt sie in der Desktop-App zuerst den Kern: Ein Dokument mit Änderungen, mit Datei oder mit Verlauf wird übernommen. Im Browser-Modus bleibt es beim neuen Dokument je Laden, darauf bauen die Prüfskripte.
+
