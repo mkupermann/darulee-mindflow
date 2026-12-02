@@ -161,6 +161,11 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
                 }
               }}
             />
+            {node.table && (
+              <span className="muted small" title={t('table.title')}>
+                ▦ {node.table.rows.length} × {node.table.rows[0]?.length ?? 0}
+              </span>
+            )}
             {node.tags.length > 0 && (
               <span className="outline-tags">
                 {node.tags.map((x) => (

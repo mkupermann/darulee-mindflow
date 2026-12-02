@@ -112,7 +112,11 @@ export function serialize(svg: SVGSVGElement, width: number, height: number): st
   const prefix = assetUrl('')
   for (const img of clone.querySelectorAll('image')) {
     const href = img.getAttribute('href') ?? ''
-    if (href.startsWith(prefix)) img.setAttribute('href', `asset:${href.slice(prefix.length)}`)
+    // Written under another name and renamed in the text below: a browser would try to load `asset:` at once.
+    if (href.startsWith(prefix)) {
+      img.removeAttribute('href')
+      img.setAttribute('asset-href', `asset:${href.slice(prefix.length)}`)
+    }
   }
   // Event-only attributes and test hooks are of no use in a file.
   for (const el of clone.querySelectorAll('*')) {
@@ -128,5 +132,5 @@ export function serialize(svg: SVGSVGElement, width: number, height: number): st
   }
   const root = getComputedStyle(document.documentElement)
   const text = new XMLSerializer().serializeToString(clone)
-  return text.replace(/var\((--[\w-]+)\)/g, (_, name: string) => root.getPropertyValue(name).trim() || '#000')
+  return text.replace(/ asset-href="/g, ' href="').replace(/var\((--[\w-]+)\)/g, (_, name: string) => root.getPropertyValue(name).trim() || '#000')
 }

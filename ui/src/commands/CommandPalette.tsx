@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
+import { Icon } from '../canvas/Icons'
+import type { IconName } from '../canvas/iconPaths'
 import { t } from '../i18n'
 import { filterActions, type Action } from './palette'
 
@@ -70,6 +72,7 @@ export interface MenuItem {
   separator?: boolean
   /** Only meaningful for mind map topics; left out on diagram sheets. */
   topicOnly?: boolean
+  icon?: IconName
   /** A group that opens in place (recordings, aligning). */
   children?: MenuItem[]
   run: () => void
@@ -119,7 +122,10 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
                 x.run()
               }}
             >
-              <span>{x.label}</span>
+              <span className="menu-icon" aria-hidden>
+                {x.icon && <Icon name={x.icon} size={15} />}
+              </span>
+              <span className="menu-label">{x.label}</span>
               {x.shortcut && <kbd>{x.shortcut}</kbd>}
             </button>
           )
@@ -127,7 +133,10 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
           return (
             <div key={i} role="group" aria-label={item.label}>
               <button role="menuitem" aria-haspopup="true" aria-expanded={openGroup === i} disabled={item.disabled} onClick={() => setOpenGroup(openGroup === i ? null : i)}>
-                <span>{item.label}</span>
+                <span className="menu-icon" aria-hidden>
+                  {item.icon && <Icon name={item.icon} size={15} />}
+                </span>
+                <span className="menu-label">{item.label}</span>
                 <span aria-hidden>{openGroup === i ? '▾' : '▸'}</span>
               </button>
               {openGroup === i && item.children.map((child, j) => entry(child, `${i}-${j}`, true))}

@@ -57,6 +57,33 @@ fn first_url(n: &Node) -> Option<&str> {
 
 // ---------- export ----------
 
+/// The note of a topic for formats that only know plain text: the note itself
+/// and, below it, the table with its cells separated by " | ".
+fn note_text(n: &Node, notes: bool) -> String {
+    let mut out = if notes {
+        n.note.trim().to_string()
+    } else {
+        String::new()
+    };
+    if let Some(t) = &n.table {
+        if !out.is_empty() {
+            out.push_str("\n\n");
+        }
+        let rows: Vec<String> = t
+            .rows
+            .iter()
+            .map(|r| {
+                r.iter()
+                    .map(|c| c.replace('\n', " "))
+                    .collect::<Vec<_>>()
+                    .join(" | ")
+            })
+            .collect();
+        out.push_str(&rows.join("\n"));
+    }
+    out
+}
+
 /// OPML 2.0; notes in `_note` (the convention OmniOutliner, Workflowy and others read).
 pub fn opml(
     doc: &Document,
@@ -70,8 +97,9 @@ pub fn opml(
         };
         let pad = "  ".repeat(depth);
         let _ = write!(out, "{pad}<outline text=\"{}\"", xml_escape(&n.text));
-        if c.notes && !n.note.trim().is_empty() {
-            let _ = write!(out, " _note=\"{}\"", xml_escape(n.note.trim()));
+        let note = note_text(n, c.notes);
+        if !note.is_empty() {
+            let _ = write!(out, " _note=\"{}\"", xml_escape(&note));
         }
         if c.tasks
             && let Some(t) = &n.task
@@ -137,10 +165,11 @@ pub fn text(
             return;
         };
         let _ = writeln!(out, "{}{}", "\t".repeat(depth), n.text.replace('\n', " "));
-        if c.notes {
-            for l in n.note.trim().lines().filter(|l| !l.trim().is_empty()) {
-                let _ = writeln!(out, "{}  {}", "\t".repeat(depth), l.trim());
-            }
+        for l in note_text(n, c.notes)
+            .lines()
+            .filter(|l| !l.trim().is_empty())
+        {
+            let _ = writeln!(out, "{}  {}", "\t".repeat(depth), l.trim());
         }
         if c.collapsed || !n.collapsed {
             for &k in &n.children {
@@ -203,9 +232,10 @@ pub fn freemind(
             let _ = write!(out, " LINK=\"{}\"", xml_escape(url));
         }
         out.push_str(">\n");
-        if c.notes && !n.note.trim().is_empty() {
+        let note = note_text(n, c.notes);
+        if !note.is_empty() {
             let _ = writeln!(out, "{pad}  <richcontent TYPE=\"NOTE\"><html><head/><body>");
-            for l in n.note.trim().lines() {
+            for l in note.lines() {
                 let _ = writeln!(out, "{pad}    <p>{}</p>", xml_escape(l));
             }
             let _ = writeln!(out, "{pad}  </body></html></richcontent>");
@@ -358,6 +388,15 @@ pub fn html(
         {
             let _ = write!(body, "<p class=\"meta\">⏱ {}</p>", xml_escape(due));
         }
+        if c.people && !n.owners.is_empty() {
+            let names: Vec<String> = n
+                .owners
+                .iter()
+                .filter_map(|p| doc.people.get(p))
+                .map(|p| xml_escape(&p.name))
+                .collect();
+            let _ = write!(body, "<p class=\"meta\">★ {}</p>", names.join(", "));
+        }
         if c.people && !n.people.is_empty() {
             let names: Vec<String> = n
                 .people
@@ -366,6 +405,18 @@ pub fn html(
                 .map(|p| xml_escape(&p.name))
                 .collect();
             let _ = write!(body, "<p class=\"meta\">👤 {}</p>", names.join(", "));
+        }
+        if let Some(t) = &n.table {
+            body.push_str("<table class=\"cells\">");
+            for (i, row) in t.rows.iter().enumerate() {
+                let tag = if t.header && i == 0 { "th" } else { "td" };
+                body.push_str("<tr>");
+                for cell in row {
+                    let _ = write!(body, "<{tag}>{}</{tag}>", xml_escape(cell));
+                }
+                body.push_str("</tr>");
+            }
+            body.push_str("</table>");
         }
         if c.notes && !n.note.trim().is_empty() {
             let _ = write!(
@@ -468,6 +519,7 @@ pub fn html(
 const HTML_CSS: &str = "body{font:15px/1.5 system-ui,sans-serif;color:#1f2328;background:#fff;margin:0}main{max-width:980px;margin:0 auto;padding:24px}\
 .map{overflow:auto;border:1px solid #d0d7de;border-radius:8px;margin:12px 0 20px}.map svg{display:block;max-width:100%;height:auto}\
 ul{list-style:none;padding-left:20px;margin:4px 0}ul.outline{padding-left:0}.t{font-weight:600}summary{cursor:pointer}\
+.cells{border-collapse:collapse;margin:6px 0 10px}.cells td,.cells th{border:1px solid #d0d7de;padding:3px 8px;text-align:left}.cells th{background:#f1f3f5}\
 .note{margin:4px 0 8px;padding:6px 10px;border-left:3px solid #d0d7de;color:#3d444d}.note p{margin:4px 0}.note ul{list-style:disc}\
 .meta{margin:2px 0;color:#57606a;font-size:13px}figure{margin:8px 0}img,video{max-width:100%;max-height:420px;border-radius:6px}figcaption{font-size:12px;color:#57606a}\
 @media(prefers-color-scheme:dark){body{background:#0d1117;color:#e6edf3}.note{color:#c9d1d9;border-color:#30363d}.map{background:#fff}}";

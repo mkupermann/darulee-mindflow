@@ -570,7 +570,7 @@ fn archimate(b: &mut B) {
                 "archimate",
                 &format!("archimate.{ty}"),
                 group,
-                &label,
+                &german(ty),
                 &label,
                 (130.0, 60.0),
                 false,
@@ -695,6 +695,77 @@ fn archimate(b: &mut B) {
             straight(style),
         );
     }
+}
+
+/// German name of an ArchiMate element type. The Open Group publishes the
+/// standard in English; these are the terms German-speaking architects
+/// commonly use, built from the layer and the kind of element. The palette
+/// search still finds every element by its English name.
+fn german(ty: &str) -> String {
+    let fixed = match ty {
+        "Resource" => "Ressource",
+        "Capability" => "Fähigkeit",
+        "ValueStream" => "Wertstrom",
+        "CourseOfAction" => "Handlungsoption",
+        "Contract" => "Vertrag",
+        "Representation" => "Repräsentation",
+        "Product" => "Produkt",
+        "DataObject" => "Datenobjekt",
+        "Node" => "Knoten",
+        "Device" => "Gerät",
+        "SystemSoftware" => "Systemsoftware",
+        "Path" => "Pfad",
+        "CommunicationNetwork" => "Kommunikationsnetz",
+        "Artifact" => "Artefakt",
+        "Equipment" => "Ausrüstung",
+        "Facility" => "Einrichtung",
+        "DistributionNetwork" => "Verteilnetz",
+        "Material" => "Material",
+        "Stakeholder" => "Stakeholder",
+        "Driver" => "Treiber",
+        "Assessment" => "Bewertung",
+        "Goal" => "Ziel",
+        "Outcome" => "Ergebnis",
+        "Principle" => "Prinzip",
+        "Requirement" => "Anforderung",
+        "Constraint" => "Randbedingung",
+        "Meaning" => "Bedeutung",
+        "Value" => "Wert",
+        "WorkPackage" => "Arbeitspaket",
+        "Deliverable" => "Liefergegenstand",
+        "ImplementationEvent" => "Umsetzungsereignis",
+        "Plateau" => "Plateau",
+        "Gap" => "Lücke",
+        "Location" => "Standort",
+        _ => "",
+    };
+    if !fixed.is_empty() {
+        return fixed.to_string();
+    }
+    for (layer, de) in [
+        ("Business", "Geschäfts"),
+        ("Application", "Anwendungs"),
+        ("Technology", "Technologie"),
+    ] {
+        if let Some(rest) = ty.strip_prefix(layer) {
+            let kind = match rest {
+                "Actor" => "akteur",
+                "Role" => "rolle",
+                "Collaboration" => "kollaboration",
+                "Interface" => "schnittstelle",
+                "Process" => "prozess",
+                "Function" => "funktion",
+                "Interaction" => "interaktion",
+                "Event" => "ereignis",
+                "Service" => "service",
+                "Object" => "objekt",
+                "Component" => "komponente",
+                _ => return spaced(ty),
+            };
+            return format!("{de}{kind}");
+        }
+    }
+    spaced(ty)
 }
 
 /// `BusinessActor` → `Business Actor`

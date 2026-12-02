@@ -50,6 +50,8 @@ interface Props {
   onFrameTitle: (id: string, title: string) => void
   /** A badge or picture on a topic was clicked: show that part of the details. */
   onOpenDetails: (node: string, section: string) => void
+  /** A table cell was double-clicked. */
+  onEditCell?: (node: string, row: number, column: number) => void
   /** Right click; `node` is set when it was on a topic. */
   onContextMenu: (at: { x: number; y: number; node: string | null; world: Vec }) => void
   /** Files dropped on a topic (`node`) or on empty canvas (`world`). */
@@ -485,7 +487,13 @@ export function Canvas(props: Props) {
     const attr = (name: string) => under.map((el) => el.closest(`[${name}]`)?.getAttribute(name)).find(Boolean)
     // A double-click on a table opens its cells in the sidebar; elsewhere on the topic it edits the title.
     const tableId = attr('data-table')
-    if (tableId) return props.onOpenDetails(tableId, 'table')
+    if (tableId) {
+      const cell = under.map((el) => el.closest('[data-cell]')).find(Boolean)
+      const [r, c] = (cell?.getAttribute('data-cell') ?? '').split('|').map(Number)
+      // On a cell: edit it in place. On the border: open the whole table in the sidebar.
+      if (cell && props.onEditCell && Number.isFinite(r) && Number.isFinite(c)) return props.onEditCell(tableId, r, c)
+      return props.onOpenDetails(tableId, 'table')
+    }
     const nodeId = attr('data-node')
     if (nodeId) return props.onEditNode(nodeId)
     const edgeId = attr('data-edge')

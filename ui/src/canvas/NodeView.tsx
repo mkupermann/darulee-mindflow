@@ -140,6 +140,19 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
             const x = n.table!.columns.slice(0, c + 1).reduce((a, b) => a + b, 0)
             return <line key={`c${c}`} y1={0} y2={n.table!.h} x1={x} x2={x} stroke={css(s.text_color)} strokeOpacity={0.25} strokeWidth={1} />
           })}
+          {n.table.rows.map((row, r) =>
+            row.map((_, c) => (
+              <rect
+                key={`h${r}-${c}`}
+                data-cell={`${r}|${c}`}
+                x={n.table!.columns.slice(0, c).reduce((a, b) => a + b, 0)}
+                y={r * n.table!.rowH}
+                width={n.table!.columns[c]}
+                height={n.table!.rowH}
+                fill="transparent"
+              />
+            )),
+          )}
           {showText &&
             n.table.rows.map((row, r) =>
               row.map((cell, c) =>
@@ -152,6 +165,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
                     fontFamily={fontStack(s.font_family)}
                     fontWeight={n.table!.header && r === 0 ? 650 : 400}
                     fill={luminance(sheetColor) < 0.45 ? '#ffffff' : '#1d2025'}
+                    pointerEvents="none"
                   >
                     {cell}
                   </text>
@@ -331,6 +345,7 @@ function luminance(color: string): number {
 
 /** Section of the topic details a badge leads to when clicked. */
 const BADGE_SECTION: Partial<Record<Badge['kind'], string>> = {
+  owners: 'owners',
   people: 'people',
   links: 'links',
   attachments: 'attachments',
@@ -395,6 +410,8 @@ function BadgeGlyph({ badge, x, y, size, neutral }: { badge: Badge; x: number; y
           </text>
         </g>
       )
+    case 'owners':
+      return icon(ICON_PATHS.owner, badge.count)
     case 'people':
       return icon(ICON_PATHS.person, badge.count)
     case 'links':

@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use ts_rs::TS;
 
-use crate::model::{Document, EdgeId, FrameId, NodeId, Sheet};
+use crate::model::{Document, EdgeId, FrameId, NodeId, Sheet, SheetKind};
 use crate::style::{Color, Style};
 use crate::theme::{self, BUILTIN_PREFIX, Theme, base_style, builtin_templates};
 
@@ -113,7 +113,9 @@ pub fn resolve_sheet_with(doc: &Document, sheet: &Sheet, kind_style: KindStyle) 
             .as_deref()
             .and_then(|t| template_style(doc, t));
         let notation = node.kind.as_deref().and_then(|k| kind_style(k, false));
-        let color = if notation.is_some() {
+        // On diagram sheets elements are neutral; in a mind map an element is
+        // a topic of its branch and keeps the branch colour for its line.
+        let color = if notation.is_some() && sheet.kind != SheetKind::Mindmap {
             neutral.clone()
         } else {
             color

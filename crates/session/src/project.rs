@@ -49,6 +49,9 @@ pub enum ProjectError {
 pub struct Settings {
     pub version: u32,
     pub name: String,
+    /// People the maps of the project share; a map takes them over on request.
+    #[serde(default)]
+    pub people: Vec<mindmap_core::Person>,
 }
 
 /// A project as the interface shows it.
@@ -62,6 +65,8 @@ pub struct ProjectInfo {
     pub maps: Vec<String>,
     /// Number of Markdown notes in the folder.
     pub notes: usize,
+    /// People kept with the project, for all its maps.
+    pub people: Vec<mindmap_core::Person>,
 }
 
 fn settings_path(root: &Path) -> PathBuf {
@@ -140,6 +145,7 @@ fn info(root: &Path, settings: &Settings) -> ProjectInfo {
             .filter(content)
             .filter(|f| has_ext(f, "md"))
             .count(),
+        people: settings.people.clone(),
     }
 }
 
@@ -175,7 +181,11 @@ pub fn open(root: &Path) -> Result<ProjectInfo, ProjectError> {
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
-            let s = Settings { version: 1, name };
+            let s = Settings {
+                version: 1,
+                name,
+                people: Vec::new(),
+            };
             write_settings(root, &s)?;
             s
         }
@@ -192,8 +202,20 @@ pub fn rename(root: &Path, name: &str) -> Result<ProjectInfo, ProjectError> {
     let mut settings = read_settings(root)?.unwrap_or(Settings {
         version: 1,
         name: String::new(),
+        people: Vec::new(),
     });
     settings.name = name.trim().to_string();
+    write_settings(root, &settings)?;
+    Ok(info(root, &settings))
+}
+
+/// Replaces the people kept with the project.
+pub fn set_people(
+    root: &Path,
+    people: Vec<mindmap_core::Person>,
+) -> Result<ProjectInfo, ProjectError> {
+    let mut settings = read_settings(root)?.ok_or(ProjectError::NotAProject)?;
+    settings.people = people;
     write_settings(root, &settings)?;
     Ok(info(root, &settings))
 }

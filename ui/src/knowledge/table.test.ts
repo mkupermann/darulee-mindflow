@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { layoutTable } from '../canvas/scene'
 import { FALLBACK_STYLE } from '../canvas/scene'
-import { MAX_COLUMNS, MAX_ROWS, newTable, writeCells } from './table'
+import { insertColumn, insertRow, MAX_COLUMNS, MAX_ROWS, newTable, removeColumn, removeRow, writeCells } from './table'
 
 const table = { header: true, rows: [['A', 'B'], ['1', '2']] }
 
@@ -46,5 +46,26 @@ describe('laying out a table', () => {
     const l = layoutTable({ header: false, rows: [['wort '.repeat(200)]] }, FALLBACK_STYLE, measure)
     expect(l.columns[0]).toBeLessThanOrEqual(240)
     expect(l.rows[0][0].endsWith('…')).toBe(true)
+  })
+})
+
+describe('rows and columns anywhere in the table', () => {
+  it('inserts and removes a row at a position', () => {
+    expect(insertRow(table, 1).rows).toEqual([['A', 'B'], ['', ''], ['1', '2']])
+    expect(insertRow(table, 2).rows).toEqual([['A', 'B'], ['1', '2'], ['', '']])
+    expect(removeRow(table, 0).rows).toEqual([['1', '2']])
+  })
+
+  it('inserts and removes a column at a position', () => {
+    expect(insertColumn(table, 0).rows).toEqual([['', 'A', 'B'], ['', '1', '2']])
+    expect(insertColumn(table, 2).rows).toEqual([['A', 'B', ''], ['1', '2', '']])
+    expect(removeColumn(table, 1).rows).toEqual([['A'], ['1']])
+  })
+
+  it('keeps the last row and column and ignores positions outside', () => {
+    const one = { header: false, rows: [['x']] }
+    expect(removeRow(one, 0)).toBe(one)
+    expect(removeColumn(one, 0)).toBe(one)
+    expect(removeRow(table, 9)).toBe(table)
   })
 })

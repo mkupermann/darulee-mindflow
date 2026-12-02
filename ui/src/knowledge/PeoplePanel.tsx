@@ -6,7 +6,16 @@ import { initials, personColor, removePersonCommand, type KnowledgeCtx } from '.
 import { isEmail } from './address'
 
 /** The document's person directory. */
-export function PeoplePanel({ ctx, onShowTasks, onShowTopics }: { ctx: KnowledgeCtx; onShowTasks: (name: string) => void; onShowTopics: (name: string) => void }) {
+interface Props {
+  ctx: KnowledgeCtx
+  onShowTasks: (name: string) => void
+  onShowTopics: (name: string) => void
+  /** People kept with the open project (undefined without a project). */
+  projectPeople?: Person[]
+  onSaveToProject?: (people: Person[]) => void
+}
+
+export function PeoplePanel({ ctx, onShowTasks, onShowTopics, projectPeople, onSaveToProject }: Props) {
   const { doc, exec } = ctx
   const [name, setName] = useState('')
   const [open, setOpen] = useState<string | null>(null)
@@ -19,6 +28,11 @@ export function PeoplePanel({ ctx, onShowTasks, onShowTopics }: { ctx: Knowledge
     for (const sh of doc.sheets) for (const node of Object.values(sh.nodes)) if (node.people.includes(id) || node.owners.includes(id) || node.task?.assignees.includes(id)) n++
     return n
   }
+
+  // People of the project this map does not know yet (by id, or by the same name).
+  const known = new Set(people.map((p) => p.name.trim().toLowerCase()))
+  const missing = (projectPeople ?? []).filter((p) => !doc.people[p.id] && !known.has(p.name.trim().toLowerCase()))
+  const unsaved = people.some((p) => JSON.stringify(projectPeople?.find((x) => x.id === p.id)) !== JSON.stringify(p))
 
   const update = (p: Person, patch: Partial<Person>) => exec({ type: 'update_person', person: { ...p, ...patch } })
 
@@ -98,6 +112,19 @@ export function PeoplePanel({ ctx, onShowTasks, onShowTopics }: { ctx: Knowledge
         ))}
       </ul>
       {!people.length && <p className="panel-empty">{t('people.none')}</p>}
+      {projectPeople && (
+        <div className="people-project">
+          <p className="muted small">{t('people.projectHint')}</p>
+          <div className="row">
+            <button className="mini" disabled={!missing.length} onClick={() => exec({ type: 'batch', commands: missing.map((person) => ({ type: 'add_person', person })) })}>
+              {t('people.fromProject')} ({missing.length})
+            </button>
+            <button className="mini" disabled={!people.length || !unsaved} onClick={() => onSaveToProject?.([...projectPeople.filter((p) => !doc.people[p.id]), ...people])}>
+              {t('people.toProject')}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

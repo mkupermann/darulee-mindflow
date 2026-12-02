@@ -1,4 +1,5 @@
 import { api } from '../api'
+import type { Person } from '../generated/Person'
 import type { ProjectInfo } from '../generated/ProjectInfo'
 
 interface ProjectState {
@@ -14,6 +15,8 @@ export const projects = {
   unpack: (file: string, to: string) => call<ProjectState>('project_unpack', { path: file, to }),
   pack: (path: string) => call<{ files: number; path: string }>('project_pack', { path }),
   rename: (name: string) => call<ProjectState>('project_rename', { name }),
+  /** Replaces the people kept with the project. */
+  people: (people: Person[]) => call<ProjectState>('project_people', { people }),
   close: () => call<ProjectState>('project_close'),
 }
 

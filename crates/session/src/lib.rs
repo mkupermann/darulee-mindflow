@@ -749,6 +749,9 @@ struct LayoutParams {
 struct RouteParams {
     sheet: SheetId,
     sizes: HashMap<NodeId, NodeSize>,
+    /// Boxes of names drawn outside their element (x, y, width, height), by element.
+    #[serde(default)]
+    labels: HashMap<NodeId, [f64; 4]>,
 }
 
 /// Orthogonal routes for every cross-link drawn with orthogonal lines.
@@ -756,6 +759,7 @@ pub fn routes(
     session: &Session,
     sheet_id: SheetId,
     sizes: &HashMap<NodeId, NodeSize>,
+    labels: &HashMap<NodeId, [f64; 4]>,
 ) -> Result<BTreeMap<EdgeId, Vec<Point>>, ApiError> {
     let doc = session.document();
     let sheet = doc
@@ -796,6 +800,16 @@ pub fn routes(
                     .is_some_and(|e| e.container)
             })
             .map(rect)
+            // A line should not run through the name of another element. The
+            // names of its own two ends stay passable, or it could not leave them.
+            .chain(
+                labels
+                    .iter()
+                    .filter(|(id, _)| **id != e.source && **id != e.target && shown.contains(id))
+                    .map(|(_, b)| {
+                        Rect::centered(Point::new(b[0] + b[2] / 2.0, b[1] + b[3] / 2.0), b[2], b[3])
+                    }),
+            )
             .collect();
         out.insert(
             e.id,
@@ -893,6 +907,8 @@ struct ImportParams {
 #[derive(Deserialize, Default)]
 struct VaultParams {
     #[serde(default)]
+    people: Vec<mindmap_core::Person>,
+    #[serde(default)]
     path: String,
     #[serde(default)]
     name: String,
@@ -951,6 +967,14 @@ fn project_call(session: &mut Session, method: &str, p: VaultParams) -> Result<V
                 .clone()
                 .ok_or_else(|| ApiError::new("no_project", "no project is open"))?;
             project::rename(&root, &p.name).map_err(fail)?;
+            state(session)
+        }
+        "project_people" => {
+            let root = session
+                .project
+                .clone()
+                .ok_or_else(|| ApiError::new("no_project", "no project is open"))?;
+            project::set_people(&root, p.people).map_err(fail)?;
             state(session)
         }
         "project_pack" => {
@@ -1172,7 +1196,7 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             Ok(serde_json::to_value(mindmap_notation::check(sheet, &sizes)).expect("serializes"))
         }
         "project_open" | "project_unpack" | "project_close" | "project_rename" | "project_pack"
-        | "project_state" => {
+        | "project_state" | "project_people" => {
             let p: VaultParams = if p.is_null() {
                 VaultParams::default()
             } else {
@@ -1248,7 +1272,7 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
         "routes" => {
             let p: RouteParams = params(p)?;
             Ok(
-                serde_json::to_value(routes(session, p.sheet, &p.sizes)?)
+                serde_json::to_value(routes(session, p.sheet, &p.sizes, &p.labels)?)
                     .expect("routes serialize"),
             )
         }

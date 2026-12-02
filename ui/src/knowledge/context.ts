@@ -18,6 +18,8 @@ export interface KnowledgeCtx {
   hasVault?: boolean
   /** Opens the person directory. */
   showPeople?: () => void
+  /** Maps of the open project (relative paths), to link to. */
+  projectMaps?: string[]
 }
 
 /** Where a node lives, across all sheets. */

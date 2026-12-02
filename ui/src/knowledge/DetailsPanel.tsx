@@ -274,9 +274,18 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
               }}
               onBlur={() => {
                 if (noteDraft !== node.note) exec({ type: 'set_note', sheet: s, node: node.id, note: noteDraft })
-                setNoteDraft(null)
+                // Close a moment later: a click on a button below must still find it where it was.
+                setTimeout(() => setNoteDraft(null), 160)
               }}
             />
+            {noteDraft.trim() && (
+              <div className="note-preview" aria-label={t('details.notePreview')}>
+                <small className="muted">{t('details.notePreview')}</small>
+                <div className="note-view">
+                  <Markdown source={noteDraft} onLink={() => {}} />
+                </div>
+              </div>
+            )}
             <p className="muted small">{t('details.noteHint')}</p>
           </>
         )}
@@ -494,6 +503,21 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
           </p>
         )}
         <input className="full" aria-label={t('details.linkTopic')} placeholder={t('details.linkTopic')} value={linkSearch} onChange={(e) => setLinkSearch(e.target.value)} />
+        {!!ctx.projectMaps?.length && (
+          <select
+            className="full"
+            aria-label={t('details.linkMap')}
+            value=""
+            onChange={(e) => e.target.value && addLink({ type: 'url', url: `map:${e.target.value}` }, e.target.value.replace(/\.mindmap$/i, ''))}
+          >
+            <option value="">+ {t('details.linkMap')}</option>
+            {ctx.projectMaps.map((m) => (
+              <option key={m} value={m}>
+                {m.replace(/\.mindmap$/i, '')}
+              </option>
+            ))}
+          </select>
+        )}
         {linkCandidates.length > 0 && (
           <ul className="candidates">
             {linkCandidates.map((c) => (

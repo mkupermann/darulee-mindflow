@@ -1136,7 +1136,8 @@ def notation_scenario(page, errors):
     # ArchiMate sheet, connect two elements, change the relationship.
     page.get_by_title("Neues ArchiMate-Blatt").click()
     page.wait_for_timeout(300)
-    page.locator(".notation-item", has_text="Application Component").first.click()
+    # The German interface shows German element names (the script runs with locale de-DE).
+    page.locator(".notation-item", has_text="Anwendungskomponente").first.click()
     page.wait_for_timeout(250)
     page.keyboard.type("Shop")
     page.keyboard.press("Enter")

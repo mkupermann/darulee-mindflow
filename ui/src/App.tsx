@@ -46,7 +46,7 @@ import type { ElementInfo } from './generated/ElementInfo'
 import type { Problem } from './generated/Problem'
 import { RecoveryDialog } from './RecoveryDialog'
 import { HelpDialog } from './HelpDialog'
-import { newTable } from './knowledge/table'
+import { newTable, writeCells } from './knowledge/table'
 import { ProjectDialog } from './project/ProjectDialog'
 import { inFolder, PACKED_EXT, PROJECT_KEY, projects } from './project/project'
 import type { ProjectInfo } from './generated/ProjectInfo'
@@ -100,6 +100,14 @@ const REJECTIONS: [RegExp, MessageKey][] = [
   [/progress must be/, 'reject.progress'],
   [/tag/, 'reject.tags'],
   [/colour/, 'reject.colour'],
+  [/table/, 'reject.table'],
+  [/person .* listed twice|person listed twice/, 'reject.personTwice'],
+  [/own subtree/, 'reject.ownSubtree'],
+  [/last sheet/, 'reject.lastSheet'],
+  [/to itself/, 'reject.selfEdge'],
+  [/still referenced|still in use/, 'reject.inUse'],
+  // The rest means the interface asked for something that no longer fits the document.
+  [/does not exist|already exists|out of range|invalid subtree|mismatch|spans|text range|cards|review|needs an asset|finite|size|no template/, 'reject.stale'],
 ]
 
 const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey
@@ -112,6 +120,17 @@ function fitBeside(vp: Viewport, bounds: Rect, left: number): Viewport {
   if (!left || vp.width - left < 200) return fitTo(vp, bounds)
   const f = fitTo({ ...vp, width: vp.width - left }, bounds)
   return { ...f, width: vp.width, cx: f.cx - left / 2 / f.zoom }
+}
+
+/** Like `fitBeside`, and when the content would lie under the overview map (lower right), fits it above the map. */
+function fitClear(vp: Viewport, bounds: Rect, left: number, overview: boolean): Viewport {
+  const f = fitBeside(vp, bounds, left)
+  if (!overview || vp.width < 1000 || vp.height < 420) return f
+  const corner = toScreen(f, { x: bounds.x + bounds.w, y: bounds.y + bounds.h })
+  if (corner.x < vp.width - 210 || corner.y < vp.height - 190) return f
+  const lift = 150
+  const g = fitBeside({ ...vp, height: vp.height - lift }, bounds, left)
+  return { ...g, height: vp.height, cy: g.cy + lift / 2 / g.zoom }
 }
 
 export default function App() {
@@ -161,6 +180,8 @@ export default function App() {
   }
   const [mcpOpen, setMcpOpen] = useState(false)
   const [helpOpen, setHelpOpen] = useState(false)
+  /** A table cell being edited on the sheet, with its place on screen. */
+  const [cellEdit, setCellEdit] = useState<{ node: string; r: number; c: number; box: { x: number; y: number; w: number; h: number }; value: string } | null>(null)
   const [project, setProject] = useState<ProjectInfo | null>(null)
   const [projectOpen, setProjectOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
@@ -386,6 +407,13 @@ export default function App() {
   // The element palette covers the left edge of diagram sheets; fit beside it.
   // On a mind map the palette is closed until asked for.
   const [elementsOpenOn, setElementsOpenOn] = useState<string | null>(null)
+  /** Opens (or closes) the palette of BPMN and ArchiMate elements on a mind map. */
+  const toggleElements = () => {
+    if (!sheet || sheet.kind !== 'mindmap') return
+    const open = elementsOpenOn !== sheet.id
+    setElementsOpenOn(open ? sheet.id : null)
+    if (open) setFitPending(true)
+  }
   const elementsOpen = !!sheet && elementsOpenOn === sheet.id
   const paletteWidth = sheet && (sheet.kind !== 'mindmap' || elementsOpen) ? 250 : 0
 
@@ -395,9 +423,9 @@ export default function App() {
     const b = contentBounds(scene)
     // Fitting needs the measured stage size, so it cannot be derived during render.
     // oxlint-disable-next-line react/set-state-in-effect
-    setViewport((vp) => (b ? fitBeside(vp, b, paletteWidth) : { ...vp, cx: 0, cy: 0, zoom: 1 }))
+    setViewport((vp) => (b ? fitClear(vp, b, paletteWidth, minimap && scene.order.length > 1) : { ...vp, cx: 0, cy: 0, zoom: 1 }))
     setFitPending(false)
-  }, [scene, viewport.width, fitPending, paletteWidth])
+  }, [scene, viewport.width, fitPending, paletteWidth, minimap])
 
 
   // Centre a topic once its sheet is shown (after goTo).
@@ -447,7 +475,19 @@ export default function App() {
     if (!needsRoutes || !sheet || !scene || editing) return
     let cancelled = false
     api
-      .routes(sheet.id, sheet.kind === 'mindmap' ? nodeSizes(scene) : shapeSizes(scene))
+      .routes(
+        sheet.id,
+        sheet.kind === 'mindmap' ? nodeSizes(scene) : shapeSizes(scene),
+        // Names drawn outside their element are in the way of lines, too.
+        Object.fromEntries(
+          scene.order
+            .filter((n) => n.label && !n.hidden)
+            .map((n) => {
+              const r = nodeRect(n)
+              return [n.id, [r.x + n.label!.x, r.y + n.label!.y, n.label!.w, n.label!.h] as [number, number, number, number]]
+            }),
+        ),
+      )
       .then((r) => !cancelled && setRoutes(r))
       .catch(() => {})
     return () => {
@@ -683,8 +723,8 @@ export default function App() {
 
   const fit = useCallback(() => {
     const b = scene && contentBounds(scene)
-    if (b) setViewport((vp) => fitBeside(vp, b, paletteWidth))
-  }, [scene, paletteWidth])
+    if (b) setViewport((vp) => fitClear(vp, b, paletteWidth, minimap && scene.order.length > 1))
+  }, [scene, paletteWidth, minimap])
 
   const zoomBy = (factor: number) =>
     setViewport((vp) => zoomAt(vp, { x: vp.width / 2, y: vp.height / 2 }, factor))
@@ -1181,6 +1221,19 @@ export default function App() {
     if (project) projects.state().then((st) => setProject(st.project)).catch(() => {})
   }
 
+  // Files may have been added or removed outside the app: look again when the window comes back.
+  const projectPath = project?.path ?? null
+  const vaultPath = vault.path
+  useEffect(() => {
+    if (!projectPath && !vaultPath) return
+    const onFocus = () => {
+      if (projectPath) projects.state().then((st) => setProject(st.project)).catch(() => {})
+      vaultApi.list().then(setVault).catch(() => {})
+    }
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [projectPath, vaultPath])
+
   const leaveProject = async () => {
     await projects.close().catch(() => {})
     localStorage.removeItem(PROJECT_KEY)
@@ -1257,6 +1310,7 @@ export default function App() {
 
   const openUrl = (url: string) => {
     if (url.startsWith('note:')) return void openNotes(url.slice(5))
+    if (url.startsWith('map:')) return void (project ? openProjectMap(url.slice(4)) : warn(t('project.linkNeedsProject')))
     if (isTauri) import('@tauri-apps/plugin-opener').then(({ openUrl: open }) => open(url)).catch((e) => report(e))
     else window.open(url, '_blank', 'noopener')
   }
@@ -1325,6 +1379,30 @@ export default function App() {
       { type: 'set_table', sheet: sheet.id, node: id, table },
     ]
     if (await exec({ type: 'batch', commands })) openDetails(id, 'table')
+  }
+
+  /** Starts editing a table cell where it is drawn. */
+  const editCell = (node: string, r: number, c: number) => {
+    const el = document.querySelector(`[data-table="${node}"] [data-cell="${r}|${c}"]`)
+    const cell = sheet?.nodes[node]?.table?.rows[r]?.[c]
+    if (!el || cell === undefined) return
+    const b = el.getBoundingClientRect()
+    setSelection({ nodes: [node], edges: [], frames: [] })
+    setCellEdit({ node, r, c, box: { x: b.left, y: b.top, w: b.width, h: b.height }, value: cell })
+  }
+
+  /** Writes the edited cell; `move` continues in the next cell down or to the right. */
+  const commitCell = async (move?: 'down' | 'right') => {
+    const edit = cellEdit
+    setCellEdit(null)
+    const table = edit && sheet?.nodes[edit.node]?.table
+    if (!sheet || !edit || !table) return
+    if (table.rows[edit.r]?.[edit.c] !== edit.value) await exec({ type: 'set_table', sheet: sheet.id, node: edit.node, table: writeCells(table, edit.r, edit.c, edit.value) })
+    if (!move) return
+    const r = edit.r + (move === 'down' ? 1 : 0)
+    const c = edit.c + (move === 'right' ? 1 : 0)
+    // The table was drawn anew (and may have moved); find the next cell where it is now.
+    if (r < table.rows.length && c < (table.rows[0]?.length ?? 0)) setTimeout(() => editCell(edit.node, r, c), 60)
   }
 
   const MAX_FILE = 512 * 1024 * 1024
@@ -1414,23 +1492,24 @@ export default function App() {
     const line: MenuItem = { label: '', separator: true, run: () => {} }
     // The basics first; attachments and details next; rarely used groups open in place.
     const items: MenuItem[] = [
-      { label: diagram ? t('menu.nextElement') : t('toolbar.addChild').replace(/ \(.*\)$/, ''), shortcut: 'Tab', run: () => addChild(node) },
-      { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), shortcut: '↵', topicOnly: true, run: () => addSibling(node) },
+      { label: diagram ? t('menu.nextElement') : t('toolbar.addChild').replace(/ \(.*\)$/, ''), icon: 'child', shortcut: 'Tab', run: () => addChild(node) },
+      { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), icon: 'sibling', shortcut: '↵', topicOnly: true, run: () => addSibling(node) },
       { label: t('menu.edit'), shortcut: 'F2', run: () => startEdit(node) },
       line,
-      { label: n?.note ? t('menu.editNote') : t('menu.addNote'), run: () => openDetails(node, 'note') },
-      { label: t('menu.attach'), run: () => openDetails(node, 'attach') },
-      { label: t('menu.addLink'), run: () => openDetails(node, 'links') },
-      { label: t('menu.tags'), run: () => openDetails(node, 'tags') },
+      { label: n?.note ? t('menu.editNote') : t('menu.addNote'), icon: 'note', run: () => openDetails(node, 'note') },
+      { label: t('menu.attach'), icon: 'paperclip', run: () => openDetails(node, 'attach') },
+      { label: t('menu.addLink'), icon: 'link', run: () => openDetails(node, 'links') },
+      { label: t('menu.tags'), icon: 'tag', run: () => openDetails(node, 'tags') },
       {
         label: n?.table ? t('table.edit') : t('table.add'),
+        icon: 'table',
         run: () => {
           if (sheet && n && !n.table) exec({ type: 'set_table', sheet: sheet.id, node, table: newTable() })
           openDetails(node, 'table')
         },
       },
-      { label: t('menu.owners'), run: () => openDetails(node, 'owners') },
-      { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), topicOnly: true, run: () => {
+      { label: t('menu.owners'), icon: 'owner', run: () => openDetails(node, 'owners') },
+      { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), icon: 'check', topicOnly: true, run: () => {
         if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } })
         openDetails(node, 'task')
       } },
@@ -1446,16 +1525,16 @@ export default function App() {
       { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
       { label: t('clip.duplicate'), shortcut: '⌘D', run: duplicateTopics },
       line,
-      { label: t('menu.frame'), shortcut: '⌘G', run: addFrame },
+      { label: t('menu.frame'), icon: 'frame', shortcut: '⌘G', run: addFrame },
       ...(sheet && sheet.layout !== 'free' && n?.pinned
         ? [{ label: t('menu.unpin'), run: () => exec({ type: 'set_pinned', sheet: sheet.id, node, pinned: false }) }]
         : []),
       ...(canArrange
         ? [{ label: t('menu.arrange'), run: () => {}, children: ALIGN_MODES.filter((m) => selection.nodes.length >= 3 || !m.startsWith('distribute')).map((m) => ({ label: t(`arrange.${m}`), run: () => arrangeSelection(m) })) }]
         : []),
-      { label: t('menu.format'), run: () => (setPanelOpen(true), setSideTab('format')) },
+      { label: t('menu.format'), icon: 'brush', run: () => (setPanelOpen(true), setSideTab('format')) },
       line,
-      { label: t('menu.delete'), shortcut: '⌫', run: removeSelected },
+      { label: t('menu.delete'), icon: 'trash', shortcut: '⌫', run: removeSelected },
     ]
     // Diagram elements are neither tasks to do nor learning material.
     return diagram ? items.filter((i) => !i.topicOnly) : items
@@ -1465,6 +1544,7 @@ export default function App() {
     { label: sheet && sheet.kind !== 'mindmap' ? t('menu.newElementHere') : t('menu.newTopicHere'), run: () => createAt(world) },
     { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
     { label: t('table.insertHere'), run: () => insertTable(world) },
+    ...(sheet?.kind === 'mindmap' ? [{ label: t('menu.elements'), run: () => elementsOpenOn !== sheet.id && toggleElements() }] : []),
     { label: t('menu.attachHere'), run: () => {
       const input = document.createElement('input')
       input.type = 'file'
@@ -1769,7 +1849,7 @@ export default function App() {
     return <div className="fatal">{t('app.loading')}</div>
   }
 
-  const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl, linkNote: linkTopicToNote, hasVault: !!vault.path, showPeople: () => (setPanelOpen(true), setSideTab('people')) }
+  const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl, linkNote: linkTopicToNote, hasVault: !!vault.path, projectMaps: project?.maps.filter((m) => !doc.path || !doc.path.replace(/\\/g, '/').endsWith(`/${m}`)), showPeople: () => (setPanelOpen(true), setSideTab('people')) }
 
   const plain = (key: MessageKey) => t(key).replace(/ \(.*\)$/, '').replace(/ …$/, '')
   const actions: Action[] = [
@@ -1777,6 +1857,7 @@ export default function App() {
     ...catalog?.document_templates.map((d) => ({ id: `new-${d.id}`, label: `${t('newDoc.title')}: ${locale === 'de' ? d.name_de : d.name_en}`, run: () => newDocument(d.id) })) ?? [],
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
+    { id: 'elements', label: t('menu.elements'), keywords: 'bpmn archimate element form symbol palette shapes notation einfügen', disabled: sheet.kind !== 'mindmap', run: () => elementsOpenOn !== sheet.id && toggleElements() },
     { id: 'table', label: t('table.insert'), keywords: 'tabelle table zeilen spalten raster grid', run: () => insertTable() },
     { id: 'quick', label: t('quick.title'), shortcut: '⇧⌘K', keywords: 'schnellerfassung erfassen liste einfügen brainstorming quick capture', disabled: sheet.kind !== 'mindmap', run: () => setQuickOpen(true) },
     { id: 'present', label: t('present.start'), shortcut: '⇧⌘P', keywords: 'präsentation präsentieren vorführen zeigen presentation slideshow', run: startPresenting },
@@ -1981,6 +2062,12 @@ export default function App() {
           {button('frame', 'toolbar.frame', addFrame, !selection.nodes.length, true)}
           {button('plus', 'toolbar.quick', () => setQuickOpen(true), sheet.kind !== 'mindmap', true)}
           {button('table', 'toolbar.table', () => insertTable(), false, true)}
+          {sheet.kind === 'mindmap' && (
+            <button className={`tool extra ${elementsOpen ? 'on' : ''}`} title={t('toolbar.elements')} aria-label={t('toolbar.elements')} aria-pressed={elementsOpen} onClick={toggleElements}>
+              <Icon name="shapes" />
+              <span className="tool-label">{t('toolbar.elements.short')}</span>
+            </button>
+          )}
           <button
             className={`tool ${view === 'outline' ? 'on' : ''}`}
             title={t('toolbar.outline')}
@@ -2169,6 +2256,7 @@ export default function App() {
           animate={gliding && Object.keys(sheet.nodes).length <= 1500}
           frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
           onOpenDetails={openDetails}
+          onEditCell={editCell}
           onContextMenu={({ x, y, node, world }) => {
             if (node && !selection.nodes.includes(node)) setSelection({ nodes: [node], edges: [], frames: [] })
             setMenu({ x, y, items: node ? nodeMenu(node) : canvasMenu(world) })
@@ -2268,7 +2356,9 @@ export default function App() {
         )}
         {sheet && catalog && present === null && (
           <NotationPanel
-            key={sheet.id}
+            // Re-created when opened from the toolbar, so it starts open.
+            key={`${sheet.id}-${elementsOpen}`}
+            initialOpen={elementsOpen}
             sheet={sheet}
             catalog={catalog.notation}
             selectedNode={selection.nodes.length === 1 ? selection.nodes[0] : null}
@@ -2331,6 +2421,28 @@ export default function App() {
         )}
         {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
         {helpOpen && <HelpDialog onClose={() => setHelpOpen(false)} />}
+        {cellEdit && (
+          <input
+            className="cell-editor"
+            autoFocus
+            aria-label={`${t('table.row')} ${cellEdit.r + 1}, ${t('table.column')} ${cellEdit.c + 1}`}
+            style={{ left: cellEdit.box.x, top: cellEdit.box.y, minWidth: Math.max(cellEdit.box.w, 90), height: cellEdit.box.h }}
+            value={cellEdit.value}
+            onChange={(e) => setCellEdit({ ...cellEdit, value: e.target.value })}
+            onFocus={(e) => e.target.select()}
+            onBlur={() => commitCell()}
+            onPointerDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => {
+              e.stopPropagation()
+              if (e.key === 'Escape') setCellEdit(null)
+              else if (e.key === 'Enter') commitCell('down')
+              else if (e.key === 'Tab') {
+                e.preventDefault()
+                commitCell('right')
+              }
+            }}
+          />
+        )}
         {projectOpen && (
           <ProjectDialog
             key={project?.path ?? 'none'}
@@ -2432,6 +2544,8 @@ export default function App() {
             {sideTab === 'people' && (
               <PeoplePanel
                 ctx={knowledge}
+                projectPeople={project?.people}
+                onSaveToProject={(people) => projects.people(people).then((st) => (setProject(st.project), toast(t('people.savedToProject')))).catch(report)}
                 onShowTopics={(name) => {
                   // Everything this person is responsible for, own topics and whole branches.
                   setQuery(`${t('search.ownerWord')}:${name.split(/\s+/)[0].toLowerCase()}`)

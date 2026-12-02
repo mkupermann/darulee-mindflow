@@ -69,6 +69,7 @@ export const FALLBACK_STYLE: Full = {
 export type Badge =
   | { kind: 'task'; done: boolean; status: string }
   | { kind: 'priority'; value: number }
+  | { kind: 'owners'; count: number }
   | { kind: 'people'; count: number }
   | { kind: 'links'; count: number }
   | { kind: 'attachments'; count: number }
@@ -136,7 +137,9 @@ function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
     prefix.push({ kind: 'task', done: node.task.status === 'done', status: node.task.status })
     if (node.task.priority != null) prefix.push({ kind: 'priority', value: node.task.priority })
   }
-  const people = new Set([...node.owners, ...node.people, ...(node.task?.assignees ?? [])])
+  // Who is responsible is shown apart from who is merely involved.
+  if (node.owners.length) suffix.push({ kind: 'owners', count: node.owners.length })
+  const people = new Set([...node.people, ...(node.task?.assignees ?? [])].filter((id) => !node.owners.includes(id)))
   if (people.size) suffix.push({ kind: 'people', count: people.size })
   if (node.links.length) suffix.push({ kind: 'links', count: node.links.length })
   if (node.attachments.length) suffix.push({ kind: 'attachments', count: node.attachments.length })

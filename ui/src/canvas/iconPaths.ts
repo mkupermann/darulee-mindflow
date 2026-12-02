@@ -23,6 +23,8 @@ export const ICON_PATHS = {
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   frame: 'M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 9h8',
   table: 'M4 5h16v14H4zM4 10h16M4 14.5h16M10 5v14M15 5v14',
+  owner: 'M10 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM3 21a7 7 0 0 1 14 0M19 3l.9 1.9 2.1.3-1.5 1.5.4 2.1-1.9-1-1.9 1 .4-2.1-1.5-1.5 2.1-.3z',
+  shapes: 'M3 4h8v7H3zM16.5 4l4.5 7h-9zM7 13.5a3.5 3.5 0 1 0 0 7a3.5 3.5 0 0 0 0-7zM13 14h8v6h-8z',
   outline: 'M4 6h2M9 6h11M6 12h2M11 12h9M6 18h2M11 18h9',
   map: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM15 12h4M5 12h4M17 7l2-2M17 17l2 2M7 7L5 5M7 17l-2 2',
   sidebar: 'M4 5h16v14H4zM15 5v14',

@@ -15,6 +15,8 @@ interface Props {
   selectedEdge: string | null
   problems: Problem[]
   onAdd: (info: ElementInfo) => void
+  /** Open from the start (asked for from the toolbar). */
+  initialOpen?: boolean
   /** The palette was opened or closed. */
   onOpenChange?: (open: boolean) => void
   /** An element was dragged out of the palette and released at this point of the window. */
@@ -26,14 +28,14 @@ interface Props {
 }
 
 /** Palette of the sheet's notation, type of the selection, and rule hints. */
-export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, problems, onAdd, onOpenChange, onDrop, onNodeKind, onEdgeKind, onShowProblem }: Props) {
+export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, problems, onAdd, initialOpen, onOpenChange, onDrop, onNodeKind, onEdgeKind, onShowProblem }: Props) {
   // Diagram sheets have one notation. A mind map can use elements of both:
   // there the palette starts closed and offers the choice.
   const own = notationOf(sheet)
   const [chosen, setChosen] = useState<'bpmn' | 'archimate'>(() => (localStorage.getItem('mindmapNotation') === 'archimate' ? 'archimate' : 'bpmn'))
   const notation = own ?? chosen
   const [filter, setFilter] = useState('')
-  const [open, setOpen] = useState(own !== null)
+  const [open, setOpen] = useState(own !== null || !!initialOpen)
   // Dragging an element out of the palette: a ghost follows the pointer.
   const [ghost, setGhost] = useState<{ info: ElementInfo; x: number; y: number } | null>(null)
   const drag = useRef<{ info: ElementInfo; x: number; y: number; moved: boolean } | null>(null)

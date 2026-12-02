@@ -104,7 +104,9 @@ export const api = {
   /** Arranges a sheet; with `amend` the moves join the last undo step. */
   layout: (sheet: string, sizes: Record<string, NodeSize>, opts: { kind?: LayoutKind; amend?: boolean } = {}) =>
     rpc('layout', { sheet, sizes, kind: opts.kind ?? null, amend: opts.amend ?? false }),
-  routes: (sheet: string, sizes: Record<string, NodeSize>) => rpc<Record<string, Point[]>>('routes', { sheet, sizes }),
+  /** `labels`: boxes of names drawn outside their element ([x, y, w, h]); lines go around them. */
+  routes: (sheet: string, sizes: Record<string, NodeSize>, labels: Record<string, [number, number, number, number]> = {}) =>
+    rpc<Record<string, Point[]>>('routes', { sheet, sizes, labels }),
   /** Stores file bytes in the document and returns the asset name. */
   addAsset: async (file: Blob, extension: string) => {
     const data = await toBase64(file)

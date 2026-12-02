@@ -35,7 +35,10 @@ export function poolOf(sheet: Sheet, id: string, catalog: NotationCatalog): stri
 
 /** The relationship a new line between two elements most likely is. */
 export function defaultRelation(sheet: Sheet, source: string, target: string | null, catalog: NotationCatalog): string | null {
-  const notation = notationOf(sheet)
+  // On a mind map two elements of the same notation get that notation's default relationship.
+  const kinds = [source, target].map((id) => (id && sheet.nodes[id]?.kind) || '')
+  const shared = (['bpmn', 'archimate'] as const).find((n) => kinds.every((k) => k.startsWith(`${n}.`)))
+  const notation = notationOf(sheet) ?? shared ?? null
   if (notation === 'archimate') return 'archimate.Association'
   if (notation !== 'bpmn') return null
   const loose = (id: string | null) => /^bpmn\.(data_|annotation)/.test((id && sheet.nodes[id]?.kind) || '')

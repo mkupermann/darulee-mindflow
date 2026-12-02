@@ -1,6 +1,7 @@
 import type { Table } from '../generated/Table'
 import { t } from '../i18n'
-import { MAX_COLUMNS, MAX_ROWS, writeCells } from './table'
+import { useState } from 'react'
+import { insertColumn, insertRow, MAX_COLUMNS, MAX_ROWS, removeColumn, removeRow, writeCells } from './table'
 
 interface Props {
   table: Table
@@ -12,8 +13,10 @@ interface Props {
 /** Edits the cells of a topic's table and its size. */
 export function TableEditor({ table, title, onChange }: Props) {
   const columns = table.rows[0]?.length ?? 0
-  const resize = (rows: number, cols: number) =>
-    onChange({ ...table, rows: Array.from({ length: rows }, (_, r) => Array.from({ length: cols }, (_, c) => table.rows[r]?.[c] ?? '')) })
+  // The cell worked in last; rows and columns are added and removed there.
+  const [at, setAt] = useState<{ r: number; c: number } | null>(null)
+  const row = Math.min(at?.r ?? table.rows.length - 1, table.rows.length - 1)
+  const column = Math.min(at?.c ?? columns - 1, columns - 1)
   const commit = (r: number, c: number, value: string) => {
     if (value !== table.rows[r][c]) onChange(writeCells(table, r, c, value))
   }
@@ -32,6 +35,7 @@ export function TableEditor({ table, title, onChange }: Props) {
               className={table.header && r === 0 ? 'head' : undefined}
               aria-label={`${t('table.row')} ${r + 1}, ${t('table.column')} ${c + 1}`}
               defaultValue={cell}
+              onFocus={() => setAt({ r, c })}
               onBlur={(e) => commit(r, c, e.target.value)}
               onPaste={(e) => {
                 const text = e.clipboardData.getData('text/plain')
@@ -52,19 +56,32 @@ export function TableEditor({ table, title, onChange }: Props) {
           )),
         )}
       </div>
+      <p className="muted small table-where" role="status">
+        {t('table.where')} {t('table.row')} {row + 1}, {t('table.column')} {column + 1}
+      </p>
       <div className="row table-tools">
-        <button className="mini" disabled={table.rows.length >= MAX_ROWS} onClick={() => resize(table.rows.length + 1, columns)}>
-          + {t('table.row')}
+        <button className="mini" disabled={table.rows.length >= MAX_ROWS} onClick={() => onChange(insertRow(table, row))}>
+          {t('table.rowAbove')}
         </button>
-        <button className="mini" disabled={table.rows.length <= 1} onClick={() => resize(table.rows.length - 1, columns)} title={t('table.removeLastRow')}>
-          − {t('table.row')}
+        <button className="mini" disabled={table.rows.length >= MAX_ROWS} onClick={() => onChange(insertRow(table, row + 1))}>
+          {t('table.rowBelow')}
         </button>
-        <button className="mini" disabled={columns >= MAX_COLUMNS} onClick={() => resize(table.rows.length, columns + 1)}>
-          + {t('table.column')}
+        <button className="mini" disabled={table.rows.length <= 1} onClick={() => onChange(removeRow(table, row))}>
+          {t('table.rowRemove')}
         </button>
-        <button className="mini" disabled={columns <= 1} onClick={() => resize(table.rows.length, columns - 1)} title={t('table.removeLastColumn')}>
-          − {t('table.column')}
+      </div>
+      <div className="row table-tools">
+        <button className="mini" disabled={columns >= MAX_COLUMNS} onClick={() => onChange(insertColumn(table, column))}>
+          {t('table.columnLeft')}
         </button>
+        <button className="mini" disabled={columns >= MAX_COLUMNS} onClick={() => onChange(insertColumn(table, column + 1))}>
+          {t('table.columnRight')}
+        </button>
+        <button className="mini" disabled={columns <= 1} onClick={() => onChange(removeColumn(table, column))}>
+          {t('table.columnRemove')}
+        </button>
+      </div>
+      <div className="row table-tools">
         <button className="mini danger" onClick={() => onChange(null)}>
           {t('table.remove')}
         </button>
