@@ -3501,3 +3501,59 @@ summary:focus-visible,
 .sheetbar .hint {
   min-height: 24px;
 }
+
+.tasks-count {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+}
+
+/* Recently opened files below the Open button */
+.open-menu {
+  left: 34px;
+  min-width: 240px;
+}
+
+.open-menu button.muted {
+  color: var(--muted);
+}
+
+/* Symbols for a topic */
+.symbol-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(28px, 1fr));
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.symbol-grid button {
+  height: 28px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.symbol-grid button:hover {
+  background: var(--hover);
+}
+
+.symbol-grid button.on {
+  border-color: var(--selection);
+  background: color-mix(in srgb, var(--selection) 10%, transparent);
+}
+
+.symbol-grid .symbol-none {
+  color: var(--muted);
+}
+
+/* Only the title of a closed task is struck through, not its dates. */
+.task-row .task-meta {
+  display: inline-block;
+  text-decoration: none;
+}

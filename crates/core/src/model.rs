@@ -433,6 +433,9 @@ pub struct Task {
     /// Calendar dates as `YYYY-MM-DD`.
     pub start: Option<String>,
     pub due: Option<String>,
+    /// The day the task was completed; set when it is marked done.
+    #[serde(default)]
+    pub completed: Option<String>,
     pub assignees: Vec<PersonId>,
 }
 

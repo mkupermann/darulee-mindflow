@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { linkAddress } from './address'
 import { newTable } from './table'
+import { blankTask, setStatus, subtasks } from './tasks'
+import { today } from './query'
 import { TableEditor } from './TableEditor'
 import { assetUrl } from '../api'
 import { vault } from '../notes/vault'
@@ -149,6 +151,7 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
   const setPeople = (f: (people: string[]) => string[]) => edit((n) => ({ type: 'set_node_people', sheet: s, node: n.id, people: f(n.people) }))
   const setOwners = (f: (owners: string[]) => string[]) => edit((n) => ({ type: 'set_node_owners', sheet: s, node: n.id, owners: f(n.owners) }))
   const inherited = responsibleFor(sheet, node.id)
+  const subs = node.task ? subtasks(sheet, node.id) : null
 
   const addTag = (raw: string) => {
     const tag = raw.trim().replace(/^#/, '')
@@ -324,7 +327,7 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
         <header>
           <h3>{t('details.task')}</h3>
           <label className="inline">
-            <input type="checkbox" checked={!!node.task} onChange={(e) => setTask(e.target.checked ? { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } : null)} />
+            <input type="checkbox" checked={!!node.task} onChange={(e) => setTask(e.target.checked ? blankTask() : null)} />
             {t('details.isTask')}
           </label>
         </header>
@@ -337,7 +340,11 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
                 value={node.task.status}
                 onChange={(e) => {
                   const status = e.target.value as TaskStatus
-                  patchTask((task) => ({ status, progress: status === 'done' ? 100 : task.progress }))
+                  // Through the one place that also keeps the tasks above in step.
+                  update((d) => {
+                    const sh = d.sheets.find((x) => x.id === s)
+                    return sh ? setStatus(sh, node.id, status, today()) : null
+                  })
                 }}
               >
                 {STATUSES.map((st) => (
@@ -366,6 +373,16 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
               <span>{t('details.due')}</span>
               <input type="date" value={node.task.due ?? ''} min={node.task.start ?? undefined} aria-invalid={dateInvalid || undefined} onChange={(e) => setDate('due', e.target.value)} />
             </label>
+            {node.task.completed && (
+              <p className="muted small span2">
+                {t('details.completedOn')} {new Date(`${node.task.completed}T00:00`).toLocaleDateString()}
+              </p>
+            )}
+            {subs && (
+              <p className="muted small span2">
+                {subs.done} {t('details.subtasksOf')} {subs.total} {t('details.subtasksDone')}
+              </p>
+            )}
             {dateInvalid && (
               <p className="field-error span2" role="alert">
                 {t('details.dateOrder')}

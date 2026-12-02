@@ -826,5 +826,18 @@
   "menu.native.Hide": "Ausblenden",
   "menu.native.HideOthers": "Andere ausblenden",
   "menu.native.ShowAll": "Alle einblenden",
-  "menu.native.Services": "Dienste"
+  "menu.native.Services": "Dienste",
+  "tasks.complete": "Als erledigt abhaken",
+  "tasks.reopen": "Wieder öffnen",
+  "tasks.hideClosed": "Erledigte ausblenden",
+  "tasks.subtasks": "Erledigte Unteraufgaben",
+  "details.completedOn": "Erledigt am",
+  "details.subtasksOf": "von",
+  "details.subtasksDone": "Unteraufgaben erledigt. Mit der letzten wird diese Aufgabe automatisch erledigt.",
+  "export.scope.selection": "Nur die Auswahl",
+  "recent.title": "Zuletzt geöffnet",
+  "recent.open": "Zuletzt geöffnet",
+  "recent.clear": "Liste leeren",
+  "format.symbols": "Symbole",
+  "format.noSymbol": "Kein Symbol"
 }

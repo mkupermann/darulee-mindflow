@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from 'react'
+import { t } from '../i18n'
 import { assetUrl } from '../api'
 import { NotationMarks } from './NotationMarks'
 import type { Mastery } from '../generated/Mastery'
@@ -188,7 +189,9 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
       )}
 
       {showText && !editing && !isBanded(n.node.kind) && (
-        <TextBlock n={n} left={textLeft} top={textTop} areaW={textAreaW} />
+        <g opacity={n.node.task && (n.node.task.status === 'done' || n.node.task.status === 'cancelled') ? 0.55 : undefined}>
+          <TextBlock n={n} left={textLeft} top={textTop} areaW={textAreaW} />
+        </g>
       )}
       {!showText && (
         <rect
@@ -352,14 +355,17 @@ const BADGE_SECTION: Partial<Record<Badge['kind'], string>> = {
   attachments: 'attachments',
   note: 'note',
   tags: 'tags',
-  task: 'task',
+  // The check mark is a switch (see Canvas); the ring and the priority lead to the task.
+  task: 'check',
+  subtasks: 'task',
   priority: 'task',
 }
 
 function BadgeView(props: { badge: Badge; x: number; y: number; size: number; neutral: string }) {
   return (
-    <g data-badge={BADGE_SECTION[props.badge.kind]} className="badge">
+    <g data-badge={BADGE_SECTION[props.badge.kind]} className="badge" style={props.badge.kind === 'task' ? { cursor: 'pointer' } : undefined}>
       {props.badge.kind === 'note' && <title>{props.badge.preview}</title>}
+      {props.badge.kind === 'task' && <title>{t(props.badge.done ? 'tasks.reopen' : 'tasks.complete')}</title>}
       <rect x={props.x - 2} y={props.y - 2} width={props.size + 4} height={props.size + 4} fill="transparent" />
       <BadgeGlyph {...props} />
     </g>
@@ -399,6 +405,20 @@ function BadgeGlyph({ badge, x, y, size, neutral }: { badge: Badge; x: number; y
           {badge.done && <path d={`M${-r * 0.45},0 L${-r * 0.1},${r * 0.35} L${r * 0.5},${-r * 0.35}`} fill="none" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />}
           {badge.status === 'blocked' && <line x1={-r * 0.45} x2={r * 0.45} stroke={c} strokeWidth={1.8} strokeLinecap="round" />}
           {badge.status === 'cancelled' && <path d={`M${-r * 0.4},${-r * 0.4} L${r * 0.4},${r * 0.4} M${r * 0.4},${-r * 0.4} L${-r * 0.4},${r * 0.4}`} stroke={c} strokeWidth={1.6} strokeLinecap="round" />}
+        </g>
+      )
+    }
+    case 'subtasks': {
+      // A ring that fills with the share of subtasks done.
+      const share = badge.total ? badge.done / badge.total : 0
+      const rr = r - 1.5
+      const end = share * 2 * Math.PI
+      const arc = share >= 1 ? '' : `M0,${-rr} A${rr},${rr} 0 ${share > 0.5 ? 1 : 0} 1 ${Math.sin(end) * rr},${-Math.cos(end) * rr}`
+      return (
+        <g transform={`translate(${x + r},${y + r})`}>
+          <title>{`${badge.done} / ${badge.total}`}</title>
+          <circle r={rr} fill="none" stroke={stroke} strokeOpacity={0.3} strokeWidth={2.4} />
+          {share >= 1 ? <circle r={rr} fill="none" stroke="#2f9e44" strokeWidth={2.4} /> : share > 0 && <path d={arc} fill="none" stroke="#2f9e44" strokeWidth={2.4} strokeLinecap="round" />}
         </g>
       )
     }

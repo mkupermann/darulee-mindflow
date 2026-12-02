@@ -50,6 +50,8 @@ interface Props {
   onFrameTitle: (id: string, title: string) => void
   /** A badge or picture on a topic was clicked: show that part of the details. */
   onOpenDetails: (node: string, section: string) => void
+  /** The task symbol of a topic was clicked. */
+  onToggleTask?: (node: string) => void
   /** A table cell was double-clicked. */
   onEditCell?: (node: string, row: number, column: number) => void
   /** Right click; `node` is set when it was on a topic. */
@@ -308,7 +310,9 @@ export function Canvas(props: Props) {
     const badge = target.closest('[data-badge]')?.getAttribute('data-badge')
     if (nodeId && badge && !additive) {
       onSelection({ nodes: [nodeId], edges: [], frames: [] })
-      props.onOpenDetails(nodeId, badge)
+      // The check mark is a switch; the other symbols lead to their details.
+      if (badge === 'check' && props.onToggleTask) props.onToggleTask(nodeId)
+      else props.onOpenDetails(nodeId, badge)
       return
     }
 

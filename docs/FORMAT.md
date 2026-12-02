@@ -32,6 +32,7 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
           "task": null | { "status": "open|in_progress|blocked|done|cancelled",
                            "priority": 1-9 | null, "progress": 0-100 | null,
                            "start": "YYYY-MM-DD" | null, "due": "YYYY-MM-DD" | null,
+                           "completed": "YYYY-MM-DD" | null,
                            "assignees": ["person-uuid", …] },
           "people": ["person-uuid", …],
           "owners": ["person-uuid", …],
@@ -87,6 +88,7 @@ Invarianten (geprüft beim Laden durch `validate_document`):
 - Positionen sind endlich (die Fläche ist unbegrenzt, NaN/∞ sind ungültig).
 - Personenverweise in `people`, `owners` und `assignees` zeigen auf existierende Personen, ohne Doppelte. `owners` (Verantwortliche des Themas und seines Zweigs) darf in älteren Dateien fehlen und gilt dann als leer; eine neue Formatversion war dafür nicht nötig.
 - Tabellen (`table`, darf in älteren Dateien fehlen): 1 bis 100 Zeilen, 1 bis 20 Spalten, alle Zeilen gleich lang, Zellen reiner Text bis 2000 Zeichen.
+- `completed` (Tag des Abschlusses) darf in älteren Dateien fehlen und ist ein gültiges Kalenderdatum.
 - Aufgaben: Priorität 1–9, Fortschritt ≤ 100, gültige Kalenderdaten, Start nicht nach Fälligkeit.
 - Link- und Anhang-IDs sind je Knoten eindeutig. Links auf Knoten/Blätter dürfen ins Leere zeigen.
 - Stile sind gültig (Farbsyntax, Wertebereiche), Schablonen-IDs existieren, `theme` ist bekannt, `spans` sind in Normalform.

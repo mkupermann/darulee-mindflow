@@ -452,6 +452,7 @@ fn rich_fixture() -> Document {
                 progress: Some(40),
                 start: Some("2026-12-01".into()),
                 due: Some("2026-12-24".into()),
+                completed: None,
                 assignees: vec![pid(1)],
             }),
         },

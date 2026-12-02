@@ -826,5 +826,18 @@
   "menu.native.Hide": "Hide",
   "menu.native.HideOthers": "Hide Others",
   "menu.native.ShowAll": "Show All",
-  "menu.native.Services": "Services"
+  "menu.native.Services": "Services",
+  "tasks.complete": "Tick off as done",
+  "tasks.reopen": "Open again",
+  "tasks.hideClosed": "Hide closed",
+  "tasks.subtasks": "Subtasks done",
+  "details.completedOn": "Completed on",
+  "details.subtasksOf": "of",
+  "details.subtasksDone": "subtasks done. This task is completed automatically with the last one.",
+  "export.scope.selection": "Selection only",
+  "recent.title": "Recently opened",
+  "recent.open": "Recent",
+  "recent.clear": "Clear the list",
+  "format.symbols": "Symbols",
+  "format.noSymbol": "No symbol"
 }

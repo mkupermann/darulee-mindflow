@@ -1,8 +1,9 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Node } from '../generated/Node'
 import { t } from '../i18n'
 import { initials, nodeIn, personColor, type KnowledgeCtx } from './context'
 import { parseQuery, search, today } from './query'
+import { isClosed, setStatus, subtasks } from './tasks'
 
 export type TaskScope = 'document' | 'sheet' | 'branch'
 
@@ -53,6 +54,12 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
     })
   }, [doc, sheet, query, scope, branch, now])
 
+  // Closed tasks stay in the count but can be taken out of the list.
+  const [hideClosed, setHideClosedState] = useState(() => localStorage.getItem('tasks.hideClosed') === 'on')
+  const setHideClosed = (v: boolean) => {
+    localStorage.setItem('tasks.hideClosed', v ? 'on' : 'off')
+    setHideClosedState(v)
+  }
   const open = rows.filter((r) => r.node.task.status !== 'done' && r.node.task.status !== 'cancelled').length
 
   // The pickers write the same words one could type, so both ways stay in step.
@@ -103,8 +110,14 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
             </button>
           ))}
         </div>
-        <p className="muted small">
-          {open} {t('tasks.open')} · {rows.length - open} {t('tasks.closed')}
+        <p className="muted small tasks-count">
+          <span>
+            {open} {t('tasks.open')} · {rows.length - open} {t('tasks.closed')}
+          </span>
+          <label className="export-check">
+            <input type="checkbox" checked={hideClosed} onChange={(e) => setHideClosed(e.target.checked)} />
+            {t('tasks.hideClosed')}
+          </label>
         </p>
       </div>
       <ul className="task-list">
@@ -112,6 +125,8 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
           const task = node.task
           const done = task.status === 'done'
           const overdue = !!task.due && task.due < now && !done && task.status !== 'cancelled'
+          const subs = subtasks(sh, node.id)
+          if (hideClosed && isClosed(task.status)) return null
           return (
             <li key={node.id} className={`task-row ${task.status}`}>
               <input
@@ -120,10 +135,9 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
                 checked={done}
                 onChange={() =>
                   ctx.update((d) => {
+                    const latest = d.sheets.find((x) => x.id === sh.id)
                     const cur = nodeIn(d, sh.id, node.id)?.task
-                    if (!cur) return null
-                    const finish = cur.status !== 'done'
-                    return { type: 'set_task', sheet: sh.id, node: node.id, task: { ...cur, status: finish ? 'done' : 'open', progress: finish ? 100 : cur.progress } }
+                    return latest && cur ? setStatus(latest, node.id, cur.status === 'done' ? 'open' : 'done', now) : null
                   })
                 }
               />
@@ -132,7 +146,16 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
                 {node.text}
                 <span className="task-meta">
                   {task.status !== 'open' && task.status !== 'done' && <em>{t(`status.${task.status}`)}</em>}
-                  {task.due && <time className={overdue ? 'overdue' : undefined}>{new Date(task.due + 'T00:00').toLocaleDateString()}</time>}
+                  {subs && (
+                    <span title={t('tasks.subtasks')}>
+                      {subs.done}/{subs.total}
+                    </span>
+                  )}
+                  {done && task.completed ? (
+                    <time title={t('details.completedOn')}>✓ {new Date(task.completed + 'T00:00').toLocaleDateString()}</time>
+                  ) : (
+                    task.due && <time className={overdue ? 'overdue' : undefined}>{new Date(task.due + 'T00:00').toLocaleDateString()}</time>
+                  )}
                   {scope === 'document' && doc.sheets.length > 1 && <span>{sh.name}</span>}
                 </span>
               </button>

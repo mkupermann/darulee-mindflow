@@ -14,7 +14,7 @@ export type ExportFormat = 'pdf' | 'png' | 'jpg' | 'svg' | 'markdown' | 'html' |
 
 /** Formats written from the outline, not from the drawing. */
 export const isOutlineFormat = (f: ExportFormat) => f === 'markdown' || f === 'html' || f === 'opml' || f === 'freemind' || f === 'text' || f === 'bpmn' || f === 'archimate'
-export type ExportScope = 'sheet' | 'all' | 'branch'
+export type ExportScope = 'sheet' | 'all' | 'branch' | 'selection'
 
 export interface ExportSettings {
   format: ExportFormat
@@ -54,6 +54,8 @@ export interface ExportContext {
   routes: Record<string, Point[]>
   /** Topic whose branch is exported with scope `branch`. */
   focused: string | null
+  /** Topics exported with scope `selection` (drawing formats only). */
+  selected?: string[]
 }
 
 export function sheetsFor(s: ExportSettings, ctx: ExportContext): Sheet[] {
@@ -64,7 +66,13 @@ async function drawing(sheet: Sheet, s: ExportSettings, ctx: ExportContext) {
   const resolved = ctx.doc.resolved[sheet.id]
   const scene = buildScene(sheet, resolved, measureWithCanvas)
   const routes = sheet.id === ctx.sheet.id ? ctx.routes : await api.routes(sheet.id, nodeSizes(scene)).catch(() => ({}))
-  const only = s.scope === 'branch' && ctx.focused && sheet.nodes[ctx.focused] ? withDescendants(sheet, [ctx.focused]) : null
+  const picked = (ctx.selected ?? []).filter((id) => sheet.nodes[id])
+  const only =
+    s.scope === 'branch' && ctx.focused && sheet.nodes[ctx.focused]
+      ? withDescendants(sheet, [ctx.focused])
+      : s.scope === 'selection' && picked.length
+        ? new Set(picked)
+        : null
   return drawSheet({
     sheet,
     scene,
@@ -87,7 +95,8 @@ export async function buildPages(s: ExportSettings, ctx: ExportContext): Promise
       if (d) pages.push(...mapPages(d, sheet.name, s.setup))
     }
   }
-  if (s.format === 'pdf' && s.details) {
+  // The detail pages list whole sheets or a branch; with a selection only the picture is exported.
+  if (s.format === 'pdf' && s.details && s.scope !== 'selection') {
     pages.push(
       ...detailPages({
         doc: ctx.doc.document,

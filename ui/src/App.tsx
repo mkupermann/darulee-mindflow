@@ -46,8 +46,11 @@ import type { ElementInfo } from './generated/ElementInfo'
 import type { Problem } from './generated/Problem'
 import { RecoveryDialog } from './RecoveryDialog'
 import { HelpDialog } from './HelpDialog'
+import { fileLabel, recentFiles, storeRecent, withRecent } from './recent'
 import { NativeMenu } from './NativeMenu'
 import { newTable, writeCells } from './knowledge/table'
+import { blankTask, setStatus } from './knowledge/tasks'
+import { today } from './knowledge/query'
 import { ProjectDialog } from './project/ProjectDialog'
 import { inFolder, PACKED_EXT, PROJECT_KEY, projects } from './project/project'
 import type { ProjectInfo } from './generated/ProjectInfo'
@@ -215,6 +218,16 @@ export default function App() {
   const [copied, setCopied] = useState<CopiedFormat | null>(null)
   const [clip, setClip] = useState<Clip | null>(null)
   const [newMenu, setNewMenu] = useState(false)
+  const [openMenu, setOpenMenu] = useState(false)
+  const [recent, setRecent] = useState(recentFiles)
+  const remember = (path: string | null | undefined) => {
+    if (!path || !/\.mindmap$/i.test(path)) return
+    setRecent((list) => {
+      const next = withRecent(list, path)
+      storeRecent(next)
+      return next
+    })
+  }
   const [routes, setRoutes] = useState<Record<string, Point[]>>({})
   const [view, setView] = useState<'map' | 'outline'>('map')
   const [sideTab, setSideTab] = useState<'format' | 'details' | 'tasks' | 'people' | 'learn'>('format')
@@ -883,11 +896,32 @@ export default function App() {
     }
     if (!path) return
     if (new RegExp(`\\.${PACKED_EXT}$`, 'i').test(path)) return void unpackProject(path)
-    if (/\.mindmap$/i.test(path)) return showDocument(await apply(() => api.open(path)))
+    if (/\.mindmap$/i.test(path)) {
+      const opened = await apply(() => api.open(path))
+      if (opened) remember(path)
+      return showDocument(opened)
+    }
     // Other formats are imported into a new, unsaved document and arranged.
     const imported = await apply(() => api.importFile(path, `${t('sheet.default')} 1`))
     showDocument(imported)
     await relayout(imported, imported?.document.sheets[0]?.id ?? null)
+  }
+
+  /** Opens a file from the list of recent ones; a file that is gone leaves the list. */
+  const openRecent = async (path: string) => {
+    setOpenMenu(false)
+    if (!(await confirmDiscard())) return
+    const opened = await apply(() => api.open(path))
+    if (opened) {
+      remember(path)
+      showDocument(opened)
+    } else {
+      setRecent((list) => {
+        const next = list.filter((p) => p !== path)
+        storeRecent(next)
+        return next
+      })
+    }
   }
 
   const saveDocument = async (saveAs = false) => {
@@ -905,7 +939,8 @@ export default function App() {
       }
       if (!path) return
     }
-    await apply(() => api.save(path))
+    const saved = await apply(() => api.save(path))
+    remember(saved?.path)
     if (project) projects.state().then((st) => setProject(st.project)).catch(() => {})
   }
 
@@ -1006,7 +1041,7 @@ export default function App() {
     }
     if (!path) return
     try {
-      const files = await runExport(settings, { doc, sheet, routes, focused }, path)
+      const files = await runExport(settings, { doc, sheet, routes, focused, selected: selection.nodes }, path)
       toast(t('export.done'), files.join('\n'))
     } catch (error) {
       report(error)
@@ -1217,7 +1252,9 @@ export default function App() {
     if (!project || !(await confirmDiscard())) return
     setProjectOpen(false)
     setNotesOpen(false)
-    showDocument(await apply(() => api.open(inFolder(project.path, relative))))
+    const opened = await apply(() => api.open(inFolder(project.path, relative)))
+    if (opened) remember(opened.path)
+    showDocument(opened)
   }
 
   /** Opens the project dialog with the folder as it is now (files may have changed outside the app). */
@@ -1515,7 +1552,7 @@ export default function App() {
       },
       { label: t('menu.owners'), icon: 'owner', run: () => openDetails(node, 'owners') },
       { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), icon: 'check', topicOnly: true, run: () => {
-        if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } })
+        if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: blankTask() })
         openDetails(node, 'task')
       } },
       {
@@ -1861,6 +1898,7 @@ export default function App() {
     { id: 'new', label: plain('toolbar.new'), shortcut: '⌘N', run: () => setNewMenu(true) },
     ...catalog?.document_templates.map((d) => ({ id: `new-${d.id}`, label: `${t('newDoc.title')}: ${locale === 'de' ? d.name_de : d.name_en}`, run: () => newDocument(d.id) })) ?? [],
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
+    ...recent.map((path, i) => ({ id: `recent-${i}`, label: `${t('recent.open')}: ${fileLabel(path)}`, keywords: `zuletzt recent ${path}`, run: () => openRecent(path) })),
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
     { id: 'elements', label: t('menu.elements'), keywords: 'bpmn archimate element form symbol palette shapes notation einfügen', disabled: sheet.kind !== 'mindmap', run: () => elementsOpenOn !== sheet.id && toggleElements() },
     { id: 'table', label: t('table.insert'), keywords: 'tabelle table zeilen spalten raster grid', run: () => insertTable() },
@@ -2048,7 +2086,31 @@ export default function App() {
               ))}
             </div>
           )}
-          {button('open', 'toolbar.open', openDocument)}
+          {button('open', 'toolbar.open', () => (recent.length ? setOpenMenu((o) => !o) : openDocument()))}
+          {openMenu && (
+            <div className="menu open-menu" role="menu" aria-label={t('recent.title')} onPointerLeave={() => setOpenMenu(false)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpenMenu(false)}>
+              <button role="menuitem" autoFocus onClick={() => (setOpenMenu(false), openDocument())}>
+                {t('toolbar.open').replace(/ \(.*\)$/, '')}
+              </button>
+              <div className="menu-title">{t('recent.title')}</div>
+              {recent.map((path) => (
+                <button key={path} role="menuitem" title={path} onClick={() => openRecent(path)}>
+                  {fileLabel(path)}
+                </button>
+              ))}
+              <button
+                role="menuitem"
+                className="muted"
+                onClick={() => {
+                  setOpenMenu(false)
+                  setRecent([])
+                  storeRecent([])
+                }}
+              >
+                {t('recent.clear')}
+              </button>
+            </div>
+          )}
           {button('save', 'toolbar.save', () => saveDocument())}
           {button('export', 'toolbar.export', () => setExportOpen(true))}
           <button className={`tool ${notesOpen ? 'on' : ''}`} title={t('toolbar.notes')} aria-label={t('toolbar.notes')} aria-pressed={notesOpen} onClick={() => (notesOpen ? setNotesOpen(false) : openNotes())}>
@@ -2265,6 +2327,14 @@ export default function App() {
           frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
           onOpenDetails={openDetails}
           onEditCell={editCell}
+          onToggleTask={(node) =>
+            // A click on the task symbol ticks the task off, or opens it again.
+            update((d) => {
+              const sh = d.sheets.find((x) => x.id === sheet.id)
+              const status = sh?.nodes[node]?.task?.status
+              return sh && status ? setStatus(sh, node, status === 'done' ? 'open' : 'done', today()) : null
+            })
+          }
           onContextMenu={({ x, y, node, world }) => {
             if (node && !selection.nodes.includes(node)) setSelection({ nodes: [node], edges: [], frames: [] })
             setMenu({ x, y, items: node ? nodeMenu(node) : canvasMenu(world) })
@@ -2477,7 +2547,7 @@ export default function App() {
           />
         )}
         {exportOpen && sheet && doc && (
-          <ExportDialog ctx={{ doc, sheet, routes, focused }} onExport={exportTo} onClose={() => setExportOpen(false)} />
+          <ExportDialog ctx={{ doc, sheet, routes, focused, selected: selection.nodes }} onExport={exportTo} onClose={() => setExportOpen(false)} />
         )}
         {recording && (
           <RecordingBar
@@ -2709,7 +2779,7 @@ export default function App() {
           </div>
         ))}
       </div>
-      <NativeMenu actions={actions} onUnavailable={(label) => toast(`${t('menu.unavailable')}: ${label}`)} />
+      <NativeMenu rebuildKey={recent.join('|')} actions={actions} onUnavailable={(label) => toast(`${t('menu.unavailable')}: ${label}`)} />
       {paletteOpen && <CommandPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>

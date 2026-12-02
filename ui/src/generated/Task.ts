@@ -14,4 +14,8 @@ progress: number | null,
 /**
  * Calendar dates as `YYYY-MM-DD`.
  */
-start: string | null, due: string | null, assignees: Array<PersonId>, };
+start: string | null, due: string | null, 
+/**
+ * The day the task was completed; set when it is marked done.
+ */
+completed: string | null, assignees: Array<PersonId>, };

@@ -251,6 +251,15 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                     }
                     .into(),
                 ),
+                // Every third task carries a completion date, valid or not on purpose.
+                completed: (*n % 3 == 0).then(|| {
+                    if *n % 2 == 0 {
+                        "2026-12-02"
+                    } else {
+                        "2026-13-40"
+                    }
+                    .into()
+                }),
                 assignees: assignee.map(person).into_iter().collect(),
             }),
         },

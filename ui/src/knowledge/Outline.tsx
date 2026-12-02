@@ -4,6 +4,8 @@ import type { Command } from '../generated/Command'
 import type { Sheet } from '../generated/Sheet'
 import { t } from '../i18n'
 import { indent, moveAmongSiblings, outdent, outlineRows } from '../ops'
+import { today } from './query'
+import { setStatus } from './tasks'
 import { initials, personColor, type KnowledgeCtx } from './context'
 
 interface Props {
@@ -111,7 +113,10 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
                 type="checkbox"
                 aria-label={t('tasks.done')}
                 checked={node.task.status === 'done'}
-                onChange={(e) => exec({ type: 'set_task', sheet: sheet.id, node: id, task: { ...node.task!, status: e.target.checked ? 'done' : 'open' } })}
+                onChange={(e) => {
+                  const command = setStatus(sheet, id, e.target.checked ? 'done' : 'open', today())
+                  if (command) exec(command)
+                }}
               />
             )}
             <textarea

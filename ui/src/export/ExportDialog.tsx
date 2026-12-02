@@ -22,6 +22,7 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
     // The diagram formats only fit their own kind of sheet.
     const loaded = (stored.format === 'bpmn' || stored.format === 'archimate') && stored.format !== ctx.sheet.kind ? { ...stored, format: 'pdf' as const } : stored
     // A branch export needs a selected topic.
+    if (loaded.scope === 'selection' && (!ctx.selected?.length || isOutlineFormat(loaded.format))) return { ...loaded, scope: 'sheet' }
     return loaded.scope === 'branch' && !ctx.focused ? { ...loaded, scope: 'sheet' } : loaded
   })
   const set = (patch: Partial<ExportSettings>) => setS((x) => ({ ...x, ...patch }))
@@ -128,11 +129,13 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
               t('export.scope'),
               <Select<ExportScope>
                 label={t('export.scope')}
-                value={singleSheet && s.scope === 'all' ? 'sheet' : s.scope}
+                value={(singleSheet && s.scope === 'all') || (outline && s.scope === 'selection') ? 'sheet' : s.scope}
                 options={[
                   { value: 'sheet', label: t('export.scope.sheet') },
                   ...(singleSheet ? [] : [{ value: 'all' as const, label: t('export.scope.all') }]),
                   ...(ctx.focused ? [{ value: 'branch' as const, label: t('export.scope.branch') }] : []),
+                  // Only what is selected, as a picture; the text formats export whole branches.
+                  ...(ctx.selected?.length && !outline ? [{ value: 'selection' as const, label: `${t('export.scope.selection')} (${ctx.selected.length})` }] : []),
                 ]}
                 onChange={(v) => set({ scope: v })}
               />,

@@ -5,7 +5,7 @@ import { t } from './i18n'
 import { MENUS, type Entry } from './menuBar'
 
 /** Installs the menu bar of the desktop app; renders nothing. */
-export function NativeMenu({ actions, onUnavailable }: { actions: Action[]; onUnavailable: (label: string) => void }) {
+export function NativeMenu({ actions, onUnavailable, rebuildKey }: { actions: Action[]; onUnavailable: (label: string) => void; rebuildKey?: string }) {
   // The menu is built once; its entries always run the newest actions.
   const latest = useRef({ actions, onUnavailable })
   useEffect(() => {
@@ -60,7 +60,8 @@ export function NativeMenu({ actions, onUnavailable }: { actions: Action[]; onUn
       cancelled = true
       window.removeEventListener('keydown', onKey, true)
     }
-  }, [])
+    // Built anew when the entries themselves change (the list of recent files).
+  }, [rebuildKey])
 
   return null
 }

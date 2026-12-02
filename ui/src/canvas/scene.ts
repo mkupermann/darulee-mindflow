@@ -9,6 +9,7 @@ import { layoutText, type BaseText, type TextLayout } from './richtext'
 import { thumbSize } from '../media/attach'
 import { outerSize } from './shapes'
 import type { MeasureFn } from './text'
+import { subtasks } from '../knowledge/tasks'
 import { unionRects, type Rect } from './viewport'
 
 /** A resolved style: the core guarantees every property is set. */
@@ -68,6 +69,8 @@ export const FALLBACK_STYLE: Full = {
 
 export type Badge =
   | { kind: 'task'; done: boolean; status: string }
+  /** Share of the direct subtasks that are done. */
+  | { kind: 'subtasks'; done: number; total: number }
   | { kind: 'priority'; value: number }
   | { kind: 'owners'; count: number }
   | { kind: 'people'; count: number }
@@ -130,11 +133,12 @@ export function baseText(style: Full): BaseText {
   }
 }
 
-function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
+function badges(node: Node, sub: { done: number; total: number } | null = null): { prefix: Badge[]; suffix: Badge[] } {
   const prefix: Badge[] = []
   const suffix: Badge[] = []
   if (node.task) {
     prefix.push({ kind: 'task', done: node.task.status === 'done', status: node.task.status })
+    if (sub) prefix.push({ kind: 'subtasks', ...sub })
     if (node.task.priority != null) prefix.push({ kind: 'priority', value: node.task.priority })
   }
   // Who is responsible is shown apart from who is merely involved.
@@ -218,7 +222,7 @@ export function layoutTable(table: NonNullable<Node['table']>, style: Full, meas
   return { header: table.header, columns, rowH, w: columns.reduce((a, b) => a + b, 0), h: rowH * table.rows.length, fontSize, rows }
 }
 
-export function measureNode(node: Node, style: Full, measure: MeasureFn) {
+export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { done: number; total: number } | null = null) {
   // A table sets the size of its node; a fixed size would cut it off.
   const table = node.table ? layoutTable(node.table, style, measure) : null
   const fixed = table ? null : (node.size ?? null)
@@ -229,7 +233,7 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn) {
   const lineHeight = style.font_size * style.line_height
   const textW = Math.max(MIN_TEXT_WIDTH, text.width)
   const textH = Math.max(1, text.lines.length) * lineHeight
-  const { prefix, suffix } = badges(node)
+  const { prefix, suffix } = badges(node, sub)
   const badgeSize = Math.round(style.font_size * 0.95)
   const iconWidth = style.icon ? measure(style.icon, cssFont(style.font_family, style.font_size, 400, false)) + BADGE_GAP : 0
   const badgeW = (n: number) => (n ? n * (badgeSize + BADGE_GAP) : 0)
@@ -321,7 +325,10 @@ export function buildScene(sheet: Sheet, resolved: ResolvedSheet | undefined, me
     const { style: given, color, role } = r
       ? { style: r.style as Full, color: r.branch_color, role: r.role }
       : guess(node)
-    const style = fitStyle(node, given, measure)
+    // A closed task is struck through; that is part of the picture and of every export.
+    const closed = node.task?.status === 'done' || node.task?.status === 'cancelled'
+    const fitted = fitStyle(node, given, measure)
+    const style = closed ? { ...fitted, strike: true } : fitted
     const scene: SceneNode = {
       id,
       node,
@@ -332,7 +339,7 @@ export function buildScene(sheet: Sheet, resolved: ResolvedSheet | undefined, me
       style,
       hidden,
       descendants: 0,
-      ...measureNode(node, style, measure),
+      ...measureNode(node, style, measure, node.task ? subtasks(sheet, id) : null),
     }
     nodes.set(id, scene)
     order.push(scene)

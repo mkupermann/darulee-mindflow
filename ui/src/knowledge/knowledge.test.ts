@@ -25,9 +25,9 @@ const doc: Document = {
       nodes: {
         root: node('root', null, ['a', 'b', 'c']),
         a: node('a', 'root', ['a1'], { text: 'Neue Märkte', tags: ['Wichtig', 'Q1'], note: 'Siehe **Studie**' }),
-        a1: node('a1', 'a', [], { text: 'Straße bauen', task: { status: 'open', priority: 1, progress: null, start: null, due: '2026-12-01', assignees: ['p1'] } }),
-        b: node('b', 'root', [], { text: 'Budget', task: { status: 'done', priority: null, progress: 100, start: null, due: '2026-12-01', assignees: [] } }),
-        c: node('c', 'root', [], { text: 'Team', people: ['p1'], task: { status: 'in_progress', priority: null, progress: 10, start: null, due: '2026-12-05', assignees: [] } }),
+        a1: node('a1', 'a', [], { text: 'Straße bauen', task: { status: 'open', priority: 1, progress: null, start: null, due: '2026-12-01', completed: null, assignees: ['p1'] } }),
+        b: node('b', 'root', [], { text: 'Budget', task: { status: 'done', priority: null, progress: 100, start: null, due: '2026-12-01', completed: null, assignees: [] } }),
+        c: node('c', 'root', [], { text: 'Team', people: ['p1'], task: { status: 'in_progress', priority: null, progress: 10, start: null, due: '2026-12-05', completed: null, assignees: [] } }),
       },
     },
   ],

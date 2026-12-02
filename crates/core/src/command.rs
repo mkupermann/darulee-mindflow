@@ -1417,7 +1417,10 @@ fn validate_task(task: &Task, people: &People) -> CommandResult<()> {
     if task.progress.is_some_and(|p| p > 100) {
         return Err(CommandError::InvalidValue("progress must be 0 to 100"));
     }
-    for date in [&task.start, &task.due].into_iter().flatten() {
+    for date in [&task.start, &task.due, &task.completed]
+        .into_iter()
+        .flatten()
+    {
         if !is_iso_date(date) {
             return Err(CommandError::InvalidValue("dates must be YYYY-MM-DD"));
         }

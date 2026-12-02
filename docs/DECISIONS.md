@@ -275,3 +275,20 @@ Geprüft: Titel und Einträge wurden an der laufenden App über die Bedienungshi
 ## 2026-12-02 – Oberfläche lädt neu, Dokument bleibt
 In der Desktop-App überlebt der Kern ein Neuladen der Oberfläche (Entwicklungsmodus, Sprachwechsel). Bisher legte die Oberfläche bei jedem Start ein neues Dokument an und ersetzte damit das offene. Jetzt fragt sie in der Desktop-App zuerst den Kern: Ein Dokument mit Änderungen, mit Datei oder mit Verlauf wird übernommen. Im Browser-Modus bleibt es beim neuen Dokument je Laden, darauf bauen die Prüfskripte.
 
+## 2026-12-02 – Abschlusslogik für Aufgaben
+Vorgabe des Auftraggebers: eine logische Funktion für abgeschlossene Aufgaben und ihre Anzeige am Knoten und in der Liste.
+
+Regeln (`ui/src/knowledge/tasks.ts`, mit Tests):
+- Abschließen setzt den Fortschritt auf 100 % und merkt sich den Tag (`Task.completed`). Wieder öffnen löscht den Tag und einen Fortschritt von 100 %.
+- Sind alle Unteraufgaben einer Aufgabe geschlossen (erledigt oder abgebrochen) und mindestens eine erledigt, wird die Aufgabe darüber erledigt, und das setzt sich nach oben fort. Wird eine Unteraufgabe einer erledigten Aufgabe wieder geöffnet, geht die Aufgabe darüber auf „in Arbeit“. Ein gewöhnliches Thema dazwischen beendet die Kette.
+- Alles zusammen ist ein Befehl und damit ein Rückgängig-Schritt.
+
+Die Regel liegt in der Oberfläche, weil sie mehrere Knoten betrifft und der Kern-Befehl `set_task` genau einen Knoten ändert und exakt umkehrbar bleiben muss; die Oberfläche bündelt die Folgeänderungen. Preis: Ein Assistent, der über MCP `set_task` direkt aufruft, löst die Regel nicht aus.
+
+Anzeige: am Knoten der grüne Haken (ein Klick darauf hakt ab oder öffnet wieder), Text durchgestrichen und abgeblendet (auch im Export, weil es ein Zeichenweg ist), bei Aufgaben mit Unteraufgaben ein Ring mit dem erledigten Anteil. In der Liste stehen Erledigte unten, durchgestrichen und mit Abschlusstag, mit dem Zähler „2/3“ für Unteraufgaben und einem Schalter „Erledigte ausblenden“.
+
+## 2026-12-02 – Export der Auswahl, zuletzt geöffnete Dateien, Symbolauswahl
+- „Nur die Auswahl“ als Umfang im Exportdialog für die Bildformate (PDF, PNG, JPG, SVG): genau die markierten Themen und die Verbindungen zwischen ihnen. Die Textformate exportieren weiterhin Blatt oder Zweig; dort wäre eine Auswahl ohne ihre Äste keine Gliederung.
+- Zuletzt geöffnete Dateien (höchstens acht) im Menü unter dem Knopf „Öffnen“, in der Menüleiste unter „Ablage“ und in ⌘K. Die Liste liegt im Speicher der Oberfläche; eine Datei, die sich nicht mehr öffnen lässt, fliegt heraus.
+- Symbole für Themen als Raster zum Anklicken, das freie Feld bleibt. Nicht geprüft: ob die mitgelieferten Schriften jedes dieser Zeichen im PNG- und PDF-Export darstellen.
+

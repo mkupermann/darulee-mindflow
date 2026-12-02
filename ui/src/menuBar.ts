@@ -17,6 +17,15 @@ export const MENUS: [title: string, entries: Entry[]][] = [
     [
       { action: 'new', accelerator: 'CmdOrCtrl+N' },
       { action: 'open', accelerator: 'CmdOrCtrl+O' },
+      // Recently opened files; only those that exist are shown.
+      { action: 'recent-0' },
+      { action: 'recent-1' },
+      { action: 'recent-2' },
+      { action: 'recent-3' },
+      { action: 'recent-4' },
+      { action: 'recent-5' },
+      { action: 'recent-6' },
+      { action: 'recent-7' },
       'line',
       { action: 'save', accelerator: 'CmdOrCtrl+S' },
       { action: 'save-as', accelerator: 'CmdOrCtrl+Shift+S' },

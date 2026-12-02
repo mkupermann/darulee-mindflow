@@ -94,6 +94,9 @@ function ShapeIcon({ shape, style, branch }: { shape: ShapeKind; style?: Style; 
   )
 }
 
+/** Symbols offered for a topic; any other character can be typed into the field. */
+const SYMBOLS = ['★', '☆', '✓', '✗', '!', '?', '⚠', '💡', '📌', '🔥', '⏰', '📅', '📎', '🔒', '🔑', '👤', '👥', '💬', '📞', '✉', '🏁', '🎯', '🚀', '⚙', '🔧', '📊', '📈', '📉', '💰', '🧪', '📝', '📁', '🌐', '🏠', '❤', '👍', '👎', '⬆', '⬇', '➡']
+
 const BASIC_COLORS = ['#ffffffff', '#f1f3f5ff', '#ced4daff', '#868e96ff', '#343a40ff', '#000000ff']
 
 export function FormatPanel(props: Props) {
@@ -590,6 +593,16 @@ function FormatPanelBody({ doc, sheet, resolved, catalog, selection, exec, updat
             onBlur={seal}
           />,
         )}
+        <div className="symbol-grid" role="group" aria-label={t('format.symbols')}>
+          <button className="symbol-none" title={t('format.noSymbol')} aria-label={t('format.noSymbol')} onClick={() => set({ icon: '' })}>
+            ∅
+          </button>
+          {SYMBOLS.map((symbol) => (
+            <button key={symbol} className={val('icon') === symbol ? 'on' : ''} aria-pressed={val('icon') === symbol} aria-label={`${t('format.icon')} ${symbol}`} onClick={() => set({ icon: symbol })}>
+              {symbol}
+            </button>
+          ))}
+        </div>
       </Section>
 
       <Section title={t('format.effects')} defaultOpen={false}>
