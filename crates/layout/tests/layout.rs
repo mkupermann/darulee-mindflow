@@ -392,3 +392,48 @@ fn layouts_stay_compact_enough_to_read() {
     let (dw, _) = size(LayoutKind::TreeDown);
     assert!(dw <= 1.6 * mw.max(mh), "tree down is {dw:.0} wide");
 }
+
+/// The UI draws each bone from the main topic's centre with the same slant
+/// as the layout; causes must end right at their bone, and bones without
+/// causes must still be real bones. A very wide main topic is the hard case.
+#[test]
+fn fishbone_causes_sit_on_the_drawn_bone() {
+    // 0 root; 1 wide main with 2 causes; 4 main without causes; 5 main with 1 cause.
+    let parents = [0, 0, 1, 1, 0, 0, 5];
+    let sizes = [
+        (180.0, 46.0),
+        (420.0, 30.0),
+        (90.0, 30.0),
+        (120.0, 30.0),
+        (80.0, 30.0),
+        (100.0, 30.0),
+        (70.0, 30.0),
+    ];
+    let (mut s, map) = build(&parents[1..], &sizes, &[false; 7]);
+    let moves = arrange(&s, LayoutKind::Fishbone, &map);
+    apply_moves(&mut s, &moves);
+    let r = |i: usize| rect(&s, &map, NodeId(Uuid::from_u128(i as u128 + 1)));
+    let spine = r(0).y + r(0).h / 2.0;
+    for (main, causes) in [(1usize, vec![2usize, 3]), (4, vec![]), (5, vec![6])] {
+        let m = r(main);
+        let above = m.y + m.h / 2.0 < spine;
+        let edge = if above { m.y + m.h } else { m.y };
+        let len = (spine - edge).abs() - 8.0;
+        assert!(
+            len >= arrange::FISH_MIN_BONE - 1e-6,
+            "bone of {main} is a stub: {len}"
+        );
+        let (fx, tx) = (m.x + m.w / 2.0, m.x + m.w / 2.0 + len * 0.45 + 20.0);
+        assert!(tx < r(0).x, "bone of {main} ends inside the head");
+        for c in causes {
+            let cr = r(c);
+            let y = cr.y + cr.h / 2.0;
+            let bone = fx + (y - edge) / (spine - edge) * (tx - fx);
+            assert!(
+                (cr.x + cr.w + 10.0 - bone).abs() < 1.0,
+                "cause {c} is {} off its bone",
+                cr.x + cr.w + 10.0 - bone
+            );
+        }
+    }
+}

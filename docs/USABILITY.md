@@ -50,6 +50,7 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 | 19 | Fehler vermeiden | Ein Andockgriff in der Mitte eines Themas hätte das Verschieben blockiert | 3 | behoben vor Auslieferung (Mitte nur als Ziel) |
 | 20 | Flexibilität | Linien enden nur automatisch | 2 | behoben (Andockpunkte 12/3/6/9 Uhr und Mitte, Enden umhängen) |
 | 21 | Konsistenz | Ausrichten beim Verschieben nur mit Raster möglich | 2 | behoben (Einrasten mit Hilfslinien, ⌥ aus) |
+| 22 | Übereinstimmung mit Erwartungen | Fischgräte: Gräten ohne Ursachen waren Stummel; bei breiten Hauptthemen hingen Ursachen bis zu 140 px neben ihrer Gräte | 4 | behoben (Mindestlänge, Gräte wandert statt Thema, Test) |
 
 ## Offen vor einer Veröffentlichung
 

@@ -15,6 +15,8 @@ pub const LEVEL_GAP_X: f64 = 64.0;
 pub const LEVEL_GAP_Y: f64 = 48.0;
 /// Space between the central topic and the main branches in radial layouts.
 pub const RING_GAP: f64 = 40.0;
+/// Shortest bone from a main topic to the fishbone spine.
+pub const FISH_MIN_BONE: f64 = 90.0;
 /// Stacked leaf columns in top-down layouts: indent from the connecting line
 /// and gap below the parent.
 pub const STACK_INDENT: f64 = 22.0;
@@ -304,14 +306,17 @@ impl Ctx<'_> {
             let ms = self.size(main);
             let subs = self.kids(main);
             let bands: Vec<f64> = subs.iter().map(|&s| self.band_h(s)).collect();
-            let length = bands.iter().sum::<f64>() + 24.0;
+            // A bone is never a stub, even before it has causes.
+            let length = (bands.iter().sum::<f64>() + 24.0).max(FISH_MIN_BONE);
             let slant = length * 0.45 + 20.0;
-            let spine_x = cursor[side];
+            // A wide main topic must not reach past its own bone into the
+            // previous one: move the whole bone left rather than the topic
+            // off its bone (the UI draws the bone from the topic's centre).
+            let spine_x = cursor[side].min(cursor[side] + slant - ms.w / 2.0 - ms.margin);
 
             // Main topic at the outer end of the bone.
             let main_y = head.y + sign * (length + ms.h / 2.0 + ms.margin);
-            // A wide main topic must not reach past its own bone into the previous one.
-            let main_x = (spine_x - slant).min(spine_x - ms.w / 2.0 - ms.margin);
+            let main_x = spine_x - slant;
             self.out.insert(main, Point::new(main_x, main_y));
             let mut min_x = main_x - ms.w / 2.0 - ms.margin;
 
@@ -319,7 +324,8 @@ impl Ctx<'_> {
             let mut d = length;
             for (&s, band) in subs.iter().zip(&bands) {
                 let mid = d - band / 2.0;
-                let bone_x = spine_x - slant * (mid / length);
+                // The bone runs from the topic's edge (length + margin from the spine).
+                let bone_x = spine_x - slant * (mid / (length + ms.margin));
                 let sw = self.size(s).w;
                 let x = bone_x - 10.0 - sw / 2.0;
                 let y = head.y + sign * mid;
