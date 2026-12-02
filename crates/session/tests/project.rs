@@ -163,6 +163,18 @@ fn the_json_entry_point_opens_packs_and_unpacks() {
     // The unpacked map opens.
     dispatch(&mut s, "open", json!({ "path": copy.join("Plan.mindmap") })).unwrap();
 
+    // The project stays open when another document replaces the current one.
+    dispatch(
+        &mut s,
+        "new_document",
+        json!({ "title": "", "sheet_name": "S", "root_text": "x", "template": "blank", "locale": "de" }),
+    )
+    .unwrap();
+    let st = dispatch(&mut s, "project_state", json!(null)).unwrap();
+    assert_eq!(st["project"]["path"], json!(copy.display().to_string()));
+    dispatch(&mut s, "open", json!({ "path": copy.join("Plan.mindmap") })).unwrap();
+    assert!(!dispatch(&mut s, "project_state", json!(null)).unwrap()["project"].is_null());
+
     let err = dispatch(
         &mut s,
         "project_unpack",

@@ -242,10 +242,10 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
             {/* The buttons must not take the focus: leaving the field saves the note. */}
             <div className="note-tools" role="toolbar" aria-label={t('details.noteFormat')} onMouseDown={(e) => e.preventDefault()}>
               <button className="mini" title={t('details.noteBold')} aria-label={t('details.noteBold')} onClick={() => formatNote('**', '**')}>
-                <b>F</b>
+                <b>{t('details.noteBoldLetter')}</b>
               </button>
               <button className="mini" title={t('details.noteItalic')} aria-label={t('details.noteItalic')} onClick={() => formatNote('*', '*')}>
-                <i>K</i>
+                <i>{t('details.noteItalicLetter')}</i>
               </button>
               <button className="mini" title={t('details.noteHeading')} aria-label={t('details.noteHeading')} onClick={() => formatNote('## ', '', true)}>
                 H

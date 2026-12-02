@@ -14,37 +14,37 @@ Urteil je Befund: **erledigt** (Vorschlag des Gutachtens umgesetzt), **teilweise
 | F04 | 3 | erledigt | Eine gewählte Farbe wird deckend übernommen und erbt nicht mehr die Transparenz der Vorgabe. | ja | – |
 | F05 | 3 | erledigt | Elemente lassen sich aus der Palette auf die Fläche ziehen. Ein Klick sucht die nächste freie Stelle im sichtbaren Bereich und berücksichtigt den Platz für die Beschriftung. | ja | – |
 | F06 | 2 | erledigt | Kurze Namen unter den Symbolen der Werkzeugleiste ab 1280 px Fensterbreite. | ja | Darunter bleiben es Symbole mit Tooltip. |
-| F07 | 2 | erledigt | Die Willkommenskarte schließt sich nach den ersten drei Änderungen; ihre Tipps stehen in der Hilfe. | nur Code | – |
+| F07 | 2 | erledigt | Die Willkommenskarte schließt sich nach den ersten drei Änderungen; ihre Tipps stehen in der Hilfe. | ja | – |
 | F08 | 2 | erledigt | Kurzer Status („Ungesichert“, „Speichert …“) mit Erklärung im Tooltip; er bleibt bis 800 px sichtbar, das Suchfeld gibt zuerst nach. | ja | – |
-| F09 | 2 | teilweise | Abgelehnte Änderungen werden für die bekannten Ursachen auf Deutsch und Englisch erklärt. Beginn nach Fälligkeit wird am Feld gemeldet, statt zurückzuspringen. Die Meldungen zu „Öffnen“ und „Importieren“ nennen die Abhilfe. | ja (Datum) | Unbekannte Ursachen zeigen weiter das englische Detail des Kerns. |
+| F09 | 2 | erledigt | Jeder Grund, aus dem der Kern eine Änderung ablehnt, wird auf Deutsch und Englisch erklärt; veraltete Anfragen der Oberfläche bekommen eine gemeinsame Meldung („Dokument hat sich geändert, bitte erneut versuchen“). Beginn nach Fälligkeit wird am Feld gemeldet. Die Meldungen zu „Öffnen“ und „Importieren“ nennen die Abhilfe. | ja (Datum) | Fehler außerhalb des Kerns (Dateisystem) zeigen ihr technisches Detail weiter unter „Details“. |
 | F10 | 2 | erledigt | Hinweise sind neutral blau, nur Fehler rot. Sie stehen unten links, höchstens drei, gleiche ersetzen einander. | ja | – |
-| F11 | 2 | erledigt | Web- und E-Mail-Adressen werden vor dem Speichern geprüft; das Feld wird markiert und erklärt den Fehler. | ja (Link) | E-Mail im Personenverzeichnis nur Code. |
+| F11 | 2 | erledigt | Web- und E-Mail-Adressen werden vor dem Speichern geprüft; das Feld wird markiert und erklärt den Fehler. | ja (Link und E-Mail) | – |
 | F12 | 2 | erledigt | Die Auswahlliste zeigt einen Wert außerhalb ihrer Liste (560) an, statt den ersten Eintrag vorzutäuschen. | ja | Der Wert erscheint als Zahl, nicht als benannter Schnitt. |
 | F13 | 2 | erledigt | Das Farbschema steht unter „Dokument“ und ist bei jeder Auswahl am Ende der Formatleiste erreichbar. | ja | – |
 | F14 | 2 | erledigt | Farben des Schemas und zuletzt benutzte Farben vor dem freien Farbwähler. | ja | – |
 | F15 | 2 | erledigt | Hauptäste behalten ihre Seite. Neu verteilt wird nur, wenn die Aufteilung deutlich einseitig ist (um mehr als 30 % der Gesamthöhe schlechter als die beste). Test im Layout-Crate. | Test im Kern | Ändert sich die Zahl der Hauptäste stark, kann weiterhin ein Ast die Seite wechseln. |
-| F16 | 2 | teilweise | Knöpfe für Fett, Kursiv, Überschrift, Liste, Abhakliste und Link über der Notiz. | ja | Die Notiz bleibt Markdown-Quelltext; ein Editor, der die Formatierung beim Tippen zeigt, fehlt. |
+| F16 | 2 | erledigt | Knöpfe für Fett, Kursiv, Überschrift, Liste, Abhakliste und Link über der Notiz; darunter die formatierte Vorschau, die beim Tippen mitläuft. | ja | Getippt wird weiterhin Markdown; ein Editor, der im Text selbst formatiert, wurde nicht gebaut. |
 | F17 | 2 | erledigt | Die Exportvorschau bettet angehängte Bilder ein. | ja | – |
 | F18 | 2 | erledigt | Auswahllisten für Person und Fälligkeit über der Aufgabenliste; sie schreiben dieselben Wörter ins Filterfeld. Kurze Erklärung der Abfragesprache darunter. | ja | – |
 | F19 | 2 | erledigt | Auf Notationsblättern heißt es „Element“ statt „Thema“ (leeres Blatt, Fußzeile, Kontextmenü, Formatkopf, Reiter). „Als Aufgabe“ und „Zum Lernen vormerken“ entfallen dort. | ja | – |
 | F20 | 2 | erledigt | Paletteneinträge zeigen Auslöser der Ereignisse, Gateway-Symbol und Aufgabentyp. | ja | – |
-| F21 | 2 | teilweise | Eine Seite wird nur noch festgelegt, wenn die Linie genau auf dem Andockpunkt losgelassen wird (9 statt 14 px); sonst wählt die Linienführung die zugewandten Seiten. | nur Code | Beschriftungen sind für die Linienführung weiterhin kein Hindernis. |
-| F22 | 2 | erledigt | Die Hinweisliste ist 168 px hoch und lässt sich aufziehen. Die Warnmarke am Element trägt den Hinweistext als Tooltip. | nur Code | – |
-| F23 | 2 | teilweise | Die Suche in der ArchiMate-Palette findet Elemente über deutsche Begriffe („Akteur“, „Anwendung Komponente“). | ja | Die Elementnamen bleiben die englischen Begriffe des Standards (Entscheidung, siehe `DECISIONS.md`). |
+| F21 | 2 | erledigt | Eine Seite wird nur noch festgelegt, wenn die Linie genau auf dem Andockpunkt losgelassen wird. Beschriftungen außerhalb ihres Elements sind für die Linienführung Hindernisse (außer denen der beiden Enden). | nur Code | Im Browser nicht gezielt nachgestellt. |
+| F22 | 2 | erledigt | Die Hinweisliste ist 168 px hoch und lässt sich aufziehen. Die Warnmarke am Element trägt den Hinweistext als Tooltip. | ja | – |
+| F23 | 2 | erledigt | In der deutschen Oberfläche tragen die ArchiMate-Elemente deutsche Namen („Geschäftsakteur“); die englischen Namen des Standards bleiben suchbar und gelten in der englischen Oberfläche. | ja | Die deutschen Namen sind gebräuchliche Übersetzungen, keine offizielle Fassung der Open Group. |
 | F24 | 2 | erledigt | Unter 1000 px liegt die Seitenleiste über der Map und ist anfangs eingeklappt. Blattreiter brechen nicht mehr um, selten gebrauchte Werkzeuge weichen in ⌘K und Kontextmenü aus. | ja (1000 und 800 px) | – |
 | F25 | 2 | erledigt | Die Gliederung übernimmt beim Öffnen den Fokus. Nach Enter landen schnell getippte Zeichen in der neuen Zeile. | ja | – |
 | F26 | 2 | erledigt | ⇧⌘] und ⇧⌘[ (auch Strg+Bild↓/↑) wechseln das Blatt; ⌘K kennt „Nächstes/Voriges Blatt“ und „Gehe zu Blatt“. | ja | – |
 | F27 | 2 | teilweise | Primärknopf dunkler (5,2:1 statt 3,7:1), Platzhalter in der gedämpften Textfarbe, „Zurücksetzen“ und „⋯“ auf 24 px, Palettenzeilen 26 px, Häkchen der Listen größer. | ja (zwei Größen) | Kontrast und Klickflächen nicht erneut vollständig gemessen. |
-| F28 | 1 | teilweise | Grundfunktionen stehen oben; Aufnahmen und Ausrichten sind Gruppen, die sich im Menü öffnen. | ja | Keine Symbole an den Einträgen. |
+| F28 | 1 | erledigt | Grundfunktionen stehen oben, Aufnahmen und Ausrichten sind Gruppen, die sich im Menü öffnen; die wichtigsten Einträge tragen Symbole. | ja | – |
 | F29 | 1 | erledigt | Reiter der Seitenleiste so breit wie ihre Wörter (Seitenleiste 348 px). | ja | – |
-| F30 | 1 | erledigt | „1 Karte“ statt „1 Karten“. | nur Code | – |
+| F30 | 1 | erledigt | „1 Karte“ statt „1 Karten“. | ja | – |
 | F31 | 1 | erledigt | Ist das längste Wort etwas zu breit für ein Element fester Größe, wird die Schrift bis auf 80 % verkleinert, statt das Wort zu zerreißen. | ja | Noch längere Wörter brechen weiter ohne Trennstrich. |
-| F32 | 1 | erledigt | „Format kopiert“ als Hinweis; Zahlenfelder nennen ihre Grenzen im Tooltip. | nur Code | – |
-| F33 | 1 | erledigt | „+“ bei leerem Namen setzt den Fokus ins Feld; der Hinweis auf fehlende Personen führt per Klick zum Personenverzeichnis. | nur Code | – |
+| F32 | 1 | erledigt | „Format kopiert“ als Hinweis; Zahlenfelder nennen ihre Grenzen im Tooltip. | ja (Hinweis) | – |
+| F33 | 1 | erledigt | „+“ bei leerem Namen setzt den Fokus ins Feld; der Hinweis auf fehlende Personen führt per Klick zum Personenverzeichnis. | ja | – |
 | F34 | 1 | erledigt | ⌘N öffnet dasselbe Vorlagenmenü wie der Knopf; das Menü ist mit Pfeiltasten bedienbar. | ja | – |
 | F35 | 1 | erledigt | Ohne Notizordner erklärt die Notizansicht zuerst, was sie ist, und bietet „Notizordner wählen“ an. Der Knopf zeigt den aktiven Zustand. | ja | – |
 
-Zusammenfassung: 29 erledigt, 6 teilweise (F09, F16, F21, F23, F27, F28), 0 offen.
+Zusammenfassung (Stand nach dem zweiten Durchgang): 34 erledigt, 1 teilweise (F27, siehe den Bericht des Veröffentlichungs-Testers unter `docs/release/`), 0 offen.
 
 ## Zusätzlich beim Nachprüfen gefunden und behoben
 

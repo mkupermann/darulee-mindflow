@@ -795,5 +795,11 @@
   "people.projectHint": "Das Projekt führt ein gemeinsames Personenverzeichnis für alle seine Maps.",
   "people.fromProject": "Aus dem Projekt übernehmen",
   "people.toProject": "Im Projekt ablegen",
-  "people.savedToProject": "Personen im Projekt abgelegt."
+  "people.savedToProject": "Personen im Projekt abgelegt.",
+  "details.noteBoldLetter": "F",
+  "details.noteItalicLetter": "K",
+  "quote.open": "„",
+  "quote.close": "“",
+  "quick.addedOne": "Thema angelegt",
+  "quick.addedMany": "Themen angelegt"
 }

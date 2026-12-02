@@ -5,7 +5,7 @@ import type { Mastery } from '../generated/Mastery'
 
 /** New, shaky, learning, solid: grey, red, amber, green. */
 const MASTERY_COLORS: Record<Mastery, string> = { new: '#adb5bd', shaky: '#e03131', learning: '#f59f00', solid: '#2f9e44' }
-import { css, dashArray } from './color'
+import { alpha, css, dashArray } from './color'
 import { fontStack } from './fonts'
 import { ICON_PATHS } from './iconPaths'
 import { BADGE_GAP, isBanded, textBox, type Badge, type Full, type SceneNode } from './scene'
@@ -82,7 +82,8 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
   const bs = n.badgeSize
   const badgeY = rowMid - bs / 2
   // Neutral badges follow the text colour, so they stay readable on any theme.
-  const badgeColor = s.fill.type === 'solid' && luminance(s.fill.color) < 0.45 && s.fill_opacity > 0.5 ? '#ffffff' : css(s.text_color)
+  // White only on a fill that is really dark: a dark colour laid on thinly (alpha) is a pale fill.
+  const badgeColor = s.fill.type === 'solid' && luminance(s.fill.color) < 0.45 && s.fill_opacity * alpha(s.fill.color) > 0.5 ? '#ffffff' : css(s.text_color)
 
   return (
     <g

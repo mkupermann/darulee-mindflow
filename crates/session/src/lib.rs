@@ -1297,9 +1297,11 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 ApiError::new("bad_request", format!("unknown template {}", p.template))
             })?;
             session.drop_snapshot();
-            let vault = session.vault.take();
+            // Note folder and project stay open across documents.
+            let (vault, project) = (session.vault.take(), session.project.take());
             *session = Session::from_document(doc);
             session.vault = vault;
+            session.project = project;
         }
         "state" => {}
         "execute" => {
@@ -1337,17 +1339,21 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 .ok_or_else(|| ApiError::new("bad_request", "path missing"))?;
             let opened = Session::open(Path::new(&path))?;
             session.drop_snapshot();
-            let vault = session.vault.take();
+            // Note folder and project stay open across documents.
+            let (vault, project) = (session.vault.take(), session.project.take());
             *session = opened;
             session.vault = vault;
+            session.project = project;
         }
         "import" => {
             let p: ImportParams = params(p)?;
             let imported = Session::import(Path::new(&p.path), &p.sheet_name)?;
             session.drop_snapshot();
-            let vault = session.vault.take();
+            // Note folder and project stay open across documents.
+            let (vault, project) = (session.vault.take(), session.project.take());
             *session = imported;
             session.vault = vault;
+            session.project = project;
         }
         "vault_rename" => {
             let p: VaultParams = params(p)?;
@@ -1399,9 +1405,11 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
             let p: RecoverParams = params(p)?;
             let recovered = Session::recover(&p.file)?;
             session.drop_snapshot();
-            let vault = session.vault.take();
+            // Note folder and project stay open across documents.
+            let (vault, project) = (session.vault.take(), session.project.take());
             *session = recovered;
             session.vault = vault;
+            session.project = project;
         }
         "save" => {
             let p: PathParams = params(p)?;

@@ -3486,3 +3486,18 @@ summary:focus-visible,
   flex-wrap: wrap;
   gap: 6px;
 }
+
+/* An empty title shows that it is a field to type into. */
+.doc-title:placeholder-shown {
+  border-color: var(--border);
+  font-weight: 400;
+}
+
+/* Click targets of at least 24 px: segmented choices and the hint in the sheet bar. */
+.segmented button {
+  height: 24px;
+}
+
+.sheetbar .hint {
+  min-height: 24px;
+}

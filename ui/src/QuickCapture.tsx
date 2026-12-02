@@ -68,7 +68,7 @@ export function QuickCapture({ target, onAdd, onClose }: Props) {
           />
           <p className="small" role="status">
             {count ? `${count} ${count === 1 ? t('quick.one') : t('quick.many')} · ` : ''}
-            {target ? `${t('quick.below')} „${target}“` : t('quick.free')}
+            {target ? `${t('quick.below')} ${t('quote.open')}${target}${t('quote.close')}` : t('quick.free')}
           </p>
         </div>
         <footer>

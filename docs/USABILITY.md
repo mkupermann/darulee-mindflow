@@ -40,11 +40,11 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 | 9 | Erkennen statt Erinnern | Werkzeugleiste nur mit Symbolen; Bedeutung erst im Tooltip | 2 | behoben (kurze Namen unter den Symbolen ab 1280 px) |
 | 10 | Sichtbarkeit des Systemzustands | Kein automatisches Speichern; nur „•“ im Fenstertitel | 3 | behoben (automatisches Speichern, Sicherung, Statusanzeige) |
 | 11 | Erkennen statt Erinnern | Blätter umbenennen/löschen nur per Doppel-/Rechtsklick | 2 | behoben („⋯“ am aktiven Reiter, auch per Tastatur) |
-| 12 | Übereinstimmung mit Erwartungen | Notiz wird als Markdown-Text bearbeitet, Formatierung erst in der Vorschau | 2 | teilweise (Formatierknöpfe über der Notiz); WYSIWYG-Editor offen |
+| 12 | Übereinstimmung mit Erwartungen | Notiz wird als Markdown-Text bearbeitet, Formatierung erst in der Vorschau | 2 | behoben (Formatierknöpfe und Vorschau beim Tippen); ein Editor, der im Text selbst formatiert, bewusst nicht gebaut |
 | 13 | Ästhetik | Fußleisten-Hinweis wird bei schmalen Fenstern abgeschnitten | 1 | behoben (unter 1000 px nur „⌘K Befehle“ und „?“) |
 | 14 | Hilfe | Kein Einstieg für Erstnutzer (leere Map, keine Tour) | 2 | behoben (Willkommenskarte mit drei Tipps) |
 | 15 | Flexibilität | Rahmen lassen sich nicht direkt verschieben | 1 | offen |
-| 16 | Konsistenz | Titelfeld „Ohne Titel“ wirkt wie eine Beschriftung, nicht wie ein Eingabefeld | 1 | offen |
+| 16 | Konsistenz | Titelfeld „Ohne Titel“ wirkt wie eine Beschriftung, nicht wie ein Eingabefeld | 1 | behoben (leeres Feld mit Rahmen) |
 | 17 | Kontrolle und Freiheit | Themen/Zweige ließen sich in automatischen Layouts nicht frei verschieben (sprangen zurück) | 4 | behoben (Anheften, „Automatisch anordnen“) |
 | 18 | Übereinstimmung mit Erwartungen | Baum nach unten, Organigramm, Radial bei realistischen Maps zu breit bzw. riesig, Text unlesbar | 4 | behoben (Listen-Organigramm, kompaktes Radial, Kompaktheitstest) |
 | 19 | Fehler vermeiden | Ein Andockgriff in der Mitte eines Themas hätte das Verschieben blockiert | 3 | behoben vor Auslieferung (Mitte nur als Ziel) |
@@ -54,7 +54,7 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 
 ## Unabhängiges Gutachten vom 02.12.2026
 
-Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (F01 bis F35): `docs/ux-gutachten/BERICHT.md`. Stand je Befund mit dem, was offen bleibt: `docs/ux-gutachten/UMSETZUNG.md` (29 erledigt, 6 teilweise). Der Gutachter lässt sich als Agent `ux-gutachter` erneut starten; daneben gibt es die Variante mit Messskript unter `ux/`.
+Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (F01 bis F35): `docs/ux-gutachten/BERICHT.md`. Stand je Befund mit dem, was offen bleibt: `docs/ux-gutachten/UMSETZUNG.md` (34 erledigt, 1 teilweise). Der Gutachter lässt sich als Agent `ux-gutachter` erneut starten; daneben gibt es die Variante mit Messskript unter `ux/`.
 
 ## Offen vor einer Veröffentlichung
 

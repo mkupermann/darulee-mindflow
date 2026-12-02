@@ -795,5 +795,11 @@
   "people.projectHint": "The project keeps one people directory for all its maps.",
   "people.fromProject": "Take over from the project",
   "people.toProject": "Store in the project",
-  "people.savedToProject": "People stored in the project."
+  "people.savedToProject": "People stored in the project.",
+  "details.noteBoldLetter": "B",
+  "details.noteItalicLetter": "I",
+  "quote.open": "“",
+  "quote.close": "”",
+  "quick.addedOne": "topic added",
+  "quick.addedMany": "topics added"
 }

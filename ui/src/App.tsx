@@ -587,7 +587,7 @@ export default function App() {
       const fromW = origin?.size?.x ?? 100
       // From the palette: the first free place in view, right of the palette. Dropped or double-clicked: exactly there.
       const view = visibleWorld(viewport)
-      const spot = at ?? freeSpot(sheet, origin ? { x: origin.position.x + fromW / 2 + 60 + info.width / 2, y: origin.position.y } : { x: Math.max(viewport.cx, view.x + (paletteWidth + 40) / viewport.zoom + info.width / 2), y: viewport.cy }, info.width, info.height, origin ? Infinity : view.x + view.w - 24 / viewport.zoom)
+      const spot = at ?? freeSpot(sheet, origin ? { x: origin.position.x + fromW / 2 + 60 + info.width / 2, y: origin.position.y } : { x: Math.max(viewport.cx, view.x + (paletteWidth + 40) / viewport.zoom + info.width / 2), y: viewport.cy }, info.width, info.height, origin ? origin.position.x + fromW / 2 + 60 + info.width + 200 : view.x + view.w - 24 / viewport.zoom)
       const commands = addElement(sheet, info, id, spot)
       if (from) {
         const kind = defaultRelation({ ...sheet, nodes: { ...sheet.nodes, [id]: { ...sheet.nodes[from], id, kind: info.kind, position: spot, size: { x: info.width, y: info.height } } } }, from, id, catalog.notation)
@@ -796,11 +796,12 @@ export default function App() {
   }
 
   /** Text from the clipboard becomes topics: one per line, nested by indentation. */
-  const pasteText = async (text: string, under?: string | null) => {
+  const pasteText = async (text: string, under?: string | null, captured = false) => {
     const content = outlineToClip(parseOutline(text), newId)
     if (!content) return
     const count = content.branches.flat().length
-    if (await pasteTopics(content, false, under)) toast(`${count} ${count === 1 ? t('clip.pastedOne') : t('clip.pastedMany')}`, undefined, { action: t('toast.undo'), run: () => apply(api.undo) })
+    const done = captured ? (count === 1 ? t('quick.addedOne') : t('quick.addedMany')) : count === 1 ? t('clip.pastedOne') : t('clip.pastedMany')
+    if (await pasteTopics(content, false, under)) toast(`${count} ${done}`, undefined, { action: t('toast.undo'), run: () => apply(api.undo) })
   }
 
   /** Paste from a menu: the clipboard is read on request there. */
@@ -2464,7 +2465,7 @@ export default function App() {
         {quickOpen && (
           <QuickCapture
             target={(focused ?? sheet.roots[0]) ? (sheet.nodes[focused ?? sheet.roots[0]]?.text.split('\n')[0] ?? null) : null}
-            onAdd={(text) => pasteText(text, focused ?? sheet.roots[0] ?? null)}
+            onAdd={(text) => pasteText(text, focused ?? sheet.roots[0] ?? null, true)}
             onClose={() => setQuickOpen(false)}
           />
         )}

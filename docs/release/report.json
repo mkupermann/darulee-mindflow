@@ -1,0 +1,522 @@
+{
+  "header": {
+    "date": "2026-12-02T18:53:11+01:00",
+    "commit": "fcef701",
+    "branch": "main",
+    "mode": "full",
+    "version": "0.1.0",
+    "platform": "darwin, Python 3.9.6"
+  },
+  "counts": {
+    "PASS": 21,
+    "FAIL": 5,
+    "WARN": 10,
+    "MANUAL": 10
+  },
+  "conclusion": "Publishing is NOT possible: 5 check(s) fail.",
+  "exit_code": 1,
+  "results": [
+    {
+      "name": "repo.clean",
+      "group": "repo",
+      "status": "FAIL",
+      "summary": "30 changed or untracked file(s) in the working tree",
+      "evidence": [
+        "$ git status --porcelain --untracked-files=all (without the tester's own output files)",
+        " M docs/DECISIONS.md",
+        " M docs/PROGRESS.md",
+        " M docs/USABILITY.md",
+        " M docs/ux-gutachten/UMSETZUNG.md",
+        " M ui/src/index.css",
+        "?? .claude/agents/release-tester.md",
+        "?? docs/release/CHECKLIST.md",
+        "?? docs/tutorials/img/01-drag.png",
+        "?? docs/tutorials/img/01-dragged.png",
+        "?? docs/tutorials/img/01-fit.png",
+        "?? docs/tutorials/img/01-layout-org.png",
+        "?? docs/tutorials/img/01-layout-tree.png",
+        "?? docs/tutorials/img/01-rename.png",
+        "?? docs/tutorials/img/01-topics.png",
+        "?? docs/tutorials/img/01-undo.png",
+        "?? docs/tutorials/img/01-welcome.png",
+        "?? docs/tutorials/img/02-map-badges.png",
+        "?? docs/tutorials/img/02-note.png",
+        "?? docs/tutorials/img/02-people.png",
+        "?? docs/tutorials/img/02-search-owner.png"
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "repo.pushed",
+      "group": "repo",
+      "status": "FAIL",
+      "summary": "main differs from origin",
+      "evidence": [
+        "local  fcef7013b747006d42d2f69d8a81e1bf94df33e3",
+        "origin ab0547068bf4b50301279b6837d17fdebf7e1825",
+        "$ git ls-remote origin"
+      ],
+      "seconds": 0.8
+    },
+    {
+      "name": "repo.large_files",
+      "group": "repo",
+      "status": "PASS",
+      "summary": "no tracked file over 5 MB outside crates/export/fonts, none in the history",
+      "evidence": [],
+      "seconds": 0.1
+    },
+    {
+      "name": "repo.secrets",
+      "group": "repo",
+      "status": "PASS",
+      "summary": "no secret pattern in 459 tracked files and 55528 added lines of history",
+      "evidence": [],
+      "seconds": 0.5
+    },
+    {
+      "name": "repo.emails",
+      "group": "repo",
+      "status": "WARN",
+      "summary": "commits use only noreply addresses, but 1 e-mail address(es) appear in tracked files",
+      "evidence": [
+        "ui/src/knowledge/address.test.ts: a@b.de"
+      ],
+      "seconds": 0.1
+    },
+    {
+      "name": "licence.text",
+      "group": "licence",
+      "status": "PASS",
+      "summary": "LICENSE.md body matches the pinned PolyForm Noncommercial 1.0.0 text (pinned 2026-12-02; equality with upstream is a manual check)",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "licence.fields",
+      "group": "licence",
+      "status": "PASS",
+      "summary": "Cargo.toml, every workspace crate and ui/package.json declare PolyForm-Noncommercial-1.0.0",
+      "evidence": [],
+      "seconds": 0.4
+    },
+    {
+      "name": "licence.readme",
+      "group": "licence",
+      "status": "PASS",
+      "summary": "README names the licence and links LICENSE.md and docs/THIRD-PARTY.md",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "licence.notices",
+      "group": "licence",
+      "status": "WARN",
+      "summary": "docs/THIRD-PARTY.md itself says the full list of third-party licence texts is not done",
+      "evidence": [
+        "Checked on 2 December 2026 from the licence fields the packages declare (`cargo metadata`, `ui/package-lock.json`). The licence texts themselves were not read one by one.",
+        "Before a public release, generate the full list with licence texts (for example with `cargo about` and `license-checker`) and ship it with the installers. That has not been done yet."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "licence.rust_deps",
+      "group": "licence",
+      "status": "PASS",
+      "summary": "all 561 Rust dependencies declare an allowed licence",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "licence.npm_deps",
+      "group": "licence",
+      "status": "PASS",
+      "summary": "all 10 runtime npm dependencies declare an allowed licence",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "licence.fonts",
+      "group": "licence",
+      "status": "PASS",
+      "summary": "7 font files, 4 families, each with its OFL text next to it",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "version.consistent",
+      "group": "version",
+      "status": "WARN",
+      "summary": "ui/package.json carries a different version than the app",
+      "evidence": [
+        "Cargo.toml: 0.1.0",
+        "src-tauri/tauri.conf.json: 0.1.0",
+        "ui/package.json: 0.0.0"
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "version.stable",
+      "group": "version",
+      "status": "WARN",
+      "summary": "the version is still 0.1.0 (0.x signals 'not stable yet')",
+      "evidence": [
+        "Cargo.toml [workspace.package] version = 0.1.0"
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "version.tag",
+      "group": "version",
+      "status": "PASS",
+      "summary": "tag v0.1.0 does not exist yet",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "quality.check_sh",
+      "group": "quality",
+      "status": "PASS",
+      "summary": "scripts/check.sh passed (183 Rust tests reported ok)",
+      "evidence": [],
+      "seconds": 29.3
+    },
+    {
+      "name": "quality.leftovers",
+      "group": "quality",
+      "status": "PASS",
+      "summary": "no todo!, unimplemented!, dbg!, console.log or debugger in 104 product source files",
+      "evidence": [],
+      "seconds": 0.1
+    },
+    {
+      "name": "deps.audit",
+      "group": "deps",
+      "status": "WARN",
+      "summary": "no known vulnerability, but cargo audit prints 7 warning(s) (unmaintained, unsound or yanked crates)",
+      "evidence": [
+        "$ cargo audit --json",
+        "cargo unmaintained: chrono 0.4.45: RUSTSEC-2026-0543 chrono is unmaintained",
+        "cargo unmaintained: rustybuzz 0.20.1: RUSTSEC-2026-0206 `rustybuzz` is unmaintained",
+        "cargo unmaintained: ttf-parser 0.25.1: RUSTSEC-2026-0192 `ttf-parser` is unmaintained",
+        "cargo unmaintained: zbus_names 4.3.5: RUSTSEC-2026-0371 `zbus_names` is unmaintained",
+        "cargo unmaintained: zvariant 5.15.1: RUSTSEC-2026-0370 `zvariant` is unmaintained",
+        "cargo unmaintained: zvariant_derive 5.15.1: RUSTSEC-2026-0372 `zvariant_derive` is unmaintained",
+        "cargo yanked: pin-project-lite 0.2.18"
+      ],
+      "seconds": 3.2
+    },
+    {
+      "name": "i18n.keys",
+      "group": "i18n",
+      "status": "PASS",
+      "summary": "de.json and en.json have the same 797 keys",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "i18n.values",
+      "group": "i18n",
+      "status": "PASS",
+      "summary": "no empty values; placeholders match in both languages",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "i18n.umlauts",
+      "group": "i18n",
+      "status": "PASS",
+      "summary": "no ASCII umlaut substitute found in 797 German texts (word-list heuristic)",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "ui.smoke_chromium",
+      "group": "ui",
+      "status": "PASS",
+      "summary": "8 smoke runs with chromium (en/de, light/dark, 1440x900 and 800x600): app loads, no errors, no overflow, all buttons named, no raw keys, palette lists 66–66 commands",
+      "evidence": [],
+      "seconds": 6.4
+    },
+    {
+      "name": "ui.smoke_webkit",
+      "group": "ui",
+      "status": "PASS",
+      "summary": "8 smoke runs with webkit (en/de, light/dark, 1440x900 and 800x600): app loads, no errors, no overflow, all buttons named, no raw keys, palette lists 66–66 commands",
+      "evidence": [],
+      "seconds": 6.2
+    },
+    {
+      "name": "a11y.contrast",
+      "group": "a11y",
+      "status": "PASS",
+      "summary": "no text below 4.5:1 (3:1 large); 228 text elements measured in 4 states (light, start; light, topic selected; dark, start; dark, topic selected)",
+      "evidence": [],
+      "seconds": 2.4
+    },
+    {
+      "name": "a11y.targets",
+      "group": "a11y",
+      "status": "WARN",
+      "summary": "4 click target(s) smaller than 24x24 CSS px",
+      "evidence": [
+        "250 buttons and inputs measured in 4 states (native check boxes, radio buttons and sliders excluded)",
+        "629.3x16 px  button.hint “Tab subtopic · Enter topic · F2 edit · S”  [light, start]",
+        "64.3x22 px  button “None”  [light, start]",
+        "64.3x22 px  button.on “Dots”  [light, start]",
+        "64.3x22 px  button “Lines”  [light, start]"
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "ui.regression",
+      "group": "ui",
+      "status": "PASS",
+      "summary": "scripts/ui_check.py passed against own instances (UI 5193, core 5194, production build of the UI)",
+      "evidence": [],
+      "seconds": 80.7
+    },
+    {
+      "name": "docs.readme_english",
+      "group": "docs",
+      "status": "FAIL",
+      "summary": "README.md is not written in English (heuristic)",
+      "evidence": [
+        "434 words; German function words 68, English function words 25, words with umlauts 35",
+        "German share of function words: 73% (limit 25 %)"
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "docs.readme_content",
+      "group": "docs",
+      "status": "FAIL",
+      "summary": "README.md lacks required content",
+      "evidence": [
+        "no instructions to build from source",
+        "no link into docs/tutorials/"
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "docs.tutorials",
+      "group": "docs",
+      "status": "FAIL",
+      "summary": "docs/tutorials/ holds 0 Markdown file(s); at least three are required",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "docs.files",
+      "group": "docs",
+      "status": "PASS",
+      "summary": "FORMAT, DECISIONS, PROGRESS, USABILITY and THIRD-PARTY exist in docs/",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "docs.links",
+      "group": "docs",
+      "status": "PASS",
+      "summary": "all relative links in README.md resolve (5 links; there are no tutorials to check yet)",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "docs.unverified",
+      "group": "docs",
+      "status": "WARN",
+      "summary": "docs/PROGRESS.md lists 31 point(s) as not verified; each needs a decision before release",
+      "evidence": [
+        "Anki-Import nicht in Anki selbst ausprobiert (nicht installiert); die Datei folgt dem dokumentierten Textimport. PDF-Faltkarten nicht ausgedruckt.",
+        "Lernplan nur mit simulierten Tagen in Tests geprüft, nicht über echte Wochen.",
+        "Notizordner mit einem echten Obsidian-Vault nicht ausprobiert (nur mit selbst angelegten Dateien); Ordnerauswahl der echten App nicht durchgeklickt. Änderungen an Dateien von außen (Obsidian, Cloud-Ab",
+        "Installationspakete für Windows und Linux nicht gebaut (nur Workflow geschrieben, nicht ausgeführt). Das macOS-Paket ist nicht signiert und nicht notarisiert; Gatekeeper warnt beim ersten Öffnen.",
+        "Bearbeiten in der Oberfläche mit 5.000 Themen nicht als Ganzes gemessen (nur Kernaufrufe und Bildrate); spürbare Verzögerung je Änderung ist zu erwarten.",
+        "Tastaturbedienung nicht mit einem Screenreader geprüft.",
+        "BPMN-/ArchiMate-Dateien nicht in Camunda Modeler, bpmn.io oder Archi geöffnet (nicht installiert); nur Rundlauf und Strukturprüfung.",
+        "Symbole der ArchiMate-Elemente sind vereinfachte eigene Zeichnungen, nicht die Normsymbole im Detail.",
+        "… and 23 more"
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "pkg.tauri_conf",
+      "group": "pkg",
+      "status": "PASS",
+      "summary": "productName “D'arulee MindMap”, identifier com.darulee.mindmap, version 0.1.0, 5 icons exist",
+      "evidence": [],
+      "seconds": 0.0
+    },
+    {
+      "name": "pkg.csp",
+      "group": "pkg",
+      "status": "WARN",
+      "summary": "no Content Security Policy is set for the app window",
+      "evidence": [
+        "src-tauri/tauri.conf.json: app.security.csp = null",
+        "Notes and imported files can carry markup; without a CSP nothing limits what injected script may load."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "pkg.workflow",
+      "group": "pkg",
+      "status": "WARN",
+      "summary": "release.yml builds macOS, Windows and Linux, but without code signing",
+      "evidence": [
+        "the workflow configures no code signing; installers will be unsigned (see manual.signing)"
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "pkg.bundle",
+      "group": "pkg",
+      "status": "WARN",
+      "summary": "not run: the installer is only built with --bundle",
+      "evidence": [
+        "Run `scripts/release_check.py --bundle` (or `--only pkg.bundle --bundle`) before a release."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.macos_app",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "The real Tauri app on macOS works",
+      "evidence": [
+        "Build with `./scripts/package.sh`, install the .dmg on a Mac that never ran the app, start it from Applications.",
+        "Create a map with a few topics, save it (⌘S, save dialog), quit, reopen via ⌘O (open dialog) and via double click in Finder.",
+        "Drag a topic onto another topic: it is re-parented. Drag several selected topics at once.",
+        "Drop an image and a PDF from Finder onto a topic: both appear as attachments, the image is shown.",
+        "Record audio (microphone), video (camera) and the screen; macOS asks for permission each time; play each recording at the topic.",
+        "Trackpad: two-finger swipe pans, pinch zooms around the pointer; zoom from about 2 % to 4000 %.",
+        "Export PNG, SVG and PDF through the save dialog and compare them with the screen.",
+        "Evidence: macOS version, app version, a screenshot or note per step."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.windows_build",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "The Windows installer installs and the app works",
+      "evidence": [
+        "Run the workflow `release` (workflow_dispatch or tag) and download the .msi/.exe from the draft release.",
+        "Install on Windows 10 or 11, start the app, create, save and reopen a map, export a PNG.",
+        "Check recording with microphone and camera (WebView2) and the fonts in the PNG export.",
+        "Evidence: link to the workflow run, Windows version, result per step."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.linux_build",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "The Linux packages install and the app works",
+      "evidence": [
+        "Download .deb, .rpm and .AppImage from the draft release of the workflow `release`.",
+        "Install the .deb on Ubuntu 22.04 or newer (and start the AppImage), create, save and reopen a map, export a PNG.",
+        "Check recording (WebKitGTK supports fewer formats) and that the app reports an unsupported format instead of failing.",
+        "Evidence: link to the workflow run, distribution and version, result per step."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.screen_reader",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "The app can be used with a screen reader (VoiceOver)",
+      "evidence": [
+        "macOS: turn VoiceOver on with ⌘F5 and start the app.",
+        "Walk through toolbar, map and sidebar with F6 and Tab: every control is announced with a name and a role.",
+        "Create a topic, rename it, open the command palette (⌘K) and run a command; VoiceOver announces what happened.",
+        "Open a dialog (Help, Export): focus moves into it, Esc closes it and focus returns.",
+        "Evidence: list of controls that are silent or announced wrongly."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.bpmn_interop",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "Exported BPMN opens in Camunda Modeler and bpmn.io",
+      "evidence": [
+        "Create a BPMN sheet with pool, two lanes, start event, user task, exclusive gateway, service task, end event and a message flow.",
+        "Export as BPMN 2.0 XML. Open the file in Camunda Modeler and at https://demo.bpmn.io (drag the file in).",
+        "All elements appear at their positions, flows are connected, there is no import warning.",
+        "Change something there, save, import the file into the app: the change arrives.",
+        "Evidence: tool versions, screenshots of both tools, any warning verbatim."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.archimate_interop",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "Exported ArchiMate opens in Archi",
+      "evidence": [
+        "Create an ArchiMate sheet with elements of at least three layers and several relationship types.",
+        "Export in the Open Group Model Exchange File Format and import it in Archi (File > Import > Open Exchange Format).",
+        "Elements, relationships and the view appear; Archi's validator reports no error.",
+        "Export from Archi and import into the app: the model arrives.",
+        "Evidence: Archi version, screenshot, any validator message verbatim."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.signing",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "Installers are signed; the macOS app is notarised",
+      "evidence": [
+        "macOS: `codesign --verify --deep --strict --verbose=2 <App>.app` and `spctl --assess --type execute -v <App>.app` both succeed.",
+        "macOS: `xcrun stapler validate <App>.app` (or the .dmg) succeeds; a downloaded copy opens without a Gatekeeper warning.",
+        "Windows: the properties of the .msi/.exe show a valid digital signature; SmartScreen does not block.",
+        "If the owner decides to publish unsigned: record that decision and describe the warning and the workaround in the README.",
+        "Evidence: output of the commands, or the written decision."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.app_icons",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "The app icons are final artwork, not placeholders",
+      "evidence": [
+        "docs/PROGRESS.md notes that the app icons are placeholders. Look at src-tauri/icons/icon.png and at the icon in Dock, Finder and the installer.",
+        "Confirm that the artwork is final and that the owner holds the rights to it.",
+        "Evidence: the owner's confirmation."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.usability_test",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "A usability test with five people has taken place",
+      "evidence": [
+        "Five people from the target group (knowledge workers, consultants, architects) who do not know the app.",
+        "Tasks without help: build a map with ten topics, re-parent one, attach an image, add a task with due date, export a PDF, model a small BPMN process.",
+        "Record per task: solved or not, time, where the person got stuck. Enter findings with severity in docs/USABILITY.md.",
+        "No finding of severity 3 or 4 may stay open for the release.",
+        "Evidence: date, participants (anonymous), table of results."
+      ],
+      "seconds": 0.0
+    },
+    {
+      "name": "manual.legal_review",
+      "group": "manual",
+      "status": "MANUAL",
+      "summary": "The licence choice has been reviewed legally",
+      "evidence": [
+        "Have someone with legal knowledge confirm that PolyForm Noncommercial 1.0.0 fits the owner's intent (source visible, no commercial use without a separate licence).",
+        "Compare the body of LICENSE.md word for word with https://polyformproject.org/licenses/noncommercial/1.0.0 (the automated check only pins the text of 2026-12-02).",
+        "Confirm that the bundled fonts (OFL-1.1) and the MPL-2.0 crates may ship in a noncommercial-licensed app and that their notices are included.",
+        "Confirm the 'Required Notice' line in LICENSE.md (name, year, URL).",
+        "Evidence: who reviewed, when, with which result."
+      ],
+      "seconds": 0.0
+    }
+  ]
+}

@@ -176,7 +176,15 @@ pub fn route_orthogonal_anchored(
         !src_ports
             .iter()
             .chain(&dst_ports)
-            .any(|(_, p, _)| p.x > b.x && p.x < b.right() && p.y > b.y && p.y < b.bottom())
+            // With a tolerance: a port lies exactly on the edge of its own
+            // inflated box, and rounding must not count that as "inside" (the
+            // box would be dropped and the line could run through it).
+            .any(|(_, p, _)| {
+                p.x > b.x + 1e-7
+                    && p.x < b.right() - 1e-7
+                    && p.y > b.y + 1e-7
+                    && p.y < b.bottom() - 1e-7
+            })
     });
 
     let mut xs: Vec<f64> = Vec::new();
