@@ -101,5 +101,20 @@ Mitgeliefert (alle OFL, über `@fontsource-variable`): Inter, Source Serif 4, Je
 ## 2026-12-02 – Hintergrund kommt aus dem Farbschema
 Die Zeichenfläche zeigt den Hintergrund des Farbschemas, nicht die Oberflächenfarbe. Hell/Dunkel der Oberfläche ist damit unabhängig vom Dokument (Vorgabe aus AGENTS.md); für dunkle Flächen gibt es das Schema „Nacht“.
 
+## 2026-12-02 – Layout: Größen misst die Oberfläche, Positionen berechnet Rust
+Die Oberfläche misst Themen ohnehin mit den Schriften, mit denen sie zeichnet, und schickt Breite, Höhe und Außenabstand je Thema (`NodeSize`) mit. `crates/layout` berechnet daraus Positionen und Linienführung. Ein zweiter, exakt gleicher Textsatz in Rust entfällt. Für den Export (Meilenstein 8) braucht Rust die Größen ebenfalls; dann dieselbe Übergabe nutzen oder die Größen mitspeichern.
+
+## 2026-12-02 – Layoutart je Blatt, automatisch nach jeder Änderung
+`Sheet.layout` (frei, Mindmap, radial, Baum rechts, Baum unten, Organigramm, Fischgräte, Zeitleiste). Außer bei „frei“ ordnet die Oberfläche nach jeder Änderung neu an; die Verschiebungen werden mit `Editor::amend` an den auslösenden Undo-Schritt angehängt, sodass ein Rückgängig Änderung und Neuanordnung zusammen zurücknimmt. Nach Undo/Redo wird nicht neu angeordnet, weil die Positionen exakt wiederhergestellt sind. Das zentrale Thema und freie Themen behalten ihre Position; nur Nachfahren werden angeordnet. Freie Themen wachsen nach rechts (bzw. nach unten in Baum unten/Organigramm).
+
+## 2026-12-02 – Überschneidungsfreiheit durch getrennte Bänder
+Jeder Teilbaum bekommt ein eigenes Band (horizontal bzw. vertikal), radial einen eigenen Winkelbereich mit Ringen, deren Radius die Umkreise der Themen sicher aufnimmt. Das ist weniger kompakt als ein „Tidy Tree“, aber garantiert überschneidungsfrei inkl. Außenabstand und ist per Property-Test abgesichert. Kompaktere Varianten später, falls gewünscht.
+
+## 2026-12-02 – Ziehen in automatischen Layouts
+Auf ein Thema fallen lassen = umhängen; sonst wird die Reihenfolge unter den Geschwistern aus der Ablageposition bestimmt (je Layout nach y, x, Winkel oder Abstand zur Achse). Ohne Änderung springt das Thema zurück.
+
+## 2026-12-02 – Rechtwinklige Linienführung
+Dijkstra auf einem dünnen Raster aus Hinderniskanten (mit 12 Einheiten Abstand) und Mittellinien dazwischen; Kosten = Länge + Strafe je Knick. Quelle und Ziel sind selbst Hindernisse, Ein- und Austritt erfolgen mittig an einer Seite. Nur Hindernisse im Umkreis von 400 Einheiten werden berücksichtigt (Leistung). Wird für Querverbindungen mit Linienform „rechtwinklig“ vom Kern berechnet (`routes`) und in der Oberfläche gezeichnet; Brücken an Kreuzungen sind eine reine Zeichenfrage und liegen in der Oberfläche. Astlinien im Organigramm sind immer rechtwinklig.
+
 ## 2026-12-02 – Einfache eigene i18n-Lösung
 Zwei JSON-Kataloge und eine typisierte `translate`-Funktion genügen vorerst. Wechsel zu einer Bibliothek (z. B. für Pluralformen) bei Bedarf.

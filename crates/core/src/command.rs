@@ -5,8 +5,8 @@ use thiserror::Error;
 use ts_rs::TS;
 
 use crate::model::{
-    Attachment, AttachmentId, Document, Edge, EdgeId, Link, LinkId, Node, NodeId, Person, PersonId,
-    Point, Sheet, SheetId, Task, Template,
+    Attachment, AttachmentId, Document, Edge, EdgeId, LayoutKind, Link, LinkId, Node, NodeId,
+    Person, PersonId, Point, Sheet, SheetId, Task, Template,
 };
 use crate::spans;
 use crate::style::{ShapeKind, SpanStyle, Style, TextSpan};
@@ -246,6 +246,10 @@ pub enum Command {
         end: u32,
         style: SpanStyle,
     },
+    SetLayout {
+        sheet: SheetId,
+        layout: LayoutKind,
+    },
     /// Applies all commands in order, atomically.
     Batch {
         commands: Vec<Command>,
@@ -361,7 +365,8 @@ impl Command {
             | UpdateAttachment { sheet, .. }
             | RemoveAttachment { sheet, .. }
             | SetTextSpans { sheet, .. }
-            | FormatText { sheet, .. } => {
+            | FormatText { sheet, .. }
+            | SetLayout { sheet, .. } => {
                 out.insert(*sheet);
             }
         }
@@ -895,6 +900,10 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 style: std::mem::replace(slot, style),
             })
         }
+        SetLayout { layout, .. } => Ok(SetLayout {
+            sheet: sheet_id,
+            layout: std::mem::replace(&mut sheet.layout, layout),
+        }),
         SetTemplate { target, template } => {
             if let Some(t) = &template {
                 refs.template(t)?;

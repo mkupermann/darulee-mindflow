@@ -101,6 +101,20 @@ impl Editor {
         Ok(Outcome { touched_sheets })
     }
 
+    /// Applies a follow-up change (such as the automatic layout after an
+    /// edit) as part of the last undo step, so one undo reverts both. With an
+    /// empty history the change is applied without being recorded.
+    pub fn amend(&mut self, cmd: Command) -> CommandResult<Outcome> {
+        let touched_sheets = cmd.touched_sheets();
+        let inverse = apply(&mut self.doc, cmd.clone())?;
+        self.revision += 1;
+        if let Some(top) = self.undo.last_mut() {
+            top.forward = concat(std::mem::replace(&mut top.forward, empty()), cmd);
+            top.inverse = concat(inverse, std::mem::replace(&mut top.inverse, empty()));
+        }
+        Ok(Outcome { touched_sheets })
+    }
+
     /// Reverts the last undo step. Returns `None` if there is nothing to undo.
     pub fn undo(&mut self) -> Option<CommandResult<Outcome>> {
         let entry = self.undo.pop()?;

@@ -209,7 +209,13 @@ pub fn build(
         }
         _ => return None,
     }
-    let mut doc = Document::new(title, b.sheet);
+    let mut sheet = b.sheet;
+    sheet.layout = if kind == "swot" {
+        mindmap_core::LayoutKind::Free
+    } else {
+        mindmap_core::LayoutKind::Mindmap
+    };
+    let mut doc = Document::new(title, sheet);
     doc.theme = theme.into();
     debug_assert!(validate_document(&doc).is_ok());
     Some(doc)

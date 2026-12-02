@@ -2,7 +2,7 @@
 
 ## Stand
 
-**Aktueller Meilenstein:** 4 – Layout (noch nicht begonnen)
+**Aktueller Meilenstein:** 5 – Wissen (noch nicht begonnen)
 
 ### Meilenstein 0 – Gerüst: fertig (2026-12-02)
 - Cargo-Workspace (Edition 2024): `crates/{core,layout,notation,io}` (Pakete `mindmap-*`), `src-tauri` (Paket `mindmap-app`).
@@ -50,11 +50,19 @@
 - Tests: 10 Kaskadentests (inkl. Property-Test „jede Stufe überschreibt nur, was sie setzt“), Zufallsfolgen um Stilbefehle und Emoji-Texte erweitert, 6 Sitzungstests, 39 Vitest-Tests, 24 Ende-zu-Ende-Prüfungen (10 neu für Formatierung).
 - Behobene Fehler: Doppelklick auf ein Thema legte seit Meilenstein 2 ein neues freies Thema an, statt zu bearbeiten (Zeigererfassung); Knöpfe K/U/S hatten keinen zugänglichen Namen; React-Warnung im Texteditor; Aufgabensymbole im Schema „Nacht“ kaum sichtbar.
 
-## Als Nächstes (Meilenstein 4 – Layout)
-1. Layout-Algorithmen in `crates/layout`: radial, Baum rechts, Baum unten, Organigramm, Fischgräte, Zeitleiste; freie Positionierung bleibt. Knotengrößen: Rust braucht sie – Entscheidung treffen (Oberfläche misst und sendet Größen mit `ApplyLayout`, oder Rust misst mit denselben Schriftdateien).
-2. Rechtwinklige Kantenführung mit Hindernisumgehung; Linienbrücken (`line_jumps`) an Kreuzungen.
-3. `margin` aus dem Stil als Abstand im Layout nutzen.
-4. Tests: keine Überlappungen, Kanten nicht durch fremde Knoten.
+### Meilenstein 4 – Layout: fertig (2026-12-02)
+- `crates/layout`: `arrange` (Mindmap ausgeglichen, radial, Baum rechts/unten, Organigramm, Fischgräte, Zeitleiste) und `route_orthogonal` (Linienführung um Hindernisse).
+- Kern: `Sheet.layout`, Befehl `SetLayout`, `Editor::amend`. Sitzung: `layout` und `routes`. Dokumentvorlagen nutzen „Mindmap“ (SWOT: frei).
+- Oberfläche: Auswahl „Anordnung“ in der Werkzeugleiste; automatische Neuanordnung nach jeder Änderung im selben Undo-Schritt; Ziehen = umhängen oder umsortieren; passende Astlinien je Layout (Gräten mit Rückgrat, Zeitachse mit Pfeil, rechtwinklige Organigramm-Linien, gerade radiale Linien); geführte rechtwinklige Querverbindungen mit Brücken an Kreuzungen.
+- Tests: Property-Test „keine Überlappung, Wurzel bleibt, erneutes Anordnen ändert nichts“ für alle 7 Layouts (300 zufällige Bäume mit zufälligen Größen und eingeklappten Ästen); Property-Test Routing (rechtwinklig, Start/Ende auf dem Rand, kein Segment durch ein Thema; 200 Fälle); Gegenprobe mit absichtlich falschem Abstand schlägt an. Sitzung: Undo nimmt Thema samt Neuanordnung zurück. Vitest: Umsortieren, Brücken. Ende-zu-Ende: 21 neue Prüfungen, insgesamt 45.
+- Behobene Fehler: Bei nur einem Hauptast wuchs die Mindmap nach links statt rechts; Rückgrat und Zeitachse waren weiß und unsichtbar.
+
+## Als Nächstes (Meilenstein 5 – Wissen)
+1. Notizen (formatierter Text) je Thema mit Notizbereich; Schlagworte.
+2. Bedienoberfläche für Aufgaben, Personenverzeichnis, Links (inkl. Verweise auf Themen/Blätter, defekte Verweise anzeigen) – Modell und Befehle gibt es seit Meilenstein 1.
+3. Volltextsuche (Titel, Notizen, Schlagworte) und Filter (ausblenden/abblenden), Aufgabenliste eines Asts („alles Fällige von Anna“).
+4. Gliederungsansicht als zweite Sicht, Änderungen in beide Richtungen.
+5. Blätter umbenennen/verschieben/löschen in der Reiterleiste; Rahmen zum Gruppieren (inkl. Formatierung).
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -66,7 +74,9 @@
 ## Nicht geprüft
 - Bildfüllungen (`fill: image`) für Themen und Hintergrund: im Modell vorhanden, Darstellung folgt mit den Medien (Meilenstein 6).
 - Rahmen/Gruppen und ihre Formatierung: Rahmen gibt es noch nicht (Meilenstein 5).
-- Linienbrücken an Kreuzungen: Eigenschaft vorhanden, Darstellung folgt mit der Kantenführung (Meilenstein 4).
+- Linienbrücken gibt es nur für rechtwinklig geführte Querverbindungen, nicht für gerade/gebogene Linien.
+- Während des Tippens in einem Thema wird nicht neu angeordnet, erst beim Bestätigen; ein wachsendes Thema kann bis dahin Nachbarn überdecken.
+- Leistung der Neuanordnung und Linienführung bei großen Blättern nicht gemessen (Meilenstein 9); jede Änderung löst zwei weitere Kernaufrufe aus.
 - Schatten und Leuchten nutzen `feDropShadow`; in Chromium geprüft, in WKWebView nicht.
 - Ansichtsprüfung lief in Chromium, nicht in WebKit (passende WebKit-Version fehlt). In der echten App sind nur Tastatur und Titel per Protokoll geprüft, nicht das Aussehen.
 - Zwei-Finger-Zoom und Trackpad-Wischen in WKWebView: Code vorhanden (Safari-`gesture`-Ereignisse), aber nicht mit echtem Trackpad getestet.

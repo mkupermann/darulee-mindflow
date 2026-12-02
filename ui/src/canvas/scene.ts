@@ -1,4 +1,5 @@
 import type { Node } from '../generated/Node'
+import type { NodeSize } from '../generated/NodeSize'
 import type { ResolvedSheet } from '../generated/ResolvedSheet'
 import type { Role } from '../generated/Role'
 import type { Sheet } from '../generated/Sheet'
@@ -267,6 +268,22 @@ export function nodeBounds(n: SceneNode): Rect {
   const r = nodeRect(n)
   if (!n.label) return r
   return unionRects([r, { x: r.x + n.label.x, y: r.y + n.label.y, w: n.label.w, h: n.label.h }])!
+}
+
+/**
+ * Sizes for the layout engine: shape size, widened symmetrically to include
+ * an outside label, plus the style's margin.
+ */
+export function nodeSizes(scene: Scene): Record<string, NodeSize> {
+  const out: Record<string, NodeSize> = {}
+  for (const n of scene.order) {
+    const b = nodeBounds(n)
+    const c = n.node.position
+    const halfW = Math.max(c.x - b.x, b.x + b.w - c.x)
+    const halfH = Math.max(c.y - b.y, b.y + b.h - c.y)
+    out[n.id] = { w: 2 * halfW, h: 2 * halfH, margin: n.style.margin }
+  }
+  return out
 }
 
 /** Bounding box of all visible nodes, or null for an empty sheet. */

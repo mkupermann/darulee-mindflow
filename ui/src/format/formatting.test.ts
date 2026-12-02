@@ -26,6 +26,7 @@ const sheet: Sheet = {
   nodes: { a: node('a', { italic: true, font_size: 20 }, 'builtin:star:filled'), b: node('b') },
   edges: { e: { id: 'e', source: 'a', target: 'b', label: '', template: null, style: {} } },
   style: {},
+  layout: 'free',
 }
 
 describe('format targets', () => {

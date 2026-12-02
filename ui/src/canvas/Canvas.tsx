@@ -1,11 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { ReactNode } from 'react'
 import type { ArrowHead } from '../generated/ArrowHead'
+import type { LayoutKind } from '../generated/LayoutKind'
+import type { Point } from '../generated/Point'
 import type { Sheet } from '../generated/Sheet'
 import type { Style } from '../generated/Style'
 import { css, dashArray } from './color'
 import { cssFont, fontStack } from './fonts'
-import { attachPoints, crossEdge, linePath, taperedPath } from './geometry'
+import { attachPoints, boneX, center, crossEdge, fishBone, linePath, radialLine, routePath, segments, taperedPath } from './geometry'
 import { NodeView } from './NodeView'
 import { paint } from './paint'
 import { measureWithCanvas } from './text'
@@ -32,6 +34,9 @@ interface Props {
   scene: Scene
   /** Resolved cross-link styles by edge id. */
   edgeStyles: Record<string, Style>
+  layout: LayoutKind
+  /** Routes for orthogonal cross-links (world coordinates), by edge id. */
+  routes: Record<string, Point[]>
   viewport: Viewport
   onViewport: (vp: Viewport) => void
   selection: Selection
@@ -41,7 +46,8 @@ interface Props {
   editingId: string | null
   onEditNode: (id: string) => void
   onEditEdge: (id: string) => void
-  onMove: (moves: { node: string; position: Vec }[], reparent: { ids: string[]; parent: string } | null) => void
+  /** `ids` are the dragged topics (without descendants); `parent` is the drop target, if any. */
+  onMove: (moves: { node: string; position: Vec }[], ids: string[], parent: string | null) => void
   onToggleCollapse: (id: string) => void
   onCreateAt: (world: Vec) => void
   children?: React.ReactNode
@@ -267,7 +273,7 @@ export function Canvas(props: Props) {
         const pos = sheet.nodes[id].position
         return { node: id, position: { x: pos.x + dx, y: pos.y + dy } }
       })
-      props.onMove(moves, dropTarget ? { ids: it.ids, parent: dropTarget } : null)
+      props.onMove(moves, it.ids, dropTarget)
     }
     setDragOffset(null)
     setDropTarget(null)
@@ -303,34 +309,97 @@ export function Canvas(props: Props) {
     return { x, y, w: Math.max(a.x + a.w, b.x + b.w) - x, h: Math.max(a.y + a.h, b.y + b.h) - y }
   }
 
-  // Branch lines take the child's line style.
+  // Branch lines take the child's line style; the arrangement decides where they attach.
   const connectors: ReactNode[] = []
+  const layout = props.layout
+  const central = sheet.roots[0] ? scene.nodes.get(sheet.roots[0]) : undefined
+  const centralRect = central && screenRect(central)
+  const bones = new Map<string, { from: Vec; to: Vec }>()
+  const strokeOf = (n: SceneNode) => Math.max(0.5, n.style.line_width * z)
+  const lineProps = (n: SceneNode) => ({
+    fill: 'none',
+    stroke: css(n.style.line_color),
+    strokeWidth: strokeOf(n),
+    strokeDasharray: dashArray(n.style.line_dash, strokeOf(n)),
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+  })
+
+  // Spine of the fishbone and axis of the timeline.
+  if (central && centralRect && !central.hidden && central.node.children.length && (layout === 'fishbone' || layout === 'timeline')) {
+    const mains = central.node.children.map((id) => scene.nodes.get(id)).filter((m): m is SceneNode => !!m && !m.hidden)
+    const cy = centralRect.y + centralRect.h / 2
+    const w = Math.max(1, (central.style.line_width || 2) * z * 1.6)
+    // The spine takes the central topic's colour: its fill if it has one, else its border.
+    const cf = central.style.fill
+    const visibleFill = cf.type === 'solid' && !cf.color.endsWith('00') && cf.color.toLowerCase() !== sheetColor.toLowerCase()
+    const color = css(visibleFill ? cf.color : central.style.border_width > 0 ? central.style.border_color : central.style.text_color)
+    if (layout === 'fishbone') {
+      for (const m of mains) bones.set(m.id, fishBone(screenRect(m), cy, m.style.margin * z))
+      const far = Math.min(centralRect.x, ...[...bones.values()].map((b) => b.to.x)) - 24 * z
+      connectors.push(<path key="spine" d={`M${centralRect.x},${cy} H${far}`} stroke={color} strokeWidth={w} strokeLinecap="round" fill="none" />)
+    } else {
+      const far = Math.max(...mains.map((m) => screenRect(m).x + screenRect(m).w)) + 40 * z
+      connectors.push(
+        <path key="axis" d={`M${centralRect.x + centralRect.w},${cy} H${far} M${far - 10 * z},${cy - 6 * z} L${far},${cy} L${far - 10 * z},${cy + 6 * z}`} stroke={color} strokeWidth={w} strokeLinecap="round" strokeLinejoin="round" fill="none" />,
+      )
+    }
+  }
+
   for (const n of scene.order) {
     if (n.hidden || !n.node.parent) continue
     const parent = scene.nodes.get(n.node.parent)
     if (!parent || !intersects(spanOf(worldRect(parent), worldRect(n)), view)) continue
     const s = n.style
-    const attach = attachPoints(screenRect(parent), screenRect(n), s.shape === 'underline')
-    const width = Math.max(0.5, s.line_width * z)
-    if (s.line_taper && s.line_shape !== 'orthogonal' && s.line_dash === 'solid') {
-      connectors.push(<path key={n.id} d={taperedPath(attach, s.line_shape, width * 2.2, width * 0.8)} fill={css(s.line_color)} />)
+    const pr = screenRect(parent)
+    const cr = screenRect(n)
+    const underlined = s.shape === 'underline'
+    const fromCentral = parent.isCentral && parent.id === central?.id
+
+    if (layout === 'fishbone' && fromCentral && centralRect) {
+      const bone = bones.get(n.id) ?? fishBone(cr, centralRect.y + centralRect.h / 2, n.style.margin * z)
+      connectors.push(<path key={n.id} d={`M${bone.from.x},${bone.from.y} L${bone.to.x},${bone.to.y}`} {...lineProps(n)} />)
+      continue
+    }
+    if (layout === 'fishbone' && parent.node.parent === central?.id && bones.has(parent.id)) {
+      const y = cr.y + (underlined ? cr.h : cr.h / 2)
+      const x = boneX(bones.get(parent.id)!, y)
+      connectors.push(<path key={n.id} d={`M${cr.x + cr.w},${y} H${x}`} {...lineProps(n)} />)
+      continue
+    }
+    if (layout === 'timeline' && fromCentral && centralRect) {
+      const cy = centralRect.y + centralRect.h / 2
+      const above = cr.y + cr.h / 2 < cy
+      const x = cr.x + cr.w / 2
+      connectors.push(<path key={n.id} d={`M${x},${above ? cr.y + cr.h : cr.y} V${cy}`} {...lineProps(n)} />)
+      continue
+    }
+    if (layout === 'timeline' && parent.node.parent === central?.id) {
+      const above = cr.y < pr.y
+      const x = pr.x + 12 * z
+      const y = cr.y + (underlined ? cr.h : cr.h / 2)
+      connectors.push(<path key={n.id} d={`M${x},${above ? pr.y : pr.y + pr.h} V${y} H${cr.x}`} {...lineProps(n)} />)
+      continue
+    }
+    if (layout === 'radial') {
+      connectors.push(<path key={n.id} d={radialLine(pr, cr)} {...lineProps(n)} />)
+      continue
+    }
+
+    const force = layout === 'tree_down' || layout === 'org_chart' ? 'v' : layout === 'free' ? undefined : 'h'
+    const attach = attachPoints(pr, cr, underlined && force !== 'v', force)
+    const shape = layout === 'org_chart' ? 'orthogonal' : s.line_shape
+    const width = strokeOf(n)
+    if (s.line_taper && shape !== 'orthogonal' && s.line_dash === 'solid') {
+      connectors.push(<path key={n.id} d={taperedPath(attach, shape, width * 2.2, width * 0.8)} fill={css(s.line_color)} />)
     } else {
-      connectors.push(
-        <path
-          key={n.id}
-          d={linePath(attach, s.line_shape)}
-          fill="none"
-          stroke={css(s.line_color)}
-          strokeWidth={width}
-          strokeDasharray={dashArray(s.line_dash, width)}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />,
-      )
+      connectors.push(<path key={n.id} d={linePath(attach, shape)} {...lineProps(n)} />)
     }
   }
 
   const edgeDefs: ReactNode[] = []
+  // Segments of routed lines already drawn; later lines jump over them.
+  const drawnSegments: [Vec, Vec][] = []
   const edges = Object.values(sheet.edges).flatMap((edge) => {
     const a = scene.nodes.get(edge.source)
     const b = scene.nodes.get(edge.target)
@@ -343,6 +412,16 @@ export function Canvas(props: Props) {
     const size = Math.max(4, style.arrow_size * z)
     const start = arrowMarker(`as${key}`, style.arrow_start, color, size, css(sheetColor), edgeDefs)
     const end = arrowMarker(`ae${key}`, style.arrow_end, color, size, css(sheetColor), edgeDefs)
+    const route = props.routes[edge.id]
+    const moving = dragOffset && (dragOffset.ids.has(edge.source) || dragOffset.ids.has(edge.target))
+    if (style.line_shape === 'orthogonal' && route && route.length >= 2 && !moving) {
+      const pts = route.map((p) => toScreen(vp, p))
+      const jump = style.line_jumps ? Math.max(3, 5 * z) : null
+      const d = routePath(pts, drawnSegments, jump)
+      drawnSegments.push(...segments(pts))
+      const [p, q] = segments(pts)[Math.floor((pts.length - 1) / 2)]
+      return [{ edge, style, sel, color, start, end, d, mid: center({ x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(p.x - q.x), h: Math.abs(p.y - q.y) }) }]
+    }
     return [{ edge, style, sel, color, start, end, ...crossEdge(screenRect(a), screenRect(b), style.line_shape) }]
   })
 

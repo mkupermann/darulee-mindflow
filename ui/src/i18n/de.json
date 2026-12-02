@@ -165,5 +165,14 @@
   "format.resetField": "Auf Vorgabe zurücksetzen",
   "format.selectionCount": "ausgewählt",
   "format.topics": "Themen",
-  "format.links": "Verbindungen"
+  "format.links": "Verbindungen",
+  "layout.label": "Anordnung",
+  "layout.free": "Frei",
+  "layout.mindmap": "Mindmap",
+  "layout.radial": "Radial",
+  "layout.tree_right": "Baum nach rechts",
+  "layout.tree_down": "Baum nach unten",
+  "layout.org_chart": "Organigramm",
+  "layout.fishbone": "Fischgräte",
+  "layout.timeline": "Zeitleiste"
 }

@@ -72,6 +72,24 @@ impl Point {
     }
 }
 
+/// How topics on a sheet are arranged. Every kind except `Free` re-arranges
+/// the sheet automatically after each change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum LayoutKind {
+    #[default]
+    Free,
+    /// Main branches split left and right of the central topic.
+    Mindmap,
+    Radial,
+    TreeRight,
+    TreeDown,
+    OrgChart,
+    Fishbone,
+    Timeline,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
 #[ts(export)]
@@ -171,6 +189,8 @@ pub struct Sheet {
     /// Background and grid overrides.
     #[serde(default)]
     pub style: Style,
+    #[serde(default)]
+    pub layout: LayoutKind,
 }
 
 impl Sheet {
@@ -183,6 +203,7 @@ impl Sheet {
             nodes: BTreeMap::new(),
             edges: BTreeMap::new(),
             style: Style::default(),
+            layout: LayoutKind::Free,
         }
     }
 

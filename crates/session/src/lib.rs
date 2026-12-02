@@ -6,8 +6,13 @@ use std::path::{Path, PathBuf};
 use std::collections::BTreeMap;
 
 use mindmap_core::resolve::resolve_document;
-use mindmap_core::{Command, Document, Editor, ResolvedSheet, SheetId};
+use std::collections::HashMap;
+
+use mindmap_core::{
+    Command, Document, EdgeId, Editor, LayoutKind, LineShape, NodeId, Point, ResolvedSheet, SheetId,
+};
 use mindmap_io::Package;
+use mindmap_layout::{NodeSize, Rect, arrange, route_orthogonal};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -173,6 +178,68 @@ struct ExecuteParams {
 }
 
 #[derive(Deserialize)]
+struct LayoutParams {
+    sheet: SheetId,
+    sizes: HashMap<NodeId, NodeSize>,
+    /// Arrangement to apply; defaults to the sheet's own.
+    #[serde(default)]
+    kind: Option<LayoutKind>,
+    /// Fold the moves into the last undo step (automatic re-layout after an edit).
+    #[serde(default)]
+    amend: bool,
+}
+
+#[derive(Deserialize)]
+struct RouteParams {
+    sheet: SheetId,
+    sizes: HashMap<NodeId, NodeSize>,
+}
+
+/// Orthogonal routes for every cross-link drawn with orthogonal lines.
+pub fn routes(
+    session: &Session,
+    sheet_id: SheetId,
+    sizes: &HashMap<NodeId, NodeSize>,
+) -> Result<BTreeMap<EdgeId, Vec<Point>>, ApiError> {
+    let doc = session.document();
+    let sheet = doc
+        .sheet(sheet_id)
+        .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+    let resolved = mindmap_core::resolve_sheet(doc, sheet);
+    let rect = |id: &NodeId| {
+        let s = sizes.get(id).copied().unwrap_or_default();
+        Rect::centered(sheet.nodes[id].position, s.w, s.h)
+    };
+    // Hidden nodes (below collapsed ones) are no obstacles.
+    let mut shown = Vec::new();
+    let mut stack = sheet.roots.clone();
+    while let Some(id) = stack.pop() {
+        shown.push(id);
+        if !sheet.nodes[&id].collapsed {
+            stack.extend(&sheet.nodes[&id].children);
+        }
+    }
+    let mut out = BTreeMap::new();
+    for e in sheet.edges.values() {
+        let orthogonal =
+            resolved.edges.get(&e.id).and_then(|s| s.line_shape) == Some(LineShape::Orthogonal);
+        if !orthogonal || !shown.contains(&e.source) || !shown.contains(&e.target) {
+            continue;
+        }
+        let obstacles: Vec<Rect> = shown
+            .iter()
+            .filter(|&&id| id != e.source && id != e.target)
+            .map(rect)
+            .collect();
+        out.insert(
+            e.id,
+            route_orthogonal(&rect(&e.source), &rect(&e.target), &obstacles),
+        );
+    }
+    Ok(out)
+}
+
+#[derive(Deserialize)]
 struct PathParams {
     path: Option<String>,
 }
@@ -197,13 +264,25 @@ pub fn catalog() -> AppCatalog {
 /// | `new_document` | `{ title, sheet_name, root_text, template?, locale? }` |
 /// | `state`, `undo`, `redo`, `seal` | none |
 /// | `execute` | `{ command, merge_key? }` |
+/// | `layout` | `{ sheet, sizes, kind?, amend? }` – arrange topics (moves are one undo step, or part of the last one with `amend`) |
+/// | `routes` | `{ sheet, sizes }` – returns `{ edge id: [points] }` for orthogonal cross-links |
 /// | `open` | `{ path }` |
 /// | `save` | `{ path? }` (uses the current path if omitted) |
 pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, ApiError> {
+    let p_copy = if method == "routes" {
+        p.clone()
+    } else {
+        Value::Null
+    };
     dispatch_state(session, method, p)
         .map(|s| serde_json::to_value(s).expect("state serializes"))
         .or_else(|e| match method {
             "catalog" => Ok(serde_json::to_value(catalog()).expect("catalog serializes")),
+            "routes" => {
+                let p: RouteParams = params(p_copy.clone())?;
+                Ok(serde_json::to_value(routes(session, p.sheet, &p.sizes)?)
+                    .expect("routes serialize"))
+            }
             _ => Err(e),
         })
 }
@@ -231,6 +310,27 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
             session.execute(p.command, p.merge_key.as_deref())?;
         }
         "seal" => session.editor.seal(),
+        "layout" => {
+            let p: LayoutParams = params(p)?;
+            let sheet = session
+                .document()
+                .sheet(p.sheet)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+            let kind = p.kind.unwrap_or(sheet.layout);
+            let moves = arrange(sheet, kind, &p.sizes);
+            if !moves.is_empty() {
+                let cmd = Command::MoveNodes {
+                    sheet: p.sheet,
+                    moves,
+                };
+                let result = if p.amend {
+                    session.editor.amend(cmd)
+                } else {
+                    session.editor.execute(cmd)
+                };
+                result.map_err(|e| ApiError::new("command_rejected", e))?;
+            }
+        }
         "undo" => session.undo()?,
         "redo" => session.redo()?,
         "open" => {

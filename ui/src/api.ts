@@ -2,6 +2,9 @@ import type { ApiError } from './generated/ApiError'
 import type { AppCatalog } from './generated/AppCatalog'
 import type { Command } from './generated/Command'
 import type { DocState } from './generated/DocState'
+import type { LayoutKind } from './generated/LayoutKind'
+import type { NodeSize } from './generated/NodeSize'
+import type { Point } from './generated/Point'
 
 /** True inside the Tauri app, false in a plain browser (dev server mode). */
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
@@ -68,6 +71,10 @@ export const api = {
   seal: () => rpc('seal'),
   undo: () => rpc('undo'),
   redo: () => rpc('redo'),
+  /** Arranges a sheet; with `amend` the moves join the last undo step. */
+  layout: (sheet: string, sizes: Record<string, NodeSize>, opts: { kind?: LayoutKind; amend?: boolean } = {}) =>
+    rpc('layout', { sheet, sizes, kind: opts.kind ?? null, amend: opts.amend ?? false }),
+  routes: (sheet: string, sizes: Record<string, NodeSize>) => rpc<Record<string, Point[]>>('routes', { sheet, sizes }),
   open: (path: string) => rpc('open', { path }),
   save: (path?: string) => rpc('save', { path: path ?? null }),
 }

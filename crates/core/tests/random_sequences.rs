@@ -47,6 +47,7 @@ enum Op {
     SetTemplate(u8, u8),
     SetTheme(u8),
     FormatText(u8, u8, u8),
+    SetLayout(u8),
     Batch(Vec<Op>),
 }
 
@@ -80,6 +81,7 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::SetTemplate(n, i)),
         1 => any::<u8>().prop_map(Op::SetTheme),
         2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(n, a, b)| Op::FormatText(n, a, b)),
+        1 => any::<u8>().prop_map(Op::SetLayout),
     ];
     leaf.prop_recursive(1, 8, 4, |inner| {
         proptest::collection::vec(inner, 1..4).prop_map(Op::Batch)
@@ -364,6 +366,18 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                     color: Some(Color::hex("#ff0000")),
                     ..SpanStyle::default()
                 },
+            }
+        }
+        Op::SetLayout(i) => {
+            let kinds = [
+                LayoutKind::Free,
+                LayoutKind::Mindmap,
+                LayoutKind::Radial,
+                LayoutKind::Fishbone,
+            ];
+            Command::SetLayout {
+                sheet: s,
+                layout: kinds[*i as usize % kinds.len()],
             }
         }
         // Batches resolve each member against the document as it is before the batch;

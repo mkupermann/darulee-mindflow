@@ -162,3 +162,76 @@ fn catalog_and_templates_through_the_json_entry_point() {
         "resolved styles are part of the state"
     );
 }
+
+#[test]
+fn layout_is_folded_into_the_triggering_step() {
+    let mut s = session();
+    let st = dispatch(&mut s, "state", json!(null)).unwrap();
+    let sheet = st.document.sheets[0].id;
+    let root = st.document.sheets[0].roots[0];
+    dispatch(
+        &mut s,
+        "execute",
+        json!({ "command": { "type": "set_layout", "sheet": sheet, "layout": "tree_down" } }),
+    )
+    .unwrap();
+    let before = s.state().document;
+
+    let child = add_child(&mut s);
+    let sizes =
+        json!({ root.to_string(): { "w": 140, "h": 40 }, child.to_string(): { "w": 90, "h": 30 } });
+    let st = dispatch(
+        &mut s,
+        "layout",
+        json!({ "sheet": sheet, "sizes": sizes, "amend": true }),
+    )
+    .unwrap();
+    let c = st.document.sheets[0].nodes[&child].position;
+    assert!(
+        c.y > 0.0 && c.x.abs() < 1e-9,
+        "tree down puts the child below the root: {c:?}"
+    );
+
+    let st = dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert_eq!(
+        st.document, before,
+        "one undo removes the topic and its layout moves"
+    );
+
+    let st = dispatch(&mut s, "redo", json!(null)).unwrap();
+    assert_eq!(st.document.sheets[0].nodes[&child].position, c);
+
+    // Applying another arrangement once is its own undo step.
+    let rev = st.revision;
+    let st = dispatch(
+        &mut s,
+        "layout",
+        json!({ "sheet": sheet, "sizes": sizes, "kind": "tree_right" }),
+    )
+    .unwrap();
+    assert!(st.document.sheets[0].nodes[&child].position.x > 0.0);
+    assert!(st.revision > rev);
+    dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert_eq!(s.state().document.sheets[0].nodes[&child].position, c);
+}
+
+#[test]
+fn routes_for_orthogonal_links() {
+    let mut s = session();
+    let st = s.state();
+    let sheet = st.document.sheets[0].id;
+    let root = st.document.sheets[0].roots[0];
+    let child = add_child(&mut s);
+    let edge = mindmap_core::EdgeId::new();
+    let cmd = json!({ "type": "add_edge", "sheet": sheet, "edge": { "id": edge, "source": root, "target": child, "label": "",
+        "template": null, "style": { "line_shape": "orthogonal" } } });
+    dispatch(&mut s, "execute", json!({ "command": cmd })).unwrap();
+    let sizes =
+        json!({ root.to_string(): { "w": 140, "h": 40 }, child.to_string(): { "w": 90, "h": 30 } });
+    let routes =
+        mindmap_session::dispatch(&mut s, "routes", json!({ "sheet": sheet, "sizes": sizes }))
+            .unwrap();
+    let path = routes[edge.to_string()].as_array().unwrap();
+    assert!(path.len() >= 2);
+    assert_eq!(path[0]["x"], 70.0, "leaves the root's right side");
+}

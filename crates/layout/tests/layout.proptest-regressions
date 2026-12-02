@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 48efc7f6283aeb749186acffed7d286815ded82412bbac1dc22f034b90794c37 # shrinks to parents = [0], sizes = [(20.0, 18.0), (34.52982949927438, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0), (20.0, 18.0)], collapsed = [false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false, false]

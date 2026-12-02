@@ -7,7 +7,7 @@ import { Icon } from './canvas/Icons'
 import type { IconName } from './canvas/iconPaths'
 import { InlineEditor, type AfterCommit, type TextFormatKey } from './canvas/InlineEditor'
 import { neighbour, placeChild, placeSiblingBelow, SIBLING_GAP_Y, type Direction } from './canvas/navigation'
-import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, withDescendants } from './canvas/scene'
+import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, withDescendants } from './canvas/scene'
 import { clearMeasureCache, measureWithCanvas } from './canvas/text'
 import {
   fitTo,
@@ -22,12 +22,14 @@ import { FormatPanel } from './format/FormatPanel'
 import { copyFormat, pasteFormat, patchStyle, targetsFor, toggleSpanPatch, type CopiedFormat } from './format/formatting'
 import type { AppCatalog } from './generated/AppCatalog'
 import type { Command } from './generated/Command'
+import type { LayoutKind } from './generated/LayoutKind'
+import type { Point } from './generated/Point'
 import type { DocState } from './generated/DocState'
 import type { Node } from './generated/Node'
 import type { Sheet } from './generated/Sheet'
 import { createStore, useStore } from './store'
 import { locale, translate, type MessageKey } from './i18n'
-import { deleteSelection, indexAfter, moveNodes, previewAddNode, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
+import { deleteSelection, indexAfter, moveNodes, previewAddNode, reorder, reparentOnly, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
 
 const t = (key: MessageKey) => translate(locale, key)
 
@@ -63,6 +65,7 @@ export default function App() {
   const [panelOpen, setPanelOpen] = useState(true)
   const [copied, setCopied] = useState<CopiedFormat | null>(null)
   const [newMenu, setNewMenu] = useState(false)
+  const [routes, setRoutes] = useState<Record<string, Point[]>>({})
 
   const sheet: Sheet | null = doc?.document.sheets.find((s) => s.id === sheetId) ?? doc?.document.sheets[0] ?? null
 
@@ -124,7 +127,25 @@ export default function App() {
     [report, pendingAdds],
   )
 
-  const exec = useCallback((command: Command, mergeKey?: string) => apply(() => api.execute(command, mergeKey)), [apply])
+  /**
+   * Re-arranges the sheet after a change when it uses an automatic layout.
+   * The moves join the change's undo step. Sizes are measured from the new
+   * state exactly as it will be drawn.
+   */
+  const relayout = useCallback(
+    async (state: DocState | null, sheetToArrange: string | null): Promise<DocState | null> => {
+      const target = state?.document.sheets.find((x) => x.id === sheetToArrange) ?? state?.document.sheets[0]
+      if (!state || !target || target.layout === 'free') return state
+      const arranged = buildScene(withPreviews(state, pendingAdds.values()).document.sheets.find((x) => x.id === target.id) ?? target, state.resolved[target.id], measureWithCanvas)
+      return (await apply(() => api.layout(target.id, nodeSizes(arranged), { amend: true }))) ?? state
+    },
+    [apply, pendingAdds],
+  )
+
+  const exec = useCallback(
+    async (command: Command, mergeKey?: string) => relayout(await apply(() => api.execute(command, mergeKey)), sheetId),
+    [apply, relayout, sheetId],
+  )
 
   // Startup: a fresh document with localized names.
   useEffect(() => {
@@ -165,6 +186,22 @@ export default function App() {
     setFitPending(false)
   }, [scene, viewport.width, fitPending])
 
+
+  // Routes for orthogonal cross-links, recomputed after every change.
+  const needsRoutes = !!sheet && !!doc && Object.values(doc.resolved[sheet.id]?.edges ?? {}).some((e) => e.line_shape === 'orthogonal')
+  useEffect(() => {
+    if (!needsRoutes || !sheet || !scene || editing) return
+    let cancelled = false
+    api
+      .routes(sheet.id, nodeSizes(scene))
+      .then((r) => !cancelled && setRoutes(r))
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+    // Only the stored document matters, not the editing draft.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc, sheet?.id, needsRoutes, fontsReady])
 
   // Window title with unsaved marker.
   useEffect(() => {
@@ -220,12 +257,14 @@ export default function App() {
       setSelection({ nodes: [id], edges: [] })
       setEditing({ kind: 'node', id, draft: text, original: text, selectAll: true, mergeKey })
       const confirmed = api.execute(command, mergeKey).finally(() => pendingAdds.delete(id))
-      if (!(await apply(() => confirmed))) {
+      const next = await apply(() => confirmed)
+      if (next) await relayout(next, sheet.id)
+      if (!next) {
         setEditing(null)
         apply(api.state)
       }
     },
-    [sheet, apply, setEditing, pendingAdds],
+    [sheet, apply, relayout, setEditing, pendingAdds],
   )
 
   const addChild = useCallback(
@@ -417,7 +456,7 @@ export default function App() {
     if (!doc) return
     const id = newId()
     const name = `${t('sheet.default')} ${doc.document.sheets.length + 1}`
-    const sheetData: Sheet = { id, name, kind: 'mindmap', roots: [], nodes: {}, edges: {}, style: {} }
+    const sheetData: Sheet = { id, name, kind: 'mindmap', roots: [], nodes: {}, edges: {}, style: {}, layout: 'mindmap' }
     if (await exec({ type: 'add_sheet', sheet: sheetData, index: doc.document.sheets.length })) {
       setFitPending(true)
       setSheetId(id)
@@ -625,6 +664,19 @@ export default function App() {
           {button('connect', 'toolbar.connect', connect, selection.nodes.length !== 2)}
           {button('trash', 'toolbar.delete', removeSelected, selection.nodes.length + selection.edges.length === 0)}
         </div>
+        <select
+          className="layout-select"
+          aria-label={t('layout.label')}
+          title={t('layout.label')}
+          value={sheet.layout}
+          onChange={(e) => exec({ type: 'set_layout', sheet: sheet.id, layout: e.target.value as LayoutKind })}
+        >
+          {(['mindmap', 'radial', 'tree_right', 'tree_down', 'org_chart', 'fishbone', 'timeline', 'free'] as const).map((k) => (
+            <option key={k} value={k}>
+              {t(`layout.${k}`)}
+            </option>
+          ))}
+        </select>
         <button
           className={`tool format-toggle ${panelOpen ? 'on' : ''}`}
           title={t('toolbar.format')}
@@ -653,6 +705,8 @@ export default function App() {
           sheet={sheet}
           scene={scene}
           edgeStyles={doc.resolved[sheet.id]?.edges ?? {}}
+          layout={sheet.layout}
+          routes={routes}
           viewport={viewport}
           onViewport={setViewport}
           selection={selection}
@@ -661,7 +715,15 @@ export default function App() {
           editingId={editingNode?.id ?? null}
           onEditNode={(id) => startEdit(id)}
           onEditEdge={(id) => setEditing({ kind: 'edge', id, draft: sheet.edges[id].label })}
-          onMove={(moves, reparent) => exec(moveNodes(sheet, reparent ? placeReparented(reparent) : moves, reparent))}
+          onMove={(moves, ids, parent) => {
+            const reparent = parent ? { ids, parent } : null
+            if (sheet.layout === 'free') return exec(moveNodes(sheet, reparent ? placeReparented(reparent) : moves, reparent))
+            // Automatic arrangements: dropping on a topic re-parents, elsewhere it re-orders.
+            const dropped = moves.find((m) => m.node === ids[0])?.position
+            const command = parent ? reparentOnly(sheet, ids, parent) : ids.length === 1 && dropped ? reorder(sheet, sheet.layout, ids[0], dropped) : null
+            if (command) exec(command)
+            else setDoc((d) => d && { ...d })
+          }}
           onToggleCollapse={toggleCollapse}
           onCreateAt={createAt}
         >

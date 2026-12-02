@@ -47,6 +47,7 @@ function sheet(): Sheet {
     },
     edges: { e: { id: 'e', source: 'a1', target: 'b', label: '', template: null, style: {} } },
     style: {},
+    layout: 'free',
   }
 }
 

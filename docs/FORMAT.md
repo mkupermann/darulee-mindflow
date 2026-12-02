@@ -51,6 +51,8 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
 }
 ```
 
+Blätter haben `layout` (`free`, `mindmap`, `radial`, `tree_right`, `tree_down`, `org_chart`, `fishbone`, `timeline`).
+
 Zusätzlich tragen Knoten `spans` (formatierte Textteile), `template` (Schablonen-ID oder `null`) und `style` (Überschreibungen); Kanten `template` und `style`; Blätter `style` (Hintergrund, Raster).
 
 ### Stil

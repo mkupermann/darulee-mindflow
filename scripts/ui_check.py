@@ -116,6 +116,13 @@ def main() -> int:
         format_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1400, "height": 860}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[layout] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[layout] {e}"))
+        layout_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -152,6 +159,8 @@ def mouse_scenario(page, errors):
 
     page.goto(URL)
     page.wait_for_selector("[data-node]")
+    # This scenario checks free positioning; automatic layouts have their own.
+    page.get_by_label("Anordnung").select_option("free")
     page.locator("[data-node]").first.click()
     for key, text in [("Tab", "Alpha"), ("ArrowLeft", None), ("Tab", "Beta"), ("ArrowRight", None), ("ArrowRight", None), ("Tab", "Alpha eins")]:
         page.keyboard.press(key)
@@ -314,6 +323,97 @@ def format_scenario(page, errors):
     page.wait_for_timeout(200)
     check(state()["document"]["theme"] == "print", "undo reverts the theme")
     check(by_text()["Team"]["template"] == "builtin:cloud:soft", "overrides and templates survive theme changes")
+
+
+def node_boxes(page):
+    return page.evaluate("""() => Array.from(document.querySelectorAll('[data-node]')).map(n => {
+        const p = n.querySelector('path'); const r = p.getBoundingClientRect();
+        return { id: n.getAttribute('data-node'), x: r.x, y: r.y, w: r.width, h: r.height } })""")
+
+
+def overlaps(boxes):
+    out = []
+    for i, a in enumerate(boxes):
+        for b in boxes[i + 1:]:
+            if a["x"] < b["x"] + b["w"] - 1 and b["x"] < a["x"] + a["w"] - 1 and a["y"] < b["y"] + b["h"] - 1 and b["y"] < a["y"] + a["h"] - 1:
+                out.append((a["id"][:6], b["id"][:6]))
+    return out
+
+
+def layout_scenario(page, errors):
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[layout] {what}")
+
+    def sheet():
+        return core_state(page)["document"]["sheets"][0]
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Projektplan").click()
+    page.wait_for_timeout(400)
+
+    positions = {}
+    for kind in ["mindmap", "radial", "tree_right", "tree_down", "org_chart", "fishbone", "timeline"]:
+        page.get_by_label("Anordnung").select_option(kind)
+        page.wait_for_timeout(350)
+        page.keyboard.press("Shift+1")
+        page.wait_for_timeout(250)
+        bad = overlaps(node_boxes(page))
+        check(not bad, f"{kind}: no overlapping topics {bad[:3]}")
+        check(sheet()["layout"] == kind, f"{kind}: stored on the sheet")
+        positions[kind] = {k: v["position"] for k, v in sheet()["nodes"].items()}
+        page.screenshot(path=str(OUT / f"layout-{kind}.png"))
+
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(300)
+    now = {k: v["position"] for k, v in sheet()["nodes"].items()}
+    check(sheet()["layout"] == "fishbone" and now == positions["fishbone"], "undo restores the previous layout and positions in one step")
+
+    # New topics fall into place automatically.
+    page.get_by_label("Anordnung").select_option("tree_down")
+    page.wait_for_timeout(300)
+    node_by_text(page, "Team").click()
+    page.keyboard.press("Tab")
+    page.keyboard.type("Neue Rolle")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(500)
+    nodes = {n["text"]: n for n in sheet()["nodes"].values()}
+    check(nodes["Neue Rolle"]["position"]["y"] > nodes["Team"]["position"]["y"], "new topic placed below its parent in tree down")
+    check(not overlaps(node_boxes(page)), "still no overlaps after adding")
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(300)
+    check("Neue Rolle" not in {n["text"] for n in sheet()["nodes"].values()}, "one undo removes the new topic and its re-layout")
+
+    # Drag re-orders siblings.
+    page.get_by_label("Anordnung").select_option("tree_right")
+    page.wait_for_timeout(300)
+    root = sheet()["roots"][0]
+    first = sheet()["nodes"][root]["children"][0]
+    src = node_by_text(page, "Ziele").bounding_box()
+    dst = node_by_text(page, "Budget").bounding_box()
+    page.mouse.move(src["x"] + 10, src["y"] + src["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(src["x"] + 10, dst["y"] + dst["height"] + 30, steps=10)
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    children = sheet()["nodes"][root]["children"]
+    check(children[-1] == first, "dragging a topic below the last sibling moves it to the end")
+    check(not overlaps(node_boxes(page)), "no overlaps after re-ordering")
+
+    # Orthogonal cross-link routed around topics.
+    node_by_text(page, "Ziele").click()
+    node_by_text(page, "Meilensteine").click(modifiers=["Shift"])
+    page.keyboard.press(f"{MOD}+l")
+    page.wait_for_timeout(200)
+    page.get_by_label("Verlauf").select_option("orthogonal")
+    page.wait_for_timeout(500)
+    d = page.locator("[data-edge] path").nth(1).get_attribute("d")
+    check(d is not None and " Q" not in d and d.count("L") >= 2, f"orthogonal link drawn as a route: {d[:60] if d else d}")
+    page.mouse.click(5, 300)
+    page.screenshot(path=str(OUT / "layout-route.png"))
 
 
 if __name__ == "__main__":

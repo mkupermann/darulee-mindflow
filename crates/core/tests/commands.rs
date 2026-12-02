@@ -797,3 +797,38 @@ fn canvas_is_unbounded_but_finite() {
         ));
     }
 }
+
+#[test]
+fn amend_folds_a_follow_up_into_the_last_step() {
+    let original = fixture();
+    let mut ed = Editor::new(original.clone());
+    // Without history the change is applied but not recorded.
+    ed.amend(Command::SetLayout {
+        sheet: sid(S),
+        layout: LayoutKind::TreeDown,
+    })
+    .unwrap();
+    assert!(!ed.can_undo());
+    let base = ed.document().clone();
+
+    ed.execute(Command::SetNodeText {
+        sheet: sid(S),
+        node: nid(2),
+        text: "neu".into(),
+    })
+    .unwrap();
+    ed.amend(Command::MoveNodes {
+        sheet: sid(S),
+        moves: vec![NodeMove {
+            node: nid(2),
+            position: Point::new(9.0, 9.0),
+        }],
+    })
+    .unwrap();
+    let after = ed.document().clone();
+    ed.undo().unwrap().unwrap();
+    assert_eq!(ed.document(), &base, "one undo reverts edit and follow-up");
+    ed.redo().unwrap().unwrap();
+    assert_eq!(ed.document(), &after);
+    assert_ne!(base, original);
+}

@@ -1977,6 +1977,12 @@ dependencies = [
 [[package]]
 name = "mindmap-layout"
 version = "0.1.0"
+dependencies = [
+ "mindmap-core",
+ "proptest",
+ "serde",
+ "ts-rs",
+]
 
 [[package]]
 name = "mindmap-notation"
@@ -1988,6 +1994,7 @@ version = "0.1.0"
 dependencies = [
  "mindmap-core",
  "mindmap-io",
+ "mindmap-layout",
  "serde",
  "serde_json",
  "tempfile",

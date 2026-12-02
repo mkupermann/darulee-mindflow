@@ -165,5 +165,14 @@
   "format.resetField": "Back to default",
   "format.selectionCount": "selected",
   "format.topics": "Topics",
-  "format.links": "Connections"
+  "format.links": "Connections",
+  "layout.label": "Layout",
+  "layout.free": "Free",
+  "layout.mindmap": "Mind map",
+  "layout.radial": "Radial",
+  "layout.tree_right": "Tree to the right",
+  "layout.tree_down": "Tree downwards",
+  "layout.org_chart": "Org chart",
+  "layout.fishbone": "Fishbone",
+  "layout.timeline": "Timeline"
 }

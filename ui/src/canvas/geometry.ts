@@ -18,12 +18,13 @@ export interface Attach {
  * parent's side and enter the child's near side; for underlined children they
  * meet the end of the underline. Mostly vertical layouts use top/bottom edges.
  */
-export function attachPoints(parent: Rect, child: Rect, childUnderlined: boolean): Attach {
+export function attachPoints(parent: Rect, child: Rect, childUnderlined: boolean, force?: 'h' | 'v'): Attach {
   const p = center(parent)
   const c = center(child)
   const dx = c.x - p.x
   const dy = c.y - p.y
-  if (Math.abs(dx) < (parent.w + child.w) / 2 && dy !== 0) {
+  const vertical = force ? force === 'v' : Math.abs(dx) < (parent.w + child.w) / 2 && dy !== 0
+  if (vertical) {
     const down = dy > 0 ? 1 : -1
     return { s: { x: p.x, y: p.y + (down * parent.h) / 2 }, e: { x: c.x, y: c.y - (down * child.h) / 2 }, horizontal: false }
   }
@@ -129,4 +130,65 @@ export function crossEdge(a: Rect, b: Rect, shape: LineShape = 'curved'): { d: s
 /** Kept for tests and simple callers: curved connector path. */
 export function treeConnector(parent: Rect, child: Rect, childUnderlined: boolean): string {
   return linePath(attachPoints(parent, child, childUnderlined), 'curved')
+}
+
+/** Straight line between the borders of two boxes, along their centre line. */
+export function radialLine(parent: Rect, child: Rect): string {
+  const s = clipToRect(parent, center(child), 0)
+  const e = clipToRect(child, center(parent), 0)
+  return `M${f(s.x)},${f(s.y)} L${f(e.x)},${f(e.y)}`
+}
+
+/**
+ * Fishbone: the bone from a main topic to the spine. Mirrors the layout
+ * engine: the bone length is the distance from the topic to the spine, the
+ * slant 45 % of it plus 20.
+ */
+export function fishBone(main: Rect, spineY: number, margin: number): { from: Vec; to: Vec } {
+  const above = main.y + main.h / 2 < spineY
+  const edgeY = above ? main.y + main.h : main.y
+  const length = Math.abs(spineY - edgeY) - margin
+  const from = { x: main.x + main.w / 2, y: edgeY }
+  return { from, to: { x: from.x + length * 0.45 + 20, y: spineY } }
+}
+
+/** Point of a bone at height `y`. */
+export function boneX(bone: { from: Vec; to: Vec }, y: number): number {
+  const t = (y - bone.from.y) / (bone.to.y - bone.from.y || 1)
+  return bone.from.x + t * (bone.to.x - bone.from.x)
+}
+
+export function polyline(points: Vec[]): string {
+  return points.map((p, i) => `${i ? 'L' : 'M'}${f(p.x)},${f(p.y)}`).join(' ')
+}
+
+/**
+ * Orthogonal route as a path; horizontal segments jump over vertical
+ * segments of `others` (lines drawn before this one) with a small arc.
+ */
+export function routePath(points: Vec[], others: [Vec, Vec][], jump: number | null): string {
+  if (!jump) return polyline(points)
+  let d = `M${f(points[0].x)},${f(points[0].y)}`
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1]
+    const b = points[i]
+    if (Math.abs(a.y - b.y) < 1e-6 && Math.abs(a.x - b.x) > 2 * jump) {
+      const dir = Math.sign(b.x - a.x)
+      const xs = others
+        .filter(([p, q]) => Math.abs(p.x - q.x) < 1e-6 && Math.min(p.y, q.y) < a.y - 1e-6 && Math.max(p.y, q.y) > a.y + 1e-6)
+        .map(([p]) => p.x)
+        .filter((x) => (x - a.x) * dir > jump && (b.x - x) * dir > jump)
+        .sort((x1, x2) => (x1 - x2) * dir)
+      for (const x of xs) {
+        d += ` L${f(x - dir * jump)},${f(a.y)} A${f(jump)},${f(jump)} 0 0 ${dir > 0 ? 1 : 0} ${f(x + dir * jump)},${f(a.y)}`
+      }
+    }
+    d += ` L${f(b.x)},${f(b.y)}`
+  }
+  return d
+}
+
+/** Axis-aligned segments of a polyline. */
+export function segments(points: Vec[]): [Vec, Vec][] {
+  return points.slice(1).map((p, i) => [points[i], p])
 }
