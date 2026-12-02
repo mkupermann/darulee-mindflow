@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { ReactNode } from 'react'
+import type { Anchor } from '../generated/Anchor'
 import type { ArrowHead } from '../generated/ArrowHead'
 import type { LayoutKind } from '../generated/LayoutKind'
 import type { Point } from '../generated/Point'
@@ -7,7 +8,7 @@ import type { Sheet } from '../generated/Sheet'
 import type { Style } from '../generated/Style'
 import { css, dashArray } from './color'
 import { cssFont, fontStack } from './fonts'
-import { attachPoints, boneX, center, crossEdge, fishBone, linePath, radialLine, routePath, segments, taperedPath } from './geometry'
+import { ANCHORS, anchoredEdge, anchorPoint, attachPoints, boneX, center, fishBone, linePath, nearestAnchor, radialLine, routePath, segments, snapBox, taperedPath, type AnchorKind, type Guide } from './geometry'
 import { NodeView } from './NodeView'
 import { paint } from './paint'
 import { measureWithCanvas } from './text'
@@ -52,6 +53,10 @@ interface Props {
   onContextMenu: (at: { x: number; y: number; node: string | null; world: Vec }) => void
   /** Files dropped on a topic (`node`) or on empty canvas (`world`). */
   onDropFiles: (files: File[], node: string | null, world: Vec) => void
+  /** A line drawn from an anchor; `target` is null when released on empty canvas. */
+  onConnect: (source: string, sourceAnchor: Anchor, target: string | null, targetAnchor: Anchor | null, world: Vec) => void
+  /** An end of a selected line was dragged to another topic or anchor. */
+  onReconnect: (edge: string, end: 'source' | 'target', node: string, anchor: Anchor | null) => void
   viewport: Viewport
   onViewport: (vp: Viewport) => void
   selection: Selection
@@ -70,11 +75,15 @@ interface Props {
 
 type Interaction =
   | { kind: 'pan'; last: Vec; pointer: number }
+  | { kind: 'connect'; source: string; anchor: Anchor; pointer: number }
+  | { kind: 'reconnect'; edge: string; end: 'source' | 'target'; pointer: number }
   | { kind: 'drag'; start: Vec; pointer: number; ids: string[]; moving: Set<string>; active: boolean }
   | { kind: 'marquee'; start: Vec; pointer: number; additive: boolean; base: Selection }
 
 const DRAG_THRESHOLD = 4
 const CULL_MARGIN_PX = 240
+/** Must match STACK_INDENT in crates/layout/src/arrange.rs. */
+const STACK_INDENT = 22
 
 export function Canvas(props: Props) {
   const { sheet, scene, viewport: vp, onViewport, selection, onSelection } = props
@@ -85,6 +94,9 @@ export function Canvas(props: Props) {
   const [marquee, setMarquee] = useState<Rect | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const [panning, setPanning] = useState(false)
+  /** Line being drawn from an anchor (screen coordinates) and what it would connect to. */
+  const [draft, setDraft] = useState<{ from: Vec; to: Vec; target: { node: string; anchor: AnchorKind | null } | null } | null>(null)
+  const [guides, setGuides] = useState<Guide[]>([])
 
   // Latest props for native listeners registered once.
   const latest = useRef({ vp, onViewport })
@@ -185,6 +197,30 @@ export function Canvas(props: Props) {
     }
     if (e.button !== 0) return
 
+    const anchorAttr = target.closest('[data-anchor]')?.getAttribute('data-anchor')
+    if (anchorAttr) {
+      const [source, anchor] = anchorAttr.split('|') as [string, Anchor]
+      const n = scene.nodes.get(source)
+      if (n) {
+        interaction.current = { kind: 'connect', source, anchor, pointer: e.pointerId }
+        setDraft({ from: anchorPoint(screenRect(n), anchor), to: p, target: null })
+        ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+      }
+      return
+    }
+    const endAttr = target.closest('[data-edge-end]')?.getAttribute('data-edge-end')
+    if (endAttr) {
+      const [edge, end] = endAttr.split('|') as [string, 'source' | 'target']
+      const ed = sheet.edges[edge]
+      const other = ed && scene.nodes.get(end === 'source' ? ed.target : ed.source)
+      if (other) {
+        interaction.current = { kind: 'reconnect', edge, end, pointer: e.pointerId }
+        setDraft({ from: center(screenRect(other)), to: p, target: null })
+        ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+      }
+      return
+    }
+
     const toggle = target.closest('[data-toggle]')?.getAttribute('data-toggle')
     if (toggle) {
       props.onToggleCollapse(toggle)
@@ -261,7 +297,8 @@ export function Canvas(props: Props) {
     const it = interaction.current
     const p = local(e)
     if (!it) {
-      const id = (e.target as Element).closest('[data-node]')?.getAttribute('data-node') ?? null
+      const el = e.target as Element
+      const id = el.closest('[data-node]')?.getAttribute('data-node') ?? el.closest('[data-anchor-host]')?.getAttribute('data-anchor-host') ?? null
       if (id !== hovered) setHovered(id)
       return
     }
@@ -270,12 +307,32 @@ export function Canvas(props: Props) {
     if (it.kind === 'pan') {
       onViewport(panBy(vp, p.x - it.last.x, p.y - it.last.y))
       it.last = p
+    } else if (it.kind === 'connect' || it.kind === 'reconnect') {
+      const exclude = it.kind === 'connect' ? it.source : null
+      const node = nodeAt(toWorld(vp, p), new Set(exclude ? [exclude] : []))
+      const n = node ? scene.nodes.get(node) : undefined
+      const target = n ? { node: n.id, anchor: nearestAnchor(screenRect(n), p, 14) } : null
+      setDraft((d) => d && { ...d, to: target?.anchor && n ? anchorPoint(screenRect(n), target.anchor) : p, target })
     } else if (it.kind === 'drag') {
       const dx = p.x - it.start.x
       const dy = p.y - it.start.y
       if (!it.active && Math.hypot(dx, dy) < DRAG_THRESHOLD) return
       it.active = true
-      setDragOffset({ ids: it.moving, dx: dx / vp.zoom, dy: dy / vp.zoom })
+      let wx = dx / vp.zoom
+      let wy = dy / vp.zoom
+      // Align with other topics (Alt turns it off); the grid takes over when enabled.
+      const lead = scene.nodes.get(it.ids[0])
+      if (lead && !e.altKey && !scene.sheetStyle.snap_to_grid) {
+        const r = nodeRect(lead)
+        const others = scene.order.filter((n) => !it.moving.has(n.id) && !isHidden(n) && intersects(nodeRect(n), visibleWorld(vp, 200))).map(nodeRect)
+        const snap = snapBox({ ...r, x: r.x + wx, y: r.y + wy }, others, 6 / vp.zoom)
+        wx += snap.dx
+        wy += snap.dy
+        setGuides(snap.guides)
+      } else {
+        setGuides([])
+      }
+      setDragOffset({ ids: it.moving, dx: wx, dy: wy })
       setDropTarget(nodeAt(toWorld(vp, p), it.moving))
     } else {
       const r: Rect = {
@@ -297,6 +354,19 @@ export function Canvas(props: Props) {
     const it = interaction.current
     if (!it || it.pointer !== e.pointerId) return
     interaction.current = null
+    if ((it.kind === 'connect' || it.kind === 'reconnect') && draft) {
+      const target = draft.target
+      const anchor = (target?.anchor ?? null) as Anchor | null
+      if (it.kind === 'connect') {
+        if (target) props.onConnect(it.source, it.anchor, target.node, anchor, toWorld(vp, local(e)))
+        else if (Math.hypot(draft.to.x - draft.from.x, draft.to.y - draft.from.y) > 24) props.onConnect(it.source, it.anchor, null, null, toWorld(vp, local(e)))
+      } else if (target) {
+        props.onReconnect(it.edge, it.end, target.node, anchor)
+      }
+      setDraft(null)
+      return
+    }
+    setGuides([])
     if (it.kind === 'drag' && it.active && dragOffset) {
       let { dx, dy } = dragOffset
       if (scene.sheetStyle.snap_to_grid) {
@@ -422,12 +492,23 @@ export function Canvas(props: Props) {
       connectors.push(<path key={n.id} d={`M${x},${above ? pr.y : pr.y + pr.h} V${y} H${cr.x}`} {...lineProps(n)} />)
       continue
     }
-    if (layout === 'radial') {
+    if (layout === 'radial' && !parent.node.parent) {
       connectors.push(<path key={n.id} d={radialLine(pr, cr)} {...lineProps(n)} />)
       continue
     }
+    const vertical = layout === 'tree_down' || layout === 'org_chart'
+    if (vertical && parent.node.parent && !n.node.pinned) {
+      // Indented list below a main branch: down the left side, then across.
+      const spine = pr.x + (STACK_INDENT / 2) * z
+      const y = underlined ? cr.y + cr.h : cr.y + cr.h / 2
+      const d = layout === 'org_chart' || s.line_shape === 'orthogonal' || s.line_shape === 'straight'
+        ? `M${spine},${pr.y + pr.h} V${y} H${cr.x}`
+        : `M${spine},${pr.y + pr.h} V${y - 8 * z} Q${spine},${y} ${spine + 8 * z},${y} H${cr.x}`
+      connectors.push(<path key={n.id} d={d} {...lineProps(n)} />)
+      continue
+    }
 
-    const force = layout === 'tree_down' || layout === 'org_chart' ? 'v' : layout === 'free' ? undefined : 'h'
+    const force = vertical && !parent.node.parent ? 'v' : layout === 'free' || n.node.pinned ? undefined : 'h'
     const attach = attachPoints(pr, cr, underlined && force !== 'v', force)
     const shape = layout === 'org_chart' ? 'orthogonal' : s.line_shape
     const width = strokeOf(n)
@@ -461,9 +542,10 @@ export function Canvas(props: Props) {
       const d = routePath(pts, drawnSegments, jump)
       drawnSegments.push(...segments(pts))
       const [p, q] = segments(pts)[Math.floor((pts.length - 1) / 2)]
-      return [{ edge, style, sel, color, start, end, d, mid: center({ x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(p.x - q.x), h: Math.abs(p.y - q.y) }) }]
+      return [{ edge, style, sel, color, start, end, d, mid: center({ x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(p.x - q.x), h: Math.abs(p.y - q.y) }), ends: [pts[0], pts[pts.length - 1]] as [Vec, Vec] }]
     }
-    return [{ edge, style, sel, color, start, end, ...crossEdge(screenRect(a), screenRect(b), style.line_shape) }]
+    const geo = anchoredEdge(screenRect(a), screenRect(b), style.line_shape, edge.source_anchor, edge.target_anchor)
+    return [{ edge, style, sel, color, start, end, d: geo.d, mid: geo.mid, ends: [geo.s, geo.e] as [Vec, Vec] }]
   })
 
   // Frames: around their members' subtrees, with a title bar on top.
@@ -670,11 +752,79 @@ export function Canvas(props: Props) {
                 childSide={childSide}
                 editing={props.editingId === n.id}
                 dimmed={dimmed(n.id)}
+                pinned={props.layout !== 'free' && n.node.pinned}
                 sheetColor={sheetColor}
               />
             )
           })}
         </g>
+
+        {edges
+          .filter(({ sel }) => sel)
+          .map(({ edge, ends }) => (
+            <g key={`ends-${edge.id}`}>
+              {(['source', 'target'] as const).map((end, i) => (
+                <circle
+                  key={end}
+                  data-edge-end={`${edge.id}|${end}`}
+                  className="edge-end"
+                  cx={ends[i].x}
+                  cy={ends[i].y}
+                  r={6}
+                  fill="var(--panel)"
+                  stroke="var(--selection)"
+                  strokeWidth={2}
+                />
+              ))}
+            </g>
+          ))}
+
+        {guides.map((g, i) => {
+          const a = toScreen(vp, g.axis === 'x' ? { x: g.at, y: g.from } : { x: g.from, y: g.at })
+          const b = toScreen(vp, g.axis === 'x' ? { x: g.at, y: g.to } : { x: g.to, y: g.at })
+          return <line key={i} className="guide" x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#e8338a" strokeWidth={1} strokeDasharray="4 3" />
+        })}
+
+        {(() => {
+          // Anchors of the hovered topic, or of the topic a line is being drawn to.
+          const id = draft?.target?.node ?? (dragOffset ? null : hovered)
+          const n = id ? scene.nodes.get(id) : undefined
+          if (!n || isHidden(n) || vp.zoom < 0.3) return null
+          const r = screenRect(n)
+          return (
+            <g data-anchor-host={n.id} className="anchors">
+              {/* The centre is only a target while drawing; as a handle it would block dragging the topic. */}
+              {ANCHORS.filter((a) => a !== 'center' || draft).map((a) => {
+                const q = anchorPoint(r, a)
+                const active = draft?.target?.node === n.id && draft.target.anchor === a
+                return (
+                  <circle
+                    key={a}
+                    data-anchor={`${n.id}|${a}`}
+                    className="anchor"
+                    cx={q.x}
+                    cy={q.y}
+                    r={active ? 6.5 : 4.5}
+                    fill={active ? 'var(--selection)' : 'var(--panel)'}
+                    stroke="var(--selection)"
+                    strokeWidth={1.6}
+                  />
+                )
+              })}
+            </g>
+          )
+        })()}
+
+        {draft && (
+          <path
+            d={`M${draft.from.x},${draft.from.y} L${draft.to.x},${draft.to.y}`}
+            stroke="var(--selection)"
+            strokeWidth={2}
+            strokeDasharray="6 4"
+            fill="none"
+            pointerEvents="none"
+          />
+        )}
 
         {marquee && (
           <rect

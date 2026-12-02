@@ -48,6 +48,8 @@ enum Op {
     SetTheme(u8),
     FormatText(u8, u8, u8),
     SetLayout(u8),
+    Pin(u8, bool),
+    Reconnect(u8, u8, u8),
     SetNote(u8, String),
     SetTags(u8, Vec<String>),
     Frame(u8, u8, u8),
@@ -85,6 +87,8 @@ fn op() -> impl Strategy<Value = Op> {
         1 => any::<u8>().prop_map(Op::SetTheme),
         2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(n, a, b)| Op::FormatText(n, a, b)),
         1 => any::<u8>().prop_map(Op::SetLayout),
+        1 => (any::<u8>(), any::<bool>()).prop_map(|(n, p)| Op::Pin(n, p)),
+        1 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(e, a, b)| Op::Reconnect(e, a, b)),
         1 => (any::<u8>(), "[a-z#* \n]{0,12}").prop_map(|(n, t)| Op::SetNote(n, t)),
         1 => (any::<u8>(), proptest::collection::vec("[a-c ]{0,2}", 0..3)).prop_map(|(n, t)| Op::SetTags(n, t)),
         2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(k, a, b)| Op::Frame(k, a, b)),
@@ -419,6 +423,27 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                     members: vec![node(*b)],
                 },
                 _ => Command::RemoveFrame { sheet: s, frame },
+            }
+        }
+        Op::Pin(n, p) => Command::SetPinned {
+            sheet: s,
+            node: node(*n),
+            pinned: *p,
+        },
+        Op::Reconnect(e, a, b) => {
+            let anchors = [
+                None,
+                Some(Anchor::Top),
+                Some(Anchor::Right),
+                Some(Anchor::Center),
+            ];
+            Command::SetEdgeEnds {
+                sheet: s,
+                edge: edge(*e),
+                source: node(*a),
+                target: node(*b),
+                source_anchor: anchors[*a as usize % 4],
+                target_anchor: anchors[*b as usize % 4],
             }
         }
         // Batches resolve each member against the document as it is before the batch;

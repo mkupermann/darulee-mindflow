@@ -229,6 +229,20 @@ def mouse_scenario(page, errors):
     db = after["Alpha eins"]["position"]["y"] - before["Alpha eins"]["position"]["y"]
     check(abs(da - 120) < 1 and abs(db - 120) < 1, f"drag moves subtree (dy={da:.1f}, child dy={db:.1f})")
 
+    # Snapping: dropped almost level with another topic, it aligns exactly.
+    beta = node_by_text(page, "Beta").bounding_box()
+    alpha = node_by_text(page, "Alpha").bounding_box()
+    page.mouse.move(beta["x"] + 10, beta["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(beta["x"] + 10 + 30, alpha["y"] + 10 + 4, steps=10)
+    guides = page.locator(".guide").count()
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    nodes = names()
+    check(guides >= 1 and abs(nodes["Beta"]["position"]["y"] - nodes["Alpha"]["position"]["y"]) < 1e-6, f"drag snaps to the other topic with a guide ({guides} guides)")
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(200)
+
     # Rubber-band select everything, delete, undo.
     page.mouse.move(20, 60)
     page.mouse.down()
@@ -401,27 +415,74 @@ def layout_scenario(page, errors):
     page.wait_for_timeout(300)
     check("Neue Rolle" not in {n["text"] for n in sheet()["nodes"].values()}, "one undo removes the new topic and its re-layout")
 
-    # Drag re-orders siblings.
-    page.get_by_label("Anordnung").select_option("tree_right")
-    page.wait_for_timeout(300)
-    root = sheet()["roots"][0]
-    first = sheet()["nodes"][root]["children"][0]
+    # Dragging in an automatic layout pins the topic where it is dropped.
+    page.get_by_label("Anordnung").select_option("mindmap")
+    page.wait_for_timeout(400)
+    def node_named(text):
+        return next(n for n in sheet()["nodes"].values() if n["text"] == text)
+    before = node_named("Ziele")
     src = node_by_text(page, "Ziele").bounding_box()
-    dst = node_by_text(page, "Budget").bounding_box()
+    root_box = node_by_text(page, "Projekt").bounding_box()
+    # From the right half to the left of the central topic.
+    target_x = root_box["x"] - 260
     page.mouse.move(src["x"] + 10, src["y"] + src["height"] / 2)
     page.mouse.down()
-    page.mouse.move(src["x"] + 10, dst["y"] + dst["height"] + 30, steps=10)
+    page.mouse.move(target_x, src["y"] - 60, steps=12)
     page.mouse.up()
+    page.wait_for_timeout(500)
+    after = node_named("Ziele")
+    root_pos = sheet()["nodes"][sheet()["roots"][0]]["position"]
+    check(after["pinned"] and after["position"]["x"] < root_pos["x"] < before["position"]["x"], "topic dragged across to the left stays there (pinned)")
+    kids = [n for n in sheet()["nodes"].values() if n["parent"] == after["id"]]
+    check(kids and all(k["position"]["x"] < after["position"]["x"] for k in kids), "its subtree now grows to the left")
+    check(not overlaps(node_boxes(page)), "no overlaps after moving a branch")
+    page.screenshot(path=str(OUT / "layout-pinned.png"))
+    node_by_text(page, "Ziele").click(button="right")
+    page.get_by_role("menuitem", name="Automatisch anordnen").click()
     page.wait_for_timeout(400)
-    children = sheet()["nodes"][root]["children"]
-    check(children[-1] == first, "dragging a topic below the last sibling moves it to the end")
-    check(not overlaps(node_boxes(page)), "no overlaps after re-ordering")
+    check(not node_named("Ziele")["pinned"] and node_named("Ziele")["position"] == before["position"], "‘Automatisch anordnen’ puts it back")
+
+    # Connect two topics from anchor to anchor, then re-connect one end.
+    def anchor(text, side):
+        node_by_text(page, text).hover()
+        page.wait_for_timeout(100)
+        nid = node_named(text)["id"]
+        return page.locator(f'[data-anchor="{nid}|{side}"]').bounding_box()
+    a = anchor("Budget", "top")
+    page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+    page.mouse.down()
+    b = node_by_text(page, "Risiken").bounding_box()
+    page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2, steps=8)
+    # While drawing, the target shows its anchors; aim at the bottom one.
+    bottom = page.locator(f'[data-anchor="{node_named("Risiken")["id"]}|bottom"]').bounding_box()
+    page.mouse.move(bottom["x"] + bottom["width"] / 2, bottom["y"] + bottom["height"] / 2, steps=4)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    edges = list(sheet()["edges"].values())
+    check(len(edges) == 1 and edges[0]["source_anchor"] == "top" and edges[0]["target_anchor"] == "bottom", f"line drawn from anchor to anchor: {edges}")
+    edge = edges[0]
+    handle = page.locator(f'[data-edge-end="{edge["id"]}|target"]').bounding_box()
+    t = node_by_text(page, "Team").bounding_box()
+    page.mouse.move(handle["x"] + 6, handle["y"] + 6)
+    page.mouse.down()
+    page.mouse.move(t["x"] + t["width"] / 2, t["y"] + t["height"] / 2, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(300)
+    edge = sheet()["edges"][edge["id"]]
+    check(edge["target"] == node_named("Team")["id"], "dragging a line end re-connects it")
+    page.screenshot(path=str(OUT / "layout-anchors.png"))
+    page.keyboard.press("Escape")
+    page.mouse.click(5, 300)
+    page.keyboard.press(f"{MOD}+z")
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(300)
 
     # Orthogonal cross-link routed around topics.
     node_by_text(page, "Ziele").click()
     node_by_text(page, "Meilensteine").click(modifiers=["Shift"])
     page.keyboard.press(f"{MOD}+l")
     page.wait_for_timeout(200)
+    page.get_by_role("tab", name="Format").click()
     page.get_by_label("Verlauf").select_option("orthogonal")
     page.wait_for_timeout(500)
     d = page.locator("[data-edge] path").nth(1).get_attribute("d")

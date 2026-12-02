@@ -8,7 +8,7 @@
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap};
 
-use mindmap_core::Point;
+use mindmap_core::{Anchor, Point};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -104,37 +104,57 @@ impl PartialOrd for State {
     }
 }
 
-/// Ports: middle of each side and the point `CLEARANCE` outside it.
-fn ports(r: &Rect) -> [(Point, Point, Dir); 4] {
+/// Ports: middle of a side and the point `CLEARANCE` outside it. A side
+/// anchor allows only that side; no anchor or `Center` allows all four.
+fn ports(r: &Rect, anchor: Option<Anchor>) -> Vec<(Point, Point, Dir)> {
     let c = r.center();
-    [
+    let all = [
         (
+            Anchor::Right,
             Point::new(r.right(), c.y),
             Point::new(r.right() + CLEARANCE, c.y),
             Dir::H,
         ),
         (
+            Anchor::Left,
             Point::new(r.x, c.y),
             Point::new(r.x - CLEARANCE, c.y),
             Dir::H,
         ),
         (
+            Anchor::Bottom,
             Point::new(c.x, r.bottom()),
             Point::new(c.x, r.bottom() + CLEARANCE),
             Dir::V,
         ),
         (
+            Anchor::Top,
             Point::new(c.x, r.y),
             Point::new(c.x, r.y - CLEARANCE),
             Dir::V,
         ),
-    ]
+    ];
+    all.into_iter()
+        .filter(|(side, ..)| matches!(anchor, None | Some(Anchor::Center)) || anchor == Some(*side))
+        .map(|(_, border, port, dir)| (border, port, dir))
+        .collect()
 }
 
 /// Orthogonal route from `from` to `to` avoiding `obstacles`. The first point
 /// lies on `from`'s border, the last on `to`'s. Falls back to a simple elbow
 /// if every way is blocked.
 pub fn route_orthogonal(from: &Rect, to: &Rect, obstacles: &[Rect]) -> Vec<Point> {
+    route_orthogonal_anchored(from, to, obstacles, None, None)
+}
+
+/// Like [`route_orthogonal`], leaving and entering through the given sides.
+pub fn route_orthogonal_anchored(
+    from: &Rect,
+    to: &Rect,
+    obstacles: &[Rect],
+    from_anchor: Option<Anchor>,
+    to_anchor: Option<Anchor>,
+) -> Vec<Point> {
     let span = Rect {
         x: from.x.min(to.x),
         y: from.y.min(to.y),
@@ -150,8 +170,8 @@ pub fn route_orthogonal(from: &Rect, to: &Rect, obstacles: &[Rect]) -> Vec<Point
     blocks.push(from.inflate(CLEARANCE));
     blocks.push(to.inflate(CLEARANCE));
     // Obstacles overlapping an endpoint would seal it in; ignore them.
-    let src_ports = ports(from);
-    let dst_ports = ports(to);
+    let src_ports = ports(from, from_anchor);
+    let dst_ports = ports(to, to_anchor);
     blocks.retain(|b| {
         !src_ports
             .iter()
@@ -169,6 +189,15 @@ pub fn route_orthogonal(from: &Rect, to: &Rect, obstacles: &[Rect]) -> Vec<Point
         xs.push(p.x);
         ys.push(p.y);
     }
+    // An outer frame, so a route can go round everything to reach any side.
+    let (x0, x1) = xs
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), &x| (a.min(x), b.max(x)));
+    let (y0, y1) = ys
+        .iter()
+        .fold((f64::MAX, f64::MIN), |(a, b), &y| (a.min(y), b.max(y)));
+    xs.extend([x0 - 2.0 * CLEARANCE, x1 + 2.0 * CLEARANCE]);
+    ys.extend([y0 - 2.0 * CLEARANCE, y1 + 2.0 * CLEARANCE]);
     // Channels halfway between obstacles give calmer routes.
     let mid = |v: &mut Vec<f64>| {
         v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
@@ -200,7 +229,7 @@ pub fn route_orthogonal(from: &Rect, to: &Rect, obstacles: &[Rect]) -> Vec<Point
     let mut prev: HashMap<(usize, usize, Dir), (usize, usize, Dir)> = HashMap::new();
     let mut heap = BinaryHeap::new();
     let mut starts: HashMap<(usize, usize), Point> = HashMap::new();
-    for (border, p, dir) in src_ports {
+    for &(border, p, dir) in &src_ports {
         let key = (index(&xs, p.x), index(&ys, p.y), dir);
         starts.insert((key.0, key.1), border);
         best.insert(key, 0.0);

@@ -190,7 +190,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     children: [],
     text,
     position: { x: 0, y: 0 },
-    collapsed: false,
+    collapsed: false, pinned: false,
     task: null,
     people: [],
     links: [],

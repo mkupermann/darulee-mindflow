@@ -14,6 +14,11 @@ export type Node = { id: NodeId, parent: NodeId | null, children: Array<NodeId>,
  */
 position: Point, collapsed: boolean, 
 /**
+ * Placed by hand: automatic layouts keep its position and arrange
+ * only its subtree around it.
+ */
+pinned: boolean, 
+/**
  * Present when the node is a task.
  */
 task: Task | null, 

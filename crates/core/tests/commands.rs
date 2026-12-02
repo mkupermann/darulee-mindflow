@@ -962,3 +962,48 @@ fn frames() {
         "theme frame style"
     );
 }
+
+#[test]
+fn pinning_and_reconnecting() {
+    let d = roundtrip(Command::SetPinned {
+        sheet: sid(S),
+        node: nid(2),
+        pinned: true,
+    });
+    assert!(sheet(&d).nodes[&nid(2)].pinned);
+    let d = roundtrip(Command::SetEdgeEnds {
+        sheet: sid(S),
+        edge: eid(1),
+        source: nid(5),
+        target: nid(2),
+        source_anchor: Some(Anchor::Right),
+        target_anchor: Some(Anchor::Top),
+    });
+    let e = &sheet(&d).edges[&eid(1)];
+    assert_eq!(
+        (e.source, e.target, e.source_anchor, e.target_anchor),
+        (nid(5), nid(2), Some(Anchor::Right), Some(Anchor::Top))
+    );
+    assert_eq!(
+        rejected(Command::SetEdgeEnds {
+            sheet: sid(S),
+            edge: eid(1),
+            source: nid(2),
+            target: nid(2),
+            source_anchor: None,
+            target_anchor: None
+        }),
+        CommandError::SelfLoop
+    );
+    assert_eq!(
+        rejected(Command::SetEdgeEnds {
+            sheet: sid(S),
+            edge: eid(1),
+            source: nid(99),
+            target: nid(2),
+            source_anchor: None,
+            target_anchor: None
+        }),
+        CommandError::NodeNotFound(nid(99))
+    );
+}

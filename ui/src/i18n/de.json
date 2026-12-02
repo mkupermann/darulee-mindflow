@@ -293,5 +293,7 @@
   "search.example.person": "@anna — Anna ist beteiligt oder verantwortlich",
   "search.example.task": "ist:offen — offene Aufgaben (auch ist:erledigt, ist:notiz, ist:anhang)",
   "search.example.due": "fällig:woche — in den nächsten 7 Tagen fällig (auch heute, überfällig)",
-  "search.example.combine": "@anna fällig:überfällig — Begriffe lassen sich kombinieren"
+  "search.example.combine": "@anna fällig:überfällig — Begriffe lassen sich kombinieren",
+  "menu.unpin": "Automatisch anordnen",
+  "menu.unpinAll": "Alle Themen automatisch anordnen"
 }

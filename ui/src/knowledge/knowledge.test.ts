@@ -6,7 +6,7 @@ import { parseBlocks } from './markdownRender'
 import { matches, normalize, parseQuery, search, withAncestors } from './query'
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
-  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, task: null, people: [], links: [],
+  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, task: null, people: [], links: [],
   attachments: [], spans: [], note: '', tags: [], template: null, style: {}, ...extra,
 })
 

@@ -13,8 +13,12 @@ use crate::NodeSize;
 pub const LEVEL_GAP_X: f64 = 64.0;
 /// Vertical distance between a parent and its children in top-down layouts.
 pub const LEVEL_GAP_Y: f64 = 48.0;
-/// Space between the central topic and the first ring in radial layouts.
+/// Space between the central topic and the main branches in radial layouts.
 pub const RING_GAP: f64 = 40.0;
+/// Stacked leaf columns in top-down layouts: indent from the connecting line
+/// and gap below the parent.
+pub const STACK_INDENT: f64 = 22.0;
+pub const STACK_GAP_Y: f64 = 22.0;
 
 struct Ctx<'a> {
     sheet: &'a Sheet,
@@ -27,11 +31,52 @@ impl Ctx<'_> {
         self.sizes.get(&id).copied().unwrap_or_default()
     }
 
-    /// Children that are shown (none for collapsed nodes).
-    fn kids(&self, id: NodeId) -> &[NodeId] {
+    /// Shown children (none for collapsed nodes) that the layout places;
+    /// pinned children keep their own position and are handled separately.
+    fn kids(&self, id: NodeId) -> Vec<NodeId> {
         match self.sheet.nodes.get(&id) {
-            Some(n) if !n.collapsed => &n.children,
-            _ => &[],
+            Some(n) if !n.collapsed => n
+                .children
+                .iter()
+                .copied()
+                .filter(|c| !self.sheet.nodes.get(c).is_some_and(|c| c.pinned))
+                .collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Pinned nodes in the shown tree, parents before children.
+    fn pinned(&self, roots: &[NodeId]) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        let mut queue: std::collections::VecDeque<NodeId> = roots.iter().copied().collect();
+        while let Some(id) = queue.pop_front() {
+            let Some(n) = self.sheet.nodes.get(&id) else {
+                continue;
+            };
+            if n.pinned && n.parent.is_some() {
+                out.push(id);
+            }
+            if !n.collapsed {
+                queue.extend(&n.children);
+            }
+        }
+        out
+    }
+
+    /// A pinned node stays where it was put; its subtree is arranged around
+    /// it, growing away from its parent.
+    fn arrange_pinned(&mut self, id: NodeId, vertical: bool) {
+        let p = self.pos(id);
+        let parent = self.sheet.nodes[&id].parent.map(|q| self.pos(q));
+        if vertical {
+            self.place_children_v(id, p.x);
+        } else {
+            let dir = match parent {
+                Some(q) if p.x < q.x => -1.0,
+                _ => 1.0,
+            };
+            let kids = self.kids(id);
+            self.place_children_h(id, &kids, dir, p.y);
         }
     }
 
@@ -48,7 +93,7 @@ impl Ctx<'_> {
     fn band_h(&self, id: NodeId) -> f64 {
         let s = self.size(id);
         let own = s.h + 2.0 * s.margin;
-        let kids: f64 = self.kids(id).iter().map(|&c| self.band_h(c)).sum();
+        let kids: f64 = self.kids(id).into_iter().map(|c| self.band_h(c)).sum();
         own.max(kids)
     }
 
@@ -57,8 +102,8 @@ impl Ctx<'_> {
         let s = self.size(id);
         let kids = self
             .kids(id)
-            .iter()
-            .map(|&c| self.width_h(c))
+            .into_iter()
+            .map(|c| self.width_h(c))
             .fold(0.0, f64::max);
         if kids > 0.0 {
             s.w + LEVEL_GAP_X + kids
@@ -79,7 +124,7 @@ impl Ctx<'_> {
             let cw = self.size(c).w;
             let x = p.x + dir * (pw / 2.0 + LEVEL_GAP_X + cw / 2.0);
             self.out.insert(c, Point::new(x, top + band / 2.0));
-            let kids = self.kids(c).to_vec();
+            let kids = self.kids(c);
             self.place_children_h(c, &kids, dir, top + band / 2.0);
             top += band;
         }
@@ -87,25 +132,56 @@ impl Ctx<'_> {
 
     // ---- vertical trees ---------------------------------------------------
 
-    fn band_w(&self, id: NodeId) -> f64 {
-        let s = self.size(id);
-        let own = s.w + 2.0 * s.margin;
-        let kids: f64 = self.kids(id).iter().map(|&c| self.band_w(c)).sum();
-        own.max(kids)
+    /// Width of the indented list below `id` (its descendants, each level
+    /// indented by `STACK_INDENT`), not counting `id` itself.
+    fn list_w(&self, id: NodeId) -> f64 {
+        self.kids(id)
+            .into_iter()
+            .map(|c| self.size(c).w.max(STACK_INDENT + self.list_w(c)))
+            .fold(0.0, f64::max)
     }
 
+    /// Band of a main branch in top-down layouts: the topic plus its list.
+    fn band_w(&self, id: NodeId) -> f64 {
+        let s = self.size(id);
+        let list = if self.kids(id).is_empty() {
+            0.0
+        } else {
+            STACK_INDENT + self.list_w(id)
+        };
+        s.w.max(list) + 2.0 * s.margin
+    }
+
+    /// Places the descendants of `id` as an indented list starting below it;
+    /// returns the bottom of the list. Lines run down the left side.
+    fn place_list(&mut self, id: NodeId, mut y: f64) -> f64 {
+        let p = self.pos(id);
+        let left = p.x - self.size(id).w / 2.0 + STACK_INDENT;
+        for c in self.kids(id) {
+            let s = self.size(c);
+            let cy = y + s.margin + s.h / 2.0;
+            self.out.insert(c, Point::new(left + s.w / 2.0, cy));
+            y = self.place_list(c, cy + s.h / 2.0 + s.margin);
+        }
+        y
+    }
+
+    /// Top-down trees: main branches side by side under their root, each
+    /// with its descendants as an indented list (compact, like an org chart).
     fn place_children_v(&mut self, parent: NodeId, center_x: f64) {
         let p = self.pos(parent);
         let ph = self.size(parent).h;
-        let children = self.kids(parent).to_vec();
+        let children = self.kids(parent);
         let total: f64 = children.iter().map(|&c| self.band_w(c)).sum();
         let mut left = center_x - total / 2.0;
         for c in children {
             let band = self.band_w(c);
-            let ch = self.size(c).h;
-            let y = p.y + ph / 2.0 + LEVEL_GAP_Y + ch / 2.0;
-            self.out.insert(c, Point::new(left + band / 2.0, y));
-            self.place_children_v(c, left + band / 2.0);
+            let s = self.size(c);
+            let y = p.y + ph / 2.0 + LEVEL_GAP_Y + s.h / 2.0;
+            // Left-aligned in its band, so the list below has room to the right.
+            self.out
+                .insert(c, Point::new(left + s.margin + s.w / 2.0, y));
+            self.place_list(c, y + s.h / 2.0 + STACK_GAP_Y - s.margin.min(STACK_GAP_Y));
             left += band;
         }
     }
@@ -113,7 +189,7 @@ impl Ctx<'_> {
     // ---- arrangements per root -------------------------------------------
 
     fn mindmap(&mut self, root: NodeId) {
-        let kids = self.kids(root).to_vec();
+        let kids = self.kids(root);
         let bands: Vec<f64> = kids.iter().map(|&c| self.band_h(c)).collect();
         let total: f64 = bands.iter().sum();
         // The first `split` branches go right, chosen to balance both sides.
@@ -138,7 +214,7 @@ impl Ctx<'_> {
     }
 
     fn tree_right(&mut self, root: NodeId) {
-        let kids = self.kids(root).to_vec();
+        let kids = self.kids(root);
         let y = self.pos(root).y;
         self.place_children_h(root, &kids, 1.0, y);
     }
@@ -148,62 +224,68 @@ impl Ctx<'_> {
         self.place_children_v(root, x);
     }
 
+    /// Main branches around the central topic; each grows outwards as a
+    /// compact tree (right half to the right, left half to the left). The
+    /// radius is the smallest that keeps all branches apart.
     fn radial(&mut self, root: NodeId) {
-        fn leaves(c: &Ctx, id: NodeId) -> f64 {
-            let kids = c.kids(id);
-            if kids.is_empty() {
-                1.0
-            } else {
-                kids.iter().map(|&k| leaves(c, k)).sum()
-            }
-        }
-        let diameter = |c: &Ctx, id: NodeId| {
-            let s = c.size(id);
-            s.w.hypot(s.h) + 2.0 * s.margin
-        };
-
-        // Angular wedge per node, by number of leaves below it.
-        let mut wedges: Vec<(NodeId, usize, f64, f64)> = Vec::new(); // id, depth, start, span
-        let mut stack = vec![(root, 0usize, -PI / 2.0, 2.0 * PI)];
-        while let Some((id, depth, start, span)) = stack.pop() {
-            if id != root {
-                wedges.push((id, depth, start, span));
-            }
-            let kids = self.kids(id).to_vec();
-            let total: f64 = kids.iter().map(|&k| leaves(self, k)).sum();
-            let mut a = start;
-            for k in kids {
-                let s = span * leaves(self, k) / total;
-                stack.push((k, depth + 1, a, s));
-                a += s;
-            }
-        }
-
-        // Ring radius per depth: every node's bounding circle fits in its
-        // wedge, and rings do not overlap.
-        let max_depth = wedges.iter().map(|w| w.1).max().unwrap_or(0);
-        let mut radius = vec![0.0; max_depth + 1];
-        let mut prev_r = 0.0;
-        let mut prev_d = diameter(self, root);
-        for (d, r) in radius.iter_mut().enumerate().skip(1) {
-            let ring: Vec<_> = wedges.iter().filter(|w| w.1 == d).collect();
-            let max_d = ring.iter().map(|w| diameter(self, w.0)).fold(0.0, f64::max);
-            let mut need = prev_r + prev_d / 2.0 + max_d / 2.0 + RING_GAP;
-            for w in &ring {
-                let half = (w.3.min(PI) / 2.0).sin().max(1e-6);
-                need = need.max(diameter(self, w.0) / 2.0 / half);
-            }
-            *r = need;
-            prev_r = need;
-            prev_d = max_d;
-        }
-
         let c = self.pos(root);
-        for (id, depth, start, span) in wedges {
-            let a = start + span / 2.0;
-            let r = radius[depth];
-            self.out
-                .insert(id, Point::new(c.x + r * a.cos(), c.y + r * a.sin()));
+        let rs = self.size(root);
+        let mains = self.kids(root);
+        if mains.is_empty() {
+            return;
+        }
+        let bands: Vec<f64> = mains.iter().map(|&m| self.band_h(m)).collect();
+        let total: f64 = bands.iter().sum();
+        // Angle share by branch size, clockwise from 12 o'clock.
+        let mut angles = Vec::with_capacity(mains.len());
+        let mut acc = 0.0;
+        for b in &bands {
+            angles.push(-PI / 2.0 + 2.0 * PI * (acc + b / 2.0) / total);
+            acc += b;
+        }
+        let blocks = |r: f64, ctx: &Ctx| -> Vec<(f64, Point, Rect4)> {
+            mains
+                .iter()
+                .zip(&angles)
+                .map(|(&m, &a)| {
+                    let dir = if a.cos() >= -1e-9 { 1.0 } else { -1.0 };
+                    let s = ctx.size(m);
+                    let p = Point::new(c.x + r * a.cos(), c.y + r * a.sin());
+                    let near = p.x - dir * s.w / 2.0;
+                    let far = near + dir * ctx.width_h(m);
+                    let band = ctx.band_h(m);
+                    let rect = Rect4 {
+                        x0: near.min(far) - s.margin,
+                        x1: near.max(far) + s.margin,
+                        y0: p.y - band / 2.0,
+                        y1: p.y + band / 2.0,
+                    };
+                    (dir, p, rect)
+                })
+                .collect()
+        };
+        let root_rect = Rect4 {
+            x0: c.x - rs.w / 2.0 - RING_GAP,
+            x1: c.x + rs.w / 2.0 + RING_GAP,
+            y0: c.y - rs.h / 2.0 - RING_GAP,
+            y1: c.y + rs.h / 2.0 + RING_GAP,
+        };
+        let mut r = rs.w.hypot(rs.h) / 2.0 + RING_GAP;
+        let mut placed = blocks(r, self);
+        for _ in 0..400 {
+            let clash = placed.iter().enumerate().any(|(i, (_, _, a))| {
+                a.overlaps(&root_rect) || placed[i + 1..].iter().any(|(_, _, b)| a.overlaps(b))
+            });
+            if !clash {
+                break;
+            }
+            r *= 1.06;
+            placed = blocks(r, self);
+        }
+        for (&m, (dir, p, _)) in mains.iter().zip(placed) {
+            self.out.insert(m, p);
+            let kids = self.kids(m);
+            self.place_children_h(m, &kids, dir, p.y);
         }
     }
 
@@ -216,11 +298,11 @@ impl Ctx<'_> {
             head.x - head_w / 2.0 - 40.0,
             head.x - head_w / 2.0 - 40.0 - 60.0,
         ];
-        for (i, main) in self.kids(root).to_vec().into_iter().enumerate() {
+        for (i, main) in self.kids(root).into_iter().enumerate() {
             let side = i % 2; // 0 = above, 1 = below
             let sign = if side == 0 { -1.0 } else { 1.0 };
             let ms = self.size(main);
-            let subs = self.kids(main).to_vec();
+            let subs = self.kids(main);
             let bands: Vec<f64> = subs.iter().map(|&s| self.band_h(s)).collect();
             let length = bands.iter().sum::<f64>() + 24.0;
             let slant = length * 0.45 + 20.0;
@@ -242,7 +324,7 @@ impl Ctx<'_> {
                 let x = bone_x - 10.0 - sw / 2.0;
                 let y = head.y + sign * mid;
                 self.out.insert(s, Point::new(x, y));
-                let kids = self.kids(s).to_vec();
+                let kids = self.kids(s);
                 self.place_children_h(s, &kids, -1.0, y);
                 min_x = min_x.min(bone_x - 10.0 - self.width_h(s) - self.size(s).margin);
                 d -= band;
@@ -258,11 +340,11 @@ impl Ctx<'_> {
         let root_w = self.size(root).w;
         let first = start.x + root_w / 2.0 + 48.0;
         let mut cursor = [first, first + 90.0];
-        for (i, main) in self.kids(root).to_vec().into_iter().enumerate() {
+        for (i, main) in self.kids(root).into_iter().enumerate() {
             let side = i % 2;
             let sign = if side == 0 { -1.0 } else { 1.0 };
             let ms = self.size(main);
-            let subs = self.kids(main).to_vec();
+            let subs = self.kids(main);
             let indent = 24.0;
             let sub_w = subs.iter().map(|&s| self.width_h(s)).fold(0.0, f64::max);
             let block_w = ms.w.max(indent + sub_w);
@@ -276,7 +358,7 @@ impl Ctx<'_> {
                 let sw = self.size(s).w;
                 let y = edge + sign * band / 2.0;
                 self.out.insert(s, Point::new(left + indent + sw / 2.0, y));
-                let kids = self.kids(s).to_vec();
+                let kids = self.kids(s);
                 self.place_children_h(s, &kids, 1.0, y);
                 edge += sign * band;
             }
@@ -310,6 +392,12 @@ pub fn arrange(
             _ => ctx.tree_right(root),
         }
     }
+    if kind != LayoutKind::Free {
+        let vertical = matches!(kind, LayoutKind::TreeDown | LayoutKind::OrgChart);
+        for id in ctx.pinned(&sheet.roots) {
+            ctx.arrange_pinned(id, vertical);
+        }
+    }
     ctx.out
         .into_iter()
         .filter(|(id, p)| {
@@ -318,4 +406,19 @@ pub fn arrange(
         })
         .map(|(node, position)| NodeMove { node, position })
         .collect()
+}
+
+/// Box by its edges, for clash tests in the radial layout.
+#[derive(Clone, Copy)]
+struct Rect4 {
+    x0: f64,
+    x1: f64,
+    y0: f64,
+    y1: f64,
+}
+
+impl Rect4 {
+    fn overlaps(&self, o: &Rect4) -> bool {
+        self.x0 < o.x1 && o.x0 < self.x1 && self.y0 < o.y1 && o.y0 < self.y1
+    }
 }

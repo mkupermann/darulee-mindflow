@@ -293,5 +293,7 @@
   "search.example.person": "@anna — Anna is involved or assigned",
   "search.example.task": "is:open — open tasks (also is:done, is:note, is:attachment)",
   "search.example.due": "due:week — due within 7 days (also today, overdue)",
-  "search.example.combine": "@anna due:overdue — terms can be combined"
+  "search.example.combine": "@anna due:overdue — terms can be combined",
+  "menu.unpin": "Arrange automatically",
+  "menu.unpinAll": "Arrange all topics automatically"
 }

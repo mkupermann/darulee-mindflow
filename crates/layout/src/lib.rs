@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 pub use arrange::arrange;
-pub use route::{Rect, route_orthogonal};
+pub use route::{Rect, route_orthogonal, route_orthogonal_anchored};
 
 /// Measured size of a node's shape and the space it wants around it.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]

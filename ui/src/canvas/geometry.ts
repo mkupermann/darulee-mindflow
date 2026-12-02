@@ -192,3 +192,148 @@ export function routePath(points: Vec[], others: [Vec, Vec][], jump: number | nu
 export function segments(points: Vec[]): [Vec, Vec][] {
   return points.slice(1).map((p, i) => [points[i], p])
 }
+
+// ---- anchors (12, 3, 6, 9 o'clock and centre) -------------------------------
+
+export type Side = 'top' | 'right' | 'bottom' | 'left'
+export type AnchorKind = Side | 'center'
+
+export const ANCHORS: AnchorKind[] = ['center', 'top', 'right', 'bottom', 'left']
+
+export function anchorPoint(r: Rect, a: AnchorKind): Vec {
+  switch (a) {
+    case 'top':
+      return { x: r.x + r.w / 2, y: r.y }
+    case 'right':
+      return { x: r.x + r.w, y: r.y + r.h / 2 }
+    case 'bottom':
+      return { x: r.x + r.w / 2, y: r.y + r.h }
+    case 'left':
+      return { x: r.x, y: r.y + r.h / 2 }
+    default:
+      return center(r)
+  }
+}
+
+const NORMAL: Record<Side, Vec> = { top: { x: 0, y: -1 }, right: { x: 1, y: 0 }, bottom: { x: 0, y: 1 }, left: { x: -1, y: 0 } }
+
+/** Facing sides of two boxes, chosen by the dominant direction between them. */
+export function facingSides(a: Rect, b: Rect): [Side, Side] {
+  const ca = center(a)
+  const cb = center(b)
+  const dx = cb.x - ca.x
+  const dy = cb.y - ca.y
+  // Compare gaps rather than centre distances, so stacked boxes connect vertically.
+  const gapX = Math.abs(dx) - (a.w + b.w) / 2
+  const gapY = Math.abs(dy) - (a.h + b.h) / 2
+  if (gapX >= gapY) return dx >= 0 ? ['right', 'left'] : ['left', 'right']
+  return dy >= 0 ? ['bottom', 'top'] : ['top', 'bottom']
+}
+
+/**
+ * A connection between two boxes. Side anchors fix where the line meets a
+ * box; `center` points at the middle and ends at the border; `null` picks
+ * the facing sides automatically.
+ */
+export function anchoredEdge(
+  a: Rect,
+  b: Rect,
+  shape: LineShape,
+  sa: AnchorKind | null,
+  ta: AnchorKind | null,
+): { d: string; mid: Vec; s: Vec; e: Vec } {
+  const [autoA, autoB] = facingSides(a, b)
+  const sideA = sa ?? autoA
+  const sideB = ta ?? autoB
+  const s = sideA === 'center' ? clipToRect(a, sideB === 'center' ? center(b) : anchorPoint(b, sideB), 0) : anchorPoint(a, sideA)
+  const e = sideB === 'center' ? clipToRect(b, s, 2) : anchorPoint(b, sideB)
+  const len = Math.hypot(e.x - s.x, e.y - s.y) || 1
+  const unit = { x: (e.x - s.x) / len, y: (e.y - s.y) / len }
+  const na = sideA === 'center' ? unit : NORMAL[sideA]
+  const nb = sideB === 'center' ? { x: -unit.x, y: -unit.y } : NORMAL[sideB]
+
+  if (shape === 'straight') return { d: `M${f(s.x)},${f(s.y)} L${f(e.x)},${f(e.y)}`, mid: { x: (s.x + e.x) / 2, y: (s.y + e.y) / 2 }, s, e }
+  if (shape === 'orthogonal') {
+    // Leave and enter along the anchors' normals, one bend in between when possible.
+    const p1 = { x: s.x + na.x * 16, y: s.y + na.y * 16 }
+    const p2 = { x: e.x + nb.x * 16, y: e.y + nb.y * 16 }
+    const horizontalFirst = Math.abs(na.x) > Math.abs(na.y)
+    const mid1 = horizontalFirst ? { x: (p1.x + p2.x) / 2, y: p1.y } : { x: p1.x, y: (p1.y + p2.y) / 2 }
+    const mid2 = horizontalFirst ? { x: (p1.x + p2.x) / 2, y: p2.y } : { x: p2.x, y: (p1.y + p2.y) / 2 }
+    const pts = [s, p1, mid1, mid2, p2, e]
+    return { d: polyline(pts), mid: { x: (mid1.x + mid2.x) / 2, y: (mid1.y + mid2.y) / 2 }, s, e }
+  }
+  const k = Math.max(24, len * 0.4)
+  const c1 = { x: s.x + na.x * k, y: s.y + na.y * k }
+  const c2 = { x: e.x + nb.x * k, y: e.y + nb.y * k }
+  const mid = {
+    x: 0.125 * s.x + 0.375 * c1.x + 0.375 * c2.x + 0.125 * e.x,
+    y: 0.125 * s.y + 0.375 * c1.y + 0.375 * c2.y + 0.125 * e.y,
+  }
+  return { d: `M${f(s.x)},${f(s.y)} C${f(c1.x)},${f(c1.y)} ${f(c2.x)},${f(c2.y)} ${f(e.x)},${f(e.y)}`, mid, s, e }
+}
+
+/** The anchor of `r` nearest to `p`, if within `radius`. */
+export function nearestAnchor(r: Rect, p: Vec, radius: number): AnchorKind | null {
+  let best: AnchorKind | null = null
+  let dist = radius
+  for (const a of ANCHORS) {
+    const q = anchorPoint(r, a)
+    const d = Math.hypot(q.x - p.x, q.y - p.y)
+    if (d <= dist) {
+      dist = d
+      best = a
+    }
+  }
+  return best
+}
+
+// ---- snapping while dragging -----------------------------------------------
+
+export interface Guide {
+  axis: 'x' | 'y'
+  /** Position of the guide line. */
+  at: number
+  /** Extent along the other axis. */
+  from: number
+  to: number
+}
+
+/**
+ * Snaps a moved box to the left/centre/right and top/centre/bottom lines of
+ * other boxes within `threshold`. Returns the correction and the guides to draw.
+ */
+export function snapBox(moved: Rect, others: Rect[], threshold: number): { dx: number; dy: number; guides: Guide[] } {
+  const xs = (r: Rect) => [r.x, r.x + r.w / 2, r.x + r.w]
+  const ys = (r: Rect) => [r.y, r.y + r.h / 2, r.y + r.h]
+  let bestX: { d: number; at: number } | null = null
+  let bestY: { d: number; at: number } | null = null
+  for (const o of others) {
+    for (const mx of xs(moved))
+      for (const ox of xs(o)) {
+        const d = ox - mx
+        if (Math.abs(d) <= threshold && (!bestX || Math.abs(d) < Math.abs(bestX.d))) bestX = { d, at: ox }
+      }
+    for (const my of ys(moved))
+      for (const oy of ys(o)) {
+        const d = oy - my
+        if (Math.abs(d) <= threshold && (!bestY || Math.abs(d) < Math.abs(bestY.d))) bestY = { d, at: oy }
+      }
+  }
+  const dx = bestX?.d ?? 0
+  const dy = bestY?.d ?? 0
+  const placed = { ...moved, x: moved.x + dx, y: moved.y + dy }
+  const guides: Guide[] = []
+  const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
+  if (bestX) {
+    const aligned = others.filter((o) => xs(o).some((v) => near(v, bestX!.at)))
+    const all = [placed, ...aligned]
+    guides.push({ axis: 'x', at: bestX.at, from: Math.min(...all.map((r) => r.y)), to: Math.max(...all.map((r) => r.y + r.h)) })
+  }
+  if (bestY) {
+    const aligned = others.filter((o) => ys(o).some((v) => near(v, bestY!.at)))
+    const all = [placed, ...aligned]
+    guides.push({ axis: 'y', at: bestY.at, from: Math.min(...all.map((r) => r.x)), to: Math.max(...all.map((r) => r.x + r.w)) })
+  }
+  return { dx, dy, guides }
+}

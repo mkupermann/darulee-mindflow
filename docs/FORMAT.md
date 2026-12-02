@@ -40,7 +40,7 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
           "attachments": [ { "id", "kind": "image|audio|video|file", "asset": "<sha256>.<ext>",
                              "file_name", "mime_type", "size", "duration_ms", "width", "height" } ]
         } },
-        "edges": { "edge-uuid": { "id", "source", "target", "label" } }
+        "edges": { "edge-uuid": { "id", "source", "target", "label", "source_anchor", "target_anchor" } }
       }
     ],
     "people": { "person-uuid": { "id", "name", "email", "role", "color" } },
@@ -51,7 +51,9 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
 }
 ```
 
-Knoten haben zusätzlich `note` (Markdown) und `tags` (getrimmt, eindeutig, nicht leer). Blätter haben `frames` (`{ id: { id, title, members: [node ids], style } }`; gelöschte Mitglieder werden ignoriert).
+Knoten haben zusätzlich `pinned` (von Hand platziert; automatische Layouts lassen sie stehen), `note` (Markdown) und `tags` (getrimmt, eindeutig, nicht leer). Blätter haben `frames` (`{ id: { id, title, members: [node ids], style } }`; gelöschte Mitglieder werden ignoriert).
+
+Kanten haben `source_anchor`/`target_anchor`: `top`, `right`, `bottom`, `left`, `center` oder `null` (automatisch).
 
 Blätter haben `layout` (`free`, `mindmap`, `radial`, `tree_right`, `tree_down`, `org_chart`, `fishbone`, `timeline`).
 

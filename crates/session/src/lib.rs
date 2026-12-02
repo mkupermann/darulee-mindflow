@@ -12,7 +12,7 @@ use mindmap_core::{
     Command, Document, EdgeId, Editor, LayoutKind, LineShape, NodeId, Point, ResolvedSheet, SheetId,
 };
 use mindmap_io::Package;
-use mindmap_layout::{NodeSize, Rect, arrange, route_orthogonal};
+use mindmap_layout::{NodeSize, Rect, arrange, route_orthogonal_anchored};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -244,7 +244,13 @@ pub fn routes(
             .collect();
         out.insert(
             e.id,
-            route_orthogonal(&rect(&e.source), &rect(&e.target), &obstacles),
+            route_orthogonal_anchored(
+                &rect(&e.source),
+                &rect(&e.target),
+                &obstacles,
+                e.source_anchor,
+                e.target_anchor,
+            ),
         );
     }
     Ok(out)

@@ -23,6 +23,8 @@ interface Props {
   editing: boolean
   /** Drawn faintly because it does not match the active filter. */
   dimmed: boolean
+  /** Placed by hand in an automatic layout. */
+  pinned: boolean
   /** Sheet background colour, used for the gap of double borders. */
   sheetColor: string
 }
@@ -50,7 +52,7 @@ function effects(style: Full, id: string, defs: ReactNode[]): string | undefined
  * One topic, drawn in world units inside a translate+scale group so all
  * numbers inside stay small and the drawing is resolution independent.
  */
-export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, sheetColor }: Props) {
+export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, sheetColor }: Props) {
   const { style: s, w, h } = n
   const key = n.id.replace(/[^a-zA-Z0-9]/g, '')
   const defs: ReactNode[] = []
@@ -148,6 +150,13 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
             neutral={badgeColor}
           />
         ))}
+
+      {pinned && (selected || hovered) && (
+        <g transform={`translate(${w},0) scale(${inv})`} className="pin-mark" aria-hidden="true">
+          <circle r={8} fill="var(--panel)" stroke="var(--muted)" strokeWidth={1} />
+          <path d="M-2.5,-4 L2.5,-4 L1.5,0 L3,1.5 L-3,1.5 L-1.5,0 Z M0,1.5 L0,5" fill="var(--muted)" stroke="var(--muted)" strokeWidth={1} strokeLinejoin="round" />
+        </g>
+      )}
 
       {(selected || dropTarget) && (
         <rect

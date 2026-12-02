@@ -45,6 +45,11 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 | 14 | Hilfe | Kein Einstieg für Erstnutzer (leere Map, keine Tour) | 2 | offen – kurze Willkommenskarte mit 3 Tipps und Link auf ⌘K |
 | 15 | Flexibilität | Rahmen lassen sich nicht direkt verschieben | 1 | offen |
 | 16 | Konsistenz | Titelfeld „Ohne Titel“ wirkt wie eine Beschriftung, nicht wie ein Eingabefeld | 1 | offen |
+| 17 | Kontrolle und Freiheit | Themen/Zweige ließen sich in automatischen Layouts nicht frei verschieben (sprangen zurück) | 4 | behoben (Anheften, „Automatisch anordnen“) |
+| 18 | Übereinstimmung mit Erwartungen | Baum nach unten, Organigramm, Radial bei realistischen Maps zu breit bzw. riesig, Text unlesbar | 4 | behoben (Listen-Organigramm, kompaktes Radial, Kompaktheitstest) |
+| 19 | Fehler vermeiden | Ein Andockgriff in der Mitte eines Themas hätte das Verschieben blockiert | 3 | behoben vor Auslieferung (Mitte nur als Ziel) |
+| 20 | Flexibilität | Linien enden nur automatisch | 2 | behoben (Andockpunkte 12/3/6/9 Uhr und Mitte, Enden umhängen) |
+| 21 | Konsistenz | Ausrichten beim Verschieben nur mit Raster möglich | 2 | behoben (Einrasten mit Hilfslinien, ⌥ aus) |
 
 ## Offen vor einer Veröffentlichung
 

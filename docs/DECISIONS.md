@@ -143,5 +143,20 @@ Ein Thema zeigt sein erstes Bild über dem Text (höchstens 240 × 180, Seitenve
 ## 2026-12-02 – Mehrere Wege zu jeder Funktion
 Nach der Usability-Prüfung (`docs/USABILITY.md`): jede Funktion am Thema ist über Kontextmenü (auch Kontextmenütaste/⇧F10), Befehlspalette ⌘K und – wo sinnvoll – Klick auf das Symbol am Thema erreichbar. Die Seitenleiste lässt sich über einen sichtbaren Knopf und ⌘\ einklappen und hinterlässt eine Symbolleiste mit den Reitern.
 
+## 2026-12-02 – Frei verschieben in automatischen Layouts durch Anheften
+Auf Wunsch des Auftraggebers: Ein gezogenes Thema (samt Zweig) bleibt genau dort, wo es abgelegt wird, auch auf der anderen Seite. `Node.pinned` markiert es; das Layout lässt angeheftete Themen stehen, ordnet nur ihren Teilbaum um sie herum an (weg vom Elternthema) und lässt die Geschwister nachrücken. Ziehen auf ein Thema hängt weiterhin um und löst das Anheften. „Automatisch anordnen“ (Kontextmenü, ⌘K) hebt es auf. Das frühere Umsortieren durch Ziehen entfällt, weil es dem Wunsch „überall hin“ widersprach. Angeheftete Themen sind von der Überschneidungsgarantie ausgenommen – die Position ist eine bewusste Entscheidung des Nutzers.
+
+## 2026-12-02 – Andockpunkte 12/3/6/9 Uhr und Mitte
+`Edge.source_anchor`/`target_anchor` (`top`, `right`, `bottom`, `left`, `center`; `null` = automatisch die zugewandten Seiten). Beim Überfahren eines Themas erscheinen die vier Seitenpunkte als Griffe; der Mittelpunkt nur als Ziel während des Ziehens, weil ein Griff in der Mitte das Verschieben des Themas blockiert hätte (in der Ende-zu-Ende-Prüfung aufgefallen). Ziehen von einem Punkt auf ein Thema/einen Punkt verbindet, ins Leere erzeugt ein neues Thema; Endgriffe einer ausgewählten Linie hängen um (`SetEdgeEnds`). Die rechtwinklige Linienführung in Rust respektiert die Seiten; ihr Suchraster hat dafür einen äußeren Rahmen bekommen.
+
+## 2026-12-02 – Einrasten mit Hilfslinien
+Beim Ziehen rastet die Kante oder Mitte des geführten Themas an Kanten/Mitten sichtbarer anderer Themen ein (6 px am Bildschirm), magentafarbene Hilfslinien zeigen es. ⌥ schaltet es ab; ist „Am Raster ausrichten“ aktiv, gilt das Raster.
+
+## 2026-12-02 – Layouts nach Lesbarkeit, nicht nur nach Überschneidung beurteilt
+Rückmeldung: Layouts außer Mindmap waren unbrauchbar. Mit einer realistischen Map (`scripts/layout_gallery.py`) bestätigt: Baum nach unten/Organigramm stellten alle Blätter nebeneinander (sehr breit), Radial legte jede Ebene auf einen eigenen Ring (riesig, Text bei 37 % unlesbar). Neu:
+- Baum nach unten/Organigramm: Hauptäste nebeneinander, darunter eingerückte Listen mit Linie an der linken Seite.
+- Radial: Hauptäste im Kreis (Winkel nach Astgröße), jeder wächst als kompakter Baum nach außen; Radius so klein wie möglich ohne Berührung.
+Ein Kompaktheitstest (Fläche höchstens 2,5× Mindmap, Baum nach unten höchstens 1,6× so breit) hält das fest.
+
 ## 2026-12-02 – Einfache eigene i18n-Lösung
 Zwei JSON-Kataloge und eine typisierte `translate`-Funktion genügen vorerst. Wechsel zu einer Bibliothek (z. B. für Pluralformen) bei Bedarf.

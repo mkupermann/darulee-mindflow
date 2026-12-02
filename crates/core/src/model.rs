@@ -76,6 +76,19 @@ impl Point {
     }
 }
 
+/// Where a line meets a shape: the middle of a side (12, 3, 6, 9 o'clock)
+/// or `Center`, which points at the middle and ends at the border.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum Anchor {
+    Center,
+    Top,
+    Right,
+    Bottom,
+    Left,
+}
+
 /// How topics on a sheet are arranged. Every kind except `Free` re-arranges
 /// the sheet automatically after each change.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
@@ -267,6 +280,10 @@ pub struct Node {
     /// Position on the unbounded canvas, in canvas units. Any finite value is valid.
     pub position: Point,
     pub collapsed: bool,
+    /// Placed by hand: automatic layouts keep its position and arrange
+    /// only its subtree around it.
+    #[serde(default)]
+    pub pinned: bool,
     /// Present when the node is a task.
     pub task: Option<Task>,
     /// People involved with this node (stakeholders, mentions). Task
@@ -304,6 +321,7 @@ impl Node {
             text: text.into(),
             position,
             collapsed: false,
+            pinned: false,
             task: None,
             people: Vec::new(),
             links: Vec::new(),
@@ -419,6 +437,11 @@ pub struct Edge {
     pub source: NodeId,
     pub target: NodeId,
     pub label: String,
+    /// Where the line meets source and target; `None` picks the best facing sides.
+    #[serde(default)]
+    pub source_anchor: Option<Anchor>,
+    #[serde(default)]
+    pub target_anchor: Option<Anchor>,
     #[serde(default)]
     pub template: Option<String>,
     #[serde(default)]
@@ -432,6 +455,8 @@ impl Edge {
             source,
             target,
             label: label.into(),
+            source_anchor: None,
+            target_anchor: None,
             template: None,
             style: Style::default(),
         }

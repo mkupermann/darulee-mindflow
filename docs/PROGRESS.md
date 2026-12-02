@@ -80,6 +80,14 @@
 - Kern/Sitzung: `add_asset`, `save_asset`, Medienauslieferung mit Range (Tauri-Protokoll `mmasset`, Dev-Server `/asset/`), `Attachment.width/height`.
 - Tests: Sitzung +1, Medien-Range +1, Vitest +3 (Palette), Ende-zu-Ende +20 (insgesamt 86).
 
+### Zwischenschritt nach Rückmeldung (2026-12-02): Verschieben, Andockpunkte, Layouts
+- Frei verschieben überall: Ziehen heftet Thema/Zweig in automatischen Layouts an (`Node.pinned`, `SetPinned`), Teilbaum wächst weg vom Elternthema, Geschwister rücken nach; „Automatisch anordnen“ im Kontextmenü und ⌘K.
+- Andockpunkte 12/3/6/9 Uhr und Mitte (`Edge.*_anchor`, `SetEdgeEnds`): Linien von Punkt zu Punkt ziehen, ins Leere = neues Thema, Endgriffe umhängen; rechtwinklige Führung respektiert die Seiten.
+- Einrasten mit Hilfslinien beim Ziehen (⌥ aus).
+- Layouts überarbeitet: Organigramm/Baum nach unten als Listen, Radial mit Bäumen nach außen; Galerie-Skript `scripts/layout_gallery.py` mit realistischer Map; Kompaktheitstest.
+- Behoben: Linienführung fand keinen Weg zu einer abgewandten Seite (fehlender Außenrahmen im Suchraster).
+- Tests: Kern +1, Layout +3 (Anheften, Anker-Routing, Kompaktheit), Vitest +7 (Anker, Einrasten), Ende-zu-Ende +9 (insgesamt 91).
+
 ## Als Nächstes (Meilenstein 6 – Medien, Rest)
 1. Bild als Füllung (`fill: image`) für Themen und Blatt-Hintergrund darstellen.
 2. Offene Usability-Befunde mit Grad 2 aus `docs/USABILITY.md` (Werkzeugleisten-Beschriftung, „⋯“ am Blattreiter, Willkommenskarte).

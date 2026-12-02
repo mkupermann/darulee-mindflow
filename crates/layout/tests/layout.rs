@@ -249,3 +249,146 @@ fn route_goes_around_a_wall() {
     let straight = route_orthogonal(&from, &to, &[]);
     assert_eq!(straight.len(), 2, "free line is straight: {straight:?}");
 }
+
+#[test]
+fn pinned_topics_stay_and_take_their_subtree_along() {
+    // root -> a -> a1, root -> b, root -> c
+    let (mut sheet, map) = build(&[0, 1, 0, 0], &[(80.0, 30.0); 5], &[false; 5]);
+    let id = |i: u128| NodeId(Uuid::from_u128(i + 1));
+    let moves = arrange(&sheet, LayoutKind::Mindmap, &map);
+    apply_moves(&mut sheet, &moves);
+
+    // The user drags `a` far to the left and up; it gets pinned there.
+    let spot = Point::new(-900.0, -400.0);
+    let a = sheet.nodes.get_mut(&id(1)).unwrap();
+    a.position = spot;
+    a.pinned = true;
+    for kind in KINDS {
+        let moves = arrange(&sheet, kind, &map);
+        let mut s = sheet.clone();
+        apply_moves(&mut s, &moves);
+        assert_eq!(
+            s.nodes[&id(1)].position,
+            spot,
+            "{kind:?} moved a pinned topic"
+        );
+        let child = s.nodes[&id(2)].position;
+        assert!(
+            (child.y - spot.y).abs() < 1e-6 || (child.x - spot.x).abs() < 1e-6,
+            "{kind:?}: subtree follows the pinned topic: {child:?}"
+        );
+        if !matches!(kind, LayoutKind::TreeDown | LayoutKind::OrgChart) {
+            assert!(
+                child.x < spot.x,
+                "{kind:?}: left of its parent, the subtree grows left"
+            );
+        }
+        // Siblings close the gap and still do not overlap each other.
+        let (rb, rc) = (rect(&s, &map, id(3)), rect(&s, &map, id(4)));
+        assert!(!overlap(&rb, &rc), "{kind:?}");
+        assert!(
+            arrange(&s, kind, &map).is_empty(),
+            "{kind:?} is not stable with pins"
+        );
+    }
+    // Free layout leaves everything alone.
+    assert!(arrange(&sheet, LayoutKind::Free, &map).is_empty());
+}
+
+#[test]
+fn routes_respect_anchors() {
+    let from = Rect {
+        x: 0.0,
+        y: 0.0,
+        w: 60.0,
+        h: 30.0,
+    };
+    let to = Rect {
+        x: 300.0,
+        y: 0.0,
+        w: 60.0,
+        h: 30.0,
+    };
+    let path = route_orthogonal_anchored(&from, &to, &[], Some(Anchor::Top), Some(Anchor::Bottom));
+    assert_eq!(path[0], Point::new(30.0, 0.0), "leaves through the top");
+    assert_eq!(
+        *path.last().unwrap(),
+        Point::new(330.0, 30.0),
+        "enters through the bottom"
+    );
+    segments_ok(&path, &[from, to]).unwrap();
+    let centre = route_orthogonal_anchored(&from, &to, &[], Some(Anchor::Center), None);
+    assert_eq!(
+        centre.len(),
+        2,
+        "centre anchor behaves like automatic: {centre:?}"
+    );
+}
+
+/// The realistic map from scripts/layout_gallery.py: 6 branches, 2–3 levels.
+fn gallery() -> (Sheet, HashMap<NodeId, NodeSize>) {
+    let mut parents = Vec::new();
+    let mut next = 1usize;
+    for subs in [
+        vec![2, 0, 0],
+        vec![2, 0, 0],
+        vec![0, 2, 0],
+        vec![0, 0],
+        vec![0, 0],
+        vec![0, 3, 0],
+    ] {
+        let main = next;
+        parents.push(0);
+        next += 1;
+        for leaves in subs {
+            let sub = next;
+            parents.push(main);
+            next += 1;
+            for _ in 0..leaves {
+                parents.push(sub);
+                next += 1;
+            }
+        }
+    }
+    let sizes: Vec<(f64, f64)> = (0..next)
+        .map(|i| {
+            if i == 0 {
+                (190.0, 46.0)
+            } else {
+                (70.0 + (i * 37 % 90) as f64, 30.0)
+            }
+        })
+        .collect();
+    build(&parents, &sizes, &vec![false; next])
+}
+
+fn bounds(sheet: &Sheet, map: &HashMap<NodeId, NodeSize>) -> (f64, f64) {
+    let rects: Vec<Rect> = sheet.nodes.keys().map(|&id| rect(sheet, map, id)).collect();
+    let x0 = rects.iter().map(|r| r.x).fold(f64::MAX, f64::min);
+    let x1 = rects.iter().map(|r| r.x + r.w).fold(f64::MIN, f64::max);
+    let y0 = rects.iter().map(|r| r.y).fold(f64::MAX, f64::min);
+    let y1 = rects.iter().map(|r| r.y + r.h).fold(f64::MIN, f64::max);
+    (x1 - x0, y1 - y0)
+}
+
+#[test]
+fn layouts_stay_compact_enough_to_read() {
+    let size = |kind| {
+        let (mut s, map) = gallery();
+        let moves = arrange(&s, kind, &map);
+        apply_moves(&mut s, &moves);
+        bounds(&s, &map)
+    };
+    let (mw, mh) = size(LayoutKind::Mindmap);
+    for kind in KINDS {
+        let (w, h) = size(kind);
+        println!("{kind:?}: {w:.0} × {h:.0}");
+        assert!(
+            w * h <= 2.5 * mw * mh,
+            "{kind:?} needs {:.1}× the area of the mind map",
+            w * h / (mw * mh)
+        );
+    }
+    let (dw, _) = size(LayoutKind::TreeDown);
+    assert!(dw <= 1.6 * mw.max(mh), "tree down is {dw:.0} wide");
+}

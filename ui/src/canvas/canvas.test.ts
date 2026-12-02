@@ -29,7 +29,7 @@ const measure: MeasureFn = (text, font) => text.length * (/\b(7|8|9)00\b/.test(f
 const vp: Viewport = { cx: 0, cy: 0, zoom: 1, width: 1000, height: 800 }
 
 function node(id: string, parent: string | null, children: string[], x: number, y: number, text = id): Node {
-  return { id, parent, children, text, position: { x, y }, collapsed: false, task: null, people: [], links: [], attachments: [], spans: [], note: '', tags: [], template: null, style: {} }
+  return { id, parent, children, text, position: { x, y }, collapsed: false, pinned: false, task: null, people: [], links: [], attachments: [], spans: [], note: '', tags: [], template: null, style: {} }
 }
 
 /** root -> a (right), b (left); a -> a1; plus cross edge a1 -> b */
@@ -45,7 +45,7 @@ function sheet(): Sheet {
       b: node('b', 'root', [], -200, 0),
       a1: node('a1', 'a', [], 350, 0),
     },
-    edges: { e: { id: 'e', source: 'a1', target: 'b', label: '', template: null, style: {} } },
+    edges: { e: { id: 'e', source: 'a1', target: 'b', label: '', source_anchor: null, target_anchor: null, template: null, style: {} } },
     style: {},
     layout: 'free',
     frames: {},

@@ -1,6 +1,5 @@
 import type { Command } from './generated/Command'
 import type { DocState } from './generated/DocState'
-import type { LayoutKind } from './generated/LayoutKind'
 import type { Node } from './generated/Node'
 import type { Sheet } from './generated/Sheet'
 import { topmost } from './canvas/scene'
@@ -66,7 +65,7 @@ export function previewAddNode(doc: DocState, cmd: AddNodeCommand): DocState {
       children: [],
       text: cmd.text,
       position: cmd.position,
-      collapsed: false,
+      collapsed: false, pinned: false,
       task: null,
       people: [],
       links: [],
@@ -113,54 +112,6 @@ export function selectionAfterDelete(sheet: Sheet, ids: string[]): string | null
   if (node.parent && !ids.includes(node.parent)) return node.parent
   const siblings = sheet.roots.filter((r) => !ids.includes(r))
   return siblings[0] ?? null
-}
-
-/**
- * Position of a node in the order an arrangement shows siblings, so a drop
- * position can be turned into a sibling index.
- */
-function orderKey(layout: LayoutKind, parent: Vec, root: Vec, p: Vec, depth: number): number {
-  switch (layout) {
-    case 'tree_down':
-    case 'org_chart':
-      return p.x
-    case 'radial': {
-      // Clockwise from 12 o'clock, like the layout engine.
-      const a = Math.atan2(p.y - parent.y, p.x - parent.x) + Math.PI / 2
-      return a < 0 ? a + 2 * Math.PI : a
-    }
-    case 'mindmap':
-      // Right side top to bottom first, then the left side.
-      return depth === 1 ? (p.x >= parent.x ? p.y : 1e12 + p.y) : p.y
-    case 'fishbone':
-      return depth === 1 ? -p.x : -Math.abs(p.y - root.y)
-    case 'timeline':
-      return depth === 1 ? p.x : Math.abs(p.y - root.y)
-    default:
-      return p.y
-  }
-}
-
-/**
- * In automatic arrangements dragging a topic among its siblings changes its
- * order. Returns the command, or null if the order stays the same.
- */
-export function reorder(sheet: Sheet, layout: LayoutKind, id: string, dropped: Vec): Command | null {
-  const node = sheet.nodes[id]
-  const parentId = node?.parent
-  if (!parentId) return null
-  const parent = sheet.nodes[parentId]
-  let depth = 1
-  let root = parent
-  while (root.parent) {
-    root = sheet.nodes[root.parent]
-    depth++
-  }
-  const key = (p: Vec) => orderKey(layout, parent.position, root.position, p, depth)
-  const others = parent.children.filter((c) => c !== id)
-  const index = others.filter((c) => key(sheet.nodes[c].position) < key(dropped)).length
-  if (index === parent.children.indexOf(id)) return null
-  return { type: 'reparent_node', sheet: sheet.id, node: id, parent: parentId, index }
 }
 
 /** Reparenting without positions, for automatic arrangements. */

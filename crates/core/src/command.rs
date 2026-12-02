@@ -5,8 +5,8 @@ use thiserror::Error;
 use ts_rs::TS;
 
 use crate::model::{
-    Attachment, AttachmentId, Document, Edge, EdgeId, Frame, FrameId, LayoutKind, Link, LinkId,
-    Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Task, Template,
+    Anchor, Attachment, AttachmentId, Document, Edge, EdgeId, Frame, FrameId, LayoutKind, Link,
+    LinkId, Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Task, Template,
 };
 use crate::spans;
 use crate::style::{ShapeKind, SpanStyle, Style, TextSpan};
@@ -252,6 +252,21 @@ pub enum Command {
         sheet: SheetId,
         layout: LayoutKind,
     },
+    /// Marks a node as placed by hand (or hands it back to the automatic layout).
+    SetPinned {
+        sheet: SheetId,
+        node: NodeId,
+        pinned: bool,
+    },
+    /// Re-connects an edge: new ends and anchors.
+    SetEdgeEnds {
+        sheet: SheetId,
+        edge: EdgeId,
+        source: NodeId,
+        target: NodeId,
+        source_anchor: Option<Anchor>,
+        target_anchor: Option<Anchor>,
+    },
     SetNote {
         sheet: SheetId,
         node: NodeId,
@@ -399,6 +414,8 @@ impl Command {
             | SetTextSpans { sheet, .. }
             | FormatText { sheet, .. }
             | SetLayout { sheet, .. }
+            | SetPinned { sheet, .. }
+            | SetEdgeEnds { sheet, .. }
             | SetNote { sheet, .. }
             | SetTags { sheet, .. }
             | AddFrame { sheet, .. }
@@ -941,6 +958,48 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
             sheet: sheet_id,
             layout: std::mem::replace(&mut sheet.layout, layout),
         }),
+        SetPinned { node, pinned, .. } => {
+            let n = node_mut(sheet, node)?;
+            Ok(SetPinned {
+                sheet: sheet_id,
+                node,
+                pinned: std::mem::replace(&mut n.pinned, pinned),
+            })
+        }
+        SetEdgeEnds {
+            edge,
+            source,
+            target,
+            source_anchor,
+            target_anchor,
+            ..
+        } => {
+            for end in [source, target] {
+                if !sheet.nodes.contains_key(&end) {
+                    return Err(CommandError::NodeNotFound(end));
+                }
+            }
+            if source == target {
+                return Err(CommandError::SelfLoop);
+            }
+            let e = sheet
+                .edges
+                .get_mut(&edge)
+                .ok_or(CommandError::EdgeNotFound(edge))?;
+            let old = SetEdgeEnds {
+                sheet: sheet_id,
+                edge,
+                source: e.source,
+                target: e.target,
+                source_anchor: e.source_anchor,
+                target_anchor: e.target_anchor,
+            };
+            e.source = source;
+            e.target = target;
+            e.source_anchor = source_anchor;
+            e.target_anchor = target_anchor;
+            Ok(old)
+        }
         SetNote { node, note, .. } => {
             let n = node_mut(sheet, node)?;
             Ok(SetNote {

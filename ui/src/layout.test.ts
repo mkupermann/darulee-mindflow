@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { routePath, segments } from './canvas/geometry'
 import type { Sheet } from './generated/Sheet'
-import { reorder, reparentOnly } from './ops'
+import { reparentOnly } from './ops'
 
 const node = (id: string, parent: string | null, children: string[], x: number, y: number) => ({
-  id, parent, children, text: id, position: { x, y }, collapsed: false, task: null, people: [], links: [], attachments: [],
+  id, parent, children, text: id, position: { x, y }, collapsed: false, pinned: false, task: null, people: [], links: [], attachments: [],
   spans: [], note: '', tags: [], template: null, style: {},
 })
 
@@ -20,23 +20,7 @@ const sheet: Sheet = {
   },
 }
 
-describe('re-ordering by drag in automatic layouts', () => {
-  it('moves a topic below its siblings on the same side', () => {
-    expect(reorder(sheet, 'mindmap', 'a', { x: 200, y: 70 })).toEqual({ type: 'reparent_node', sheet: 's', node: 'a', parent: 'root', index: 2 })
-  })
-  it('moves a topic to the left side group', () => {
-    expect(reorder(sheet, 'mindmap', 'a', { x: -200, y: 40 })).toEqual({ type: 'reparent_node', sheet: 's', node: 'a', parent: 'root', index: 3 })
-  })
-  it('keeps the order when dropped in place', () => {
-    expect(reorder(sheet, 'mindmap', 'b', { x: 210, y: 5 })).toBeNull()
-  })
-  it('orders by x in top-down trees', () => {
-    expect(reorder(sheet, 'tree_down', 'a', { x: 500, y: 0 })).toMatchObject({ index: 3 })
-    expect(reorder(sheet, 'tree_down', 'c', { x: -500, y: 0 })).toMatchObject({ index: 0 })
-  })
-  it('does not reorder roots', () => {
-    expect(reorder(sheet, 'mindmap', 'root', { x: 9, y: 9 })).toBeNull()
-  })
+describe('re-parenting in automatic layouts', () => {
   it('re-parents without positions', () => {
     expect(reparentOnly(sheet, ['d'], 'a')).toEqual({ type: 'batch', commands: [{ type: 'reparent_node', sheet: 's', node: 'd', parent: 'a', index: 0 }] })
     expect(reparentOnly(sheet, ['a'], 'root')).toBeNull()

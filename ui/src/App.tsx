@@ -40,7 +40,7 @@ import type { Node } from './generated/Node'
 import type { Sheet } from './generated/Sheet'
 import { createStore, useStore } from './store'
 import { locale, translate, type MessageKey } from './i18n'
-import { deleteSelection, indexAfter, moveNodes, previewAddNode, reorder, reparentOnly, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
+import { deleteSelection, indexAfter, moveNodes, previewAddNode, reparentOnly, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
 
 const t = (key: MessageKey) => translate(locale, key)
 
@@ -395,7 +395,7 @@ export default function App() {
     if (!sheet || selection.nodes.length !== 2) return
     const [source, target] = selection.nodes
     const id = newId()
-    exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '', template: null, style: {} } }).then((d) => {
+    exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '', source_anchor: null, target_anchor: null, template: null, style: {} } }).then((d) => {
       if (d) setSelection({ nodes: [], edges: [id], frames: [] })
     })
   }, [sheet, selection, exec])
@@ -687,6 +687,9 @@ export default function App() {
       { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), shortcut: '↵', run: () => addSibling(node) },
       { label: t('menu.edit'), shortcut: 'F2', run: () => startEdit(node) },
       { label: t('menu.frame'), shortcut: '⌘G', run: addFrame },
+      ...(sheet && sheet.layout !== 'free' && n?.pinned
+        ? [{ label: t('menu.unpin'), run: () => exec({ type: 'set_pinned', sheet: sheet.id, node, pinned: false }) }]
+        : []),
       { label: t('menu.format'), run: () => (setPanelOpen(true), setSideTab('format')) },
       { label: '', separator: true, run: () => {} },
       { label: t('menu.delete'), shortcut: '⌫', run: removeSelected },
@@ -917,6 +920,18 @@ export default function App() {
     { id: 'fit', label: plain('toolbar.fit'), shortcut: '⇧1', run: fit },
     { id: 'zoom100', label: plain('toolbar.zoomReset'), shortcut: '⌘0', run: () => setViewport((vp) => ({ ...vp, zoom: 1 })) },
     { id: 'sheet', label: t('sheet.add'), run: addSheet },
+    {
+      id: 'unpin-all',
+      label: t('menu.unpinAll'),
+      disabled: !Object.values(sheet.nodes).some((n) => n.pinned),
+      run: () =>
+        exec({
+          type: 'batch',
+          commands: Object.values(sheet.nodes)
+            .filter((n) => n.pinned)
+            .map((n) => ({ type: 'set_pinned', sheet: sheet.id, node: n.id, pinned: false }) as Command),
+        }),
+    },
     ...(['mindmap', 'radial', 'tree_right', 'tree_down', 'org_chart', 'fishbone', 'timeline', 'free'] as const).map((k) => ({
       id: `layout-${k}`,
       label: `${t('layout.label')}: ${t(`layout.${k}`)}`,
@@ -1050,11 +1065,50 @@ export default function App() {
           onMove={(moves, ids, parent) => {
             const reparent = parent ? { ids, parent } : null
             if (sheet.layout === 'free') return exec(moveNodes(sheet, reparent ? placeReparented(reparent) : moves, reparent))
-            // Automatic arrangements: dropping on a topic re-parents, elsewhere it re-orders.
-            const dropped = moves.find((m) => m.node === ids[0])?.position
-            const command = parent ? reparentOnly(sheet, ids, parent) : ids.length === 1 && dropped ? reorder(sheet, sheet.layout, ids[0], dropped) : null
-            if (command) exec(command)
-            else setDoc((d) => d && { ...d })
+            // Automatic arrangements: dropping on a topic re-parents (and hands it back
+            // to the layout); dropping anywhere else pins it exactly where it was put.
+            if (parent) {
+              const unpin: Command[] = ids.filter((id) => sheet.nodes[id]?.pinned).map((node) => ({ type: 'set_pinned', sheet: sheet.id, node, pinned: false }))
+              const re = reparentOnly(sheet, ids, parent)
+              const commands = [...unpin, ...(re?.type === 'batch' ? re.commands : [])]
+              if (commands.length) exec({ type: 'batch', commands })
+              return
+            }
+            const pin: Command[] = ids.filter((id) => sheet.nodes[id]?.parent).map((node) => ({ type: 'set_pinned', sheet: sheet.id, node, pinned: true }))
+            exec({ type: 'batch', commands: [...pin, { type: 'move_nodes', sheet: sheet.id, moves }] })
+          }}
+          onConnect={(source, sourceAnchor, target, targetAnchor, world) => {
+            const id = newId()
+            const edge = (to: string) => ({ id, source, target: to, label: '', source_anchor: sourceAnchor, target_anchor: targetAnchor, template: null, style: {} })
+            if (target) {
+              exec({ type: 'add_edge', sheet: sheet.id, edge: edge(target) }).then((d) => d && setSelection({ nodes: [], edges: [id], frames: [] }))
+              return
+            }
+            // Released on empty canvas: a new topic there, connected.
+            const node = newId()
+            exec({
+              type: 'batch',
+              commands: [
+                { type: 'add_node', sheet: sheet.id, node, parent: null, index: sheet.roots.length, text: t('node.floatingTopic'), position: world },
+                { type: 'add_edge', sheet: sheet.id, edge: edge(node) },
+              ],
+            }).then((d) => d && startEdit(node, { selectAll: true }))
+          }}
+          onReconnect={(edgeId, end, node, anchor) => {
+            const e = sheet.edges[edgeId]
+            if (!e) return
+            const source = end === 'source' ? node : e.source
+            const target = end === 'target' ? node : e.target
+            if (source === target) return
+            exec({
+              type: 'set_edge_ends',
+              sheet: sheet.id,
+              edge: edgeId,
+              source,
+              target,
+              source_anchor: end === 'source' ? anchor : e.source_anchor,
+              target_anchor: end === 'target' ? anchor : e.target_anchor,
+            })
           }}
           onToggleCollapse={toggleCollapse}
           onCreateAt={createAt}
