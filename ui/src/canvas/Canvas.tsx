@@ -50,6 +50,8 @@ interface Props {
   onFrameTitle: (id: string, title: string) => void
   /** A badge or picture on a topic was clicked: show that part of the details. */
   onOpenDetails: (node: string, section: string) => void
+  /** The end of a line was dragged to an empty place. */
+  onStretch?: (edge: string, end: 'source' | 'target', world: Vec) => void
   /** The task symbol of a topic was clicked. */
   onToggleTask?: (node: string) => void
   /** A table cell was double-clicked. */
@@ -453,6 +455,9 @@ export function Canvas(props: Props) {
         else if (Math.hypot(draft.to.x - draft.from.x, draft.to.y - draft.from.y) > 24) props.onConnect(it.source, it.anchor, null, null, toWorld(vp, local(e)))
       } else if (target) {
         props.onReconnect(it.edge, it.end, target.node, anchor)
+      } else if (Math.hypot(draft.to.x - draft.from.x, draft.to.y - draft.from.y) > 24) {
+        // An end pulled into empty space: the line cannot end in nothing, so its element comes along.
+        props.onStretch?.(it.edge, it.end, toWorld(vp, local(e)))
       }
       setDraft(null)
       return

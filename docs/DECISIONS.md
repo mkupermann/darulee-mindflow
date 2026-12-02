@@ -304,3 +304,9 @@ Bewusst nicht über MCP: Dateien schreiben oder öffnen (Sichern, Export in Date
 
 Geprüft: Tests im Crate und drei lesende Aufrufe gegen die laufende App (40 Werkzeuge gemeldet). Schreibende Werkzeuge wurden nicht an der laufenden App ausprobiert.
 
+## 2026-12-02 – Verbindungen: mehr Abstand, Linienende nimmt das Element mit
+Meldung des Auftraggebers: Linien zwischen Elementen seien zu klein und ließen sich nicht verlängern oder verkürzen. Ein Fehlverhalten ließ sich nicht nachstellen (Verbinden funktioniert in Chromium), wohl aber zwei Schwächen, die dazu passen:
+- Neue Elemente landeten sehr dicht am Nachbarn, auf Mindmaps fast am zentralen Thema, weil Themen ohne feste Größe als 100 × 60 angenommen wurden. Jetzt zählt die gezeichnete Größe, und zwischen Nachbarn bleiben 80 px (`GAP`), auch beim nächsten Element nach Tab.
+- Ein Linienende, das ins Leere gezogen wurde, tat nichts. Linien enden im Modell immer an einem Element und können nicht frei im Raum hängen. Jetzt nimmt das gezogene Ende sein Element mit (samt Zweig bzw. Inhalt), die Linie wird also länger oder kürzer. Bei Themen, die ein automatisches Layout anordnet, erklärt stattdessen ein Hinweis den Weg.
+Ob das die gemeinte Stelle war, ist nicht bestätigt.
+

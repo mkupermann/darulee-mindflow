@@ -41,7 +41,7 @@ import { NotesView } from './notes/NotesView'
 import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing } from './notes/vault'
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
-import { addElement, defaultRelation, freeSpot } from './notation/notation'
+import { addElement, defaultRelation, freeSpot, GAP } from './notation/notation'
 import type { ElementInfo } from './generated/ElementInfo'
 import type { Problem } from './generated/Problem'
 import { RecoveryDialog } from './RecoveryDialog'
@@ -604,7 +604,22 @@ export default function App() {
       const fromW = origin?.size?.x ?? 100
       // From the palette: the first free place in view, right of the palette. Dropped or double-clicked: exactly there.
       const view = visibleWorld(viewport)
-      const spot = at ?? freeSpot(sheet, origin ? { x: origin.position.x + fromW / 2 + 60 + info.width / 2, y: origin.position.y } : { x: Math.max(viewport.cx, view.x + (paletteWidth + 40) / viewport.zoom + info.width / 2), y: viewport.cy }, info.width, info.height, origin ? origin.position.x + fromW / 2 + 60 + info.width + 200 : view.x + view.w - 24 / viewport.zoom)
+      const drawn = (id: string) => {
+        const n = scene?.nodes.get(id)
+        return n && { x: n.w, y: n.h }
+      }
+      const beside = origin ? origin.position.x + fromW / 2 + GAP + info.width / 2 : 0
+      const spot =
+        at ??
+        freeSpot(
+          sheet,
+          origin ? { x: beside, y: origin.position.y } : { x: Math.max(viewport.cx, view.x + (paletteWidth + 40) / viewport.zoom + info.width / 2), y: viewport.cy },
+          info.width,
+          info.height,
+          // The next element after Tab stays near its origin; from the palette the visible area is the limit.
+          origin ? beside + info.width / 2 + 200 : view.x + view.w - 24 / viewport.zoom,
+          drawn,
+        )
       const commands = addElement(sheet, info, id, spot)
       if (from) {
         const kind = defaultRelation({ ...sheet, nodes: { ...sheet.nodes, [id]: { ...sheet.nodes[from], id, kind: info.kind, position: spot, size: { x: info.width, y: info.height } } } }, from, id, catalog.notation)
@@ -2327,6 +2342,17 @@ export default function App() {
           frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
           onOpenDetails={openDetails}
           onEditCell={editCell}
+          onStretch={(edgeId, end, world) => {
+            const e = sheet.edges[edgeId]
+            const id = e && (end === 'source' ? e.source : e.target)
+            const node = id ? sheet.nodes[id] : undefined
+            if (!node) return
+            // Topics the layout arranges cannot be put anywhere; free ones follow the end of the line.
+            if (sheet.layout !== 'free' && node.parent) return toast(t('edge.stretchHint'))
+            const d = { x: world.x - node.position.x, y: world.y - node.position.y }
+            const moves = [...withContained(scene, withDescendants(sheet, [node.id]))].map((n) => ({ node: n, position: { x: sheet.nodes[n].position.x + d.x, y: sheet.nodes[n].position.y + d.y } }))
+            exec({ type: 'move_nodes', sheet: sheet.id, moves })
+          }}
           onToggleTask={(node) =>
             // A click on the task symbol ticks the task off, or opens it again.
             update((d) => {

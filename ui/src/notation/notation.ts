@@ -66,6 +66,9 @@ export function addElement(sheet: Sheet, info: ElementInfo, id: string, at: Vec,
   ]
 }
 
+/** Free space kept between a new element and its neighbours, so connections are not stubs. */
+export const GAP = 80
+
 /** Small elements (events, gateways) carry their name below; it needs room too. */
 const LABEL_ROOM = { x: 110, y: 26 }
 
@@ -74,16 +77,18 @@ const LABEL_ROOM = { x: 110, y: 26 }
  * name are clear of everything else, then to the next row. With `maxX` (the
  * right edge of what is visible) it wraps there instead of leaving the view.
  */
-export function freeSpot(sheet: Sheet, at: Vec, w = 130, h = 60, maxX = Infinity): Vec {
+export function freeSpot(sheet: Sheet, at: Vec, w = 130, h = 60, maxX = Infinity, sizeOf?: (id: string) => Vec | undefined): Vec {
   const box = (s: Vec) => (s.x < 70 ? { x: Math.max(s.x, LABEL_ROOM.x), y: s.y + LABEL_ROOM.y } : s)
   const mine = box({ x: w, y: h })
   const taken = (p: Vec) =>
     Object.values(sheet.nodes).some((n) => {
-      const raw = n.size ?? { x: 100, y: 60 }
+      // Topics without a fixed size (mind map topics) are as large as they are drawn.
+      const raw = n.size ?? sizeOf?.(n.id) ?? { x: 100, y: 60 }
       // Large containers are surfaces to place things on, not obstacles.
       if (raw.x * raw.y > 6 * w * h && raw.x * raw.y > 40000) return false
       const s = box(raw)
-      return Math.abs(n.position.x - p.x) < (s.x + mine.x) / 2 + 24 && Math.abs(n.position.y - p.y) < (s.y + mine.y) / 2 + 24
+      // Room for a line that can be seen and grabbed between neighbours.
+      return Math.abs(n.position.x - p.x) < (s.x + mine.x) / 2 + GAP && Math.abs(n.position.y - p.y) < (s.y + mine.y) / 2 + 24
     })
   const limit = Math.max(at.x, maxX - w / 2)
   for (let row = 0; row < 40; row++) {

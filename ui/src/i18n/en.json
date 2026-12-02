@@ -839,5 +839,6 @@
   "recent.open": "Recent",
   "recent.clear": "Clear the list",
   "format.symbols": "Symbols",
-  "format.noSymbol": "No symbol"
+  "format.noSymbol": "No symbol",
+  "edge.stretchHint": "The map arranges this topic itself. Move it by hand or set the arrangement to “Free”; then the line can be pulled longer or shorter."
 }

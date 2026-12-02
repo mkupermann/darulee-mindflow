@@ -839,5 +839,6 @@
   "recent.open": "Zuletzt geöffnet",
   "recent.clear": "Liste leeren",
   "format.symbols": "Symbole",
-  "format.noSymbol": "Kein Symbol"
+  "format.noSymbol": "Kein Symbol",
+  "edge.stretchHint": "Dieses Thema ordnet die Map selbst an. Verschiebe es von Hand oder stelle die Anordnung auf „Frei“, dann lässt sich die Linie länger oder kürzer ziehen."
 }
