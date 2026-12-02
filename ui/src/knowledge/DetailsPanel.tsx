@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { linkAddress } from './address'
+import { newTable } from './table'
+import { TableEditor } from './TableEditor'
 import { assetUrl } from '../api'
 import { vault } from '../notes/vault'
 import type { RecordKind } from '../media/record'
@@ -375,6 +377,18 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
             </div>
           </div>
         )}
+      </section>
+
+      <section data-section="table">
+        <header>
+          <h3>{t('table.title')}</h3>
+          {!node.table && (
+            <button className="mini" onClick={() => edit((n) => ({ type: 'set_table', sheet: s, node: n.id, table: newTable() }))}>
+              {t('table.add')}
+            </button>
+          )}
+        </header>
+        {node.table && <TableEditor table={node.table} title={node.text.split('\n')[0]} onChange={(table) => edit((n) => ({ type: 'set_table', sheet: s, node: n.id, table }))} />}
       </section>
 
       <section data-section="owners">

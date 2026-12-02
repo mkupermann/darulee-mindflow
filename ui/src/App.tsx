@@ -41,11 +41,12 @@ import { NotesView } from './notes/NotesView'
 import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing } from './notes/vault'
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
-import { addElement, defaultRelation, freeSpot, notationOf } from './notation/notation'
+import { addElement, defaultRelation, freeSpot } from './notation/notation'
 import type { ElementInfo } from './generated/ElementInfo'
 import type { Problem } from './generated/Problem'
 import { RecoveryDialog } from './RecoveryDialog'
 import { HelpDialog } from './HelpDialog'
+import { newTable } from './knowledge/table'
 import { ProjectDialog } from './project/ProjectDialog'
 import { inFolder, PACKED_EXT, PROJECT_KEY, projects } from './project/project'
 import type { ProjectInfo } from './generated/ProjectInfo'
@@ -383,7 +384,10 @@ export default function App() {
   }, [loaded])
 
   // The element palette covers the left edge of diagram sheets; fit beside it.
-  const paletteWidth = sheet && sheet.kind !== 'mindmap' ? 250 : 0
+  // On a mind map the palette is closed until asked for.
+  const [elementsOpenOn, setElementsOpenOn] = useState<string | null>(null)
+  const elementsOpen = !!sheet && elementsOpenOn === sheet.id
+  const paletteWidth = sheet && (sheet.kind !== 'mindmap' || elementsOpen) ? 250 : 0
 
   // Fit content when a document or sheet is first shown.
   useEffect(() => {
@@ -556,6 +560,27 @@ export default function App() {
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [sheet, catalog, viewport, exec],
+  )
+
+  /** On a mind map: the element becomes a subtopic of the selected topic and is arranged with the map. */
+  const addElementTopic = useCallback(
+    async (info: ElementInfo, parentId: string) => {
+      if (!sheet || !scene || !sheet.nodes[parentId]) return
+      const id = newId()
+      const text = locale === 'de' ? info.label_de : info.label_en
+      const commands: Command[] = [
+        ...(sheet.nodes[parentId].collapsed ? [{ type: 'set_collapsed', sheet: sheet.id, node: parentId, collapsed: false } as Command] : []),
+        { type: 'add_node', sheet: sheet.id, node: id, parent: parentId, index: sheet.nodes[parentId].children.length, text, position: placeChild(scene, sheet, parentId, { w: info.width, h: info.height }) },
+        { type: 'set_node_kind', sheet: sheet.id, node: id, kind: info.kind },
+        { type: 'set_node_size', sheet: sheet.id, node: id, size: { x: info.width, y: info.height } },
+      ]
+      if (await exec({ type: 'batch', commands })) {
+        setSelection({ nodes: [id], edges: [], frames: [] })
+        startEdit(id, { selectAll: true })
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sheet, scene, exec],
   )
 
   /** The element Tab adds next on a diagram sheet. */
@@ -1277,7 +1302,29 @@ export default function App() {
     setSelection({ nodes: [node], edges: [], frames: [] })
     setPanelOpen(true)
     setSideTab('details')
-    setDetailsFocus({ section, nonce: Date.now() })
+    // A new number each time, so asking for the same section again scrolls to it again.
+    setDetailsFocus((f) => ({ section, nonce: (f?.nonce ?? 0) + 1 }))
+  }
+
+  /**
+   * A new table: on a mind map below the selected topic (or free without a
+   * selection), on a diagram at the next free place. Its cells open in the sidebar.
+   */
+  const insertTable = async (at?: Vec) => {
+    if (!sheet || !scene) return
+    const id = newId()
+    const table = newTable()
+    const text = t('table.title')
+    const parent = !at && sheet.kind === 'mindmap' && focused && sheet.nodes[focused] ? focused : null
+    const size = { w: 260, h: 110 }
+    const view = visibleWorld(viewport)
+    const position = at ?? (parent ? placeChild(scene, sheet, parent, size) : freeSpot(sheet, { x: Math.max(viewport.cx, view.x + (paletteWidth + 40) / viewport.zoom + size.w / 2), y: viewport.cy }, size.w, size.h, view.x + view.w - 24 / viewport.zoom))
+    const commands: Command[] = [
+      ...(parent && sheet.nodes[parent].collapsed ? [{ type: 'set_collapsed', sheet: sheet.id, node: parent, collapsed: false } as Command] : []),
+      { type: 'add_node', sheet: sheet.id, node: id, parent, index: parent ? sheet.nodes[parent].children.length : sheet.roots.length, text, position },
+      { type: 'set_table', sheet: sheet.id, node: id, table },
+    ]
+    if (await exec({ type: 'batch', commands })) openDetails(id, 'table')
   }
 
   const MAX_FILE = 512 * 1024 * 1024
@@ -1375,6 +1422,13 @@ export default function App() {
       { label: t('menu.attach'), run: () => openDetails(node, 'attach') },
       { label: t('menu.addLink'), run: () => openDetails(node, 'links') },
       { label: t('menu.tags'), run: () => openDetails(node, 'tags') },
+      {
+        label: n?.table ? t('table.edit') : t('table.add'),
+        run: () => {
+          if (sheet && n && !n.table) exec({ type: 'set_table', sheet: sheet.id, node, table: newTable() })
+          openDetails(node, 'table')
+        },
+      },
       { label: t('menu.owners'), run: () => openDetails(node, 'owners') },
       { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), topicOnly: true, run: () => {
         if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } })
@@ -1410,6 +1464,7 @@ export default function App() {
   const canvasMenu = (world: Vec): MenuItem[] => [
     { label: sheet && sheet.kind !== 'mindmap' ? t('menu.newElementHere') : t('menu.newTopicHere'), run: () => createAt(world) },
     { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
+    { label: t('table.insertHere'), run: () => insertTable(world) },
     { label: t('menu.attachHere'), run: () => {
       const input = document.createElement('input')
       input.type = 'file'
@@ -1722,6 +1777,7 @@ export default function App() {
     ...catalog?.document_templates.map((d) => ({ id: `new-${d.id}`, label: `${t('newDoc.title')}: ${locale === 'de' ? d.name_de : d.name_en}`, run: () => newDocument(d.id) })) ?? [],
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
+    { id: 'table', label: t('table.insert'), keywords: 'tabelle table zeilen spalten raster grid', run: () => insertTable() },
     { id: 'quick', label: t('quick.title'), shortcut: '⇧⌘K', keywords: 'schnellerfassung erfassen liste einfügen brainstorming quick capture', disabled: sheet.kind !== 'mindmap', run: () => setQuickOpen(true) },
     { id: 'present', label: t('present.start'), shortcut: '⇧⌘P', keywords: 'präsentation präsentieren vorführen zeigen presentation slideshow', run: startPresenting },
     { id: 'minimap', label: minimap ? t('minimap.hide') : t('minimap.show'), shortcut: '⇧⌘M', keywords: 'übersicht übersichtskarte minimap overview karte', run: () => setMinimap(!minimap) },
@@ -1924,6 +1980,7 @@ export default function App() {
         <div className="group">
           {button('frame', 'toolbar.frame', addFrame, !selection.nodes.length, true)}
           {button('plus', 'toolbar.quick', () => setQuickOpen(true), sheet.kind !== 'mindmap', true)}
+          {button('table', 'toolbar.table', () => insertTable(), false, true)}
           <button
             className={`tool ${view === 'outline' ? 'on' : ''}`}
             title={t('toolbar.outline')}
@@ -2209,21 +2266,31 @@ export default function App() {
             }}
           />
         )}
-        {sheet && catalog && notationOf(sheet) && (
+        {sheet && catalog && present === null && (
           <NotationPanel
+            key={sheet.id}
             sheet={sheet}
             catalog={catalog.notation}
             selectedNode={selection.nodes.length === 1 ? selection.nodes[0] : null}
             selectedEdge={selection.edges.length === 1 && !selection.nodes.length ? selection.edges[0] : null}
             problems={problems}
-            onAdd={(info) => placeElement(info)}
+            onOpenChange={(open) => {
+              if (sheet.kind !== 'mindmap') return
+              setElementsOpenOn(open ? sheet.id : null)
+              // Make room: the map moves beside the palette.
+              if (open) setFitPending(true)
+            }}
+            onAdd={(info) => (sheet.kind === 'mindmap' && focused && !info.container ? addElementTopic(info, focused) : placeElement(info))}
             onDrop={(info, x, y) => {
               const r = stageRef.current?.getBoundingClientRect()
               if (!r || x < r.left || x > r.right || y < r.top || y > r.bottom) return
               placeElement(info, toWorld(viewport, { x: x - r.left, y: y - r.top }))
             }}
             onNodeKind={(node, info) =>
-              exec({
+              // Back to a plain topic: the type and the fixed size go.
+              !info
+                ? exec({ type: 'batch', commands: [{ type: 'set_node_kind', sheet: sheet.id, node, kind: null }, { type: 'set_node_size', sheet: sheet.id, node, size: null }] })
+                : exec({
                 type: 'batch',
                 commands: [
                   { type: 'set_node_kind', sheet: sheet.id, node, kind: info.kind },

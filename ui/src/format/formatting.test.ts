@@ -13,7 +13,7 @@ const node = (id: string, style = {}, template: string | null = null) => ({
   people: [], owners: [],
   links: [],
   attachments: [],
-  spans: [], note: '', tags: [],
+  spans: [], note: '', table: null, tags: [],
   template,
   style,
 })

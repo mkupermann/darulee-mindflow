@@ -6,7 +6,7 @@ use ts_rs::TS;
 
 use crate::model::{
     Anchor, Attachment, AttachmentId, Document, Edge, EdgeId, Frame, FrameId, LayoutKind, Link,
-    LinkId, Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Task, Template,
+    LinkId, Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Table, Task, Template,
 };
 use crate::spans;
 use crate::style::{ShapeKind, SpanStyle, Style, TextSpan};
@@ -321,6 +321,12 @@ pub enum Command {
         node: NodeId,
         note: String,
     },
+    /// Gives the node a table, replaces it, or (`None`) removes it.
+    SetTable {
+        sheet: SheetId,
+        node: NodeId,
+        table: Option<Table>,
+    },
     /// Replaces the keywords; they are trimmed and must be unique and non-empty.
     SetTags {
         sheet: SheetId,
@@ -474,6 +480,7 @@ impl Command {
             | SetNodeSize { sheet, .. }
             | SetEdgeEnds { sheet, .. }
             | SetNote { sheet, .. }
+            | SetTable { sheet, .. }
             | SetTags { sheet, .. }
             | AddFrame { sheet, .. }
             | UpdateFrame { sheet, .. }
@@ -1165,6 +1172,17 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 note: std::mem::replace(&mut n.note, note),
             })
         }
+        SetTable { node, table, .. } => {
+            if let Some(t) = &table {
+                validate_table(t)?;
+            }
+            let n = node_mut(sheet, node)?;
+            Ok(SetTable {
+                sheet: sheet_id,
+                node,
+                table: std::mem::replace(&mut n.table, table),
+            })
+        }
         SetTags { node, tags, .. } => {
             validate_tags(&tags)?;
             let n = node_mut(sheet, node)?;
@@ -1371,6 +1389,27 @@ fn validate_people(list: &[PersonId], people: &People) -> CommandResult<()> {
     Ok(())
 }
 
+fn validate_table(table: &Table) -> CommandResult<()> {
+    let columns = table.columns();
+    let sized = (1..=Table::MAX_ROWS).contains(&table.rows.len())
+        && (1..=Table::MAX_COLUMNS).contains(&columns);
+    if !sized {
+        return Err(CommandError::InvalidValue(
+            "a table has 1 to 100 rows and 1 to 20 columns",
+        ));
+    }
+    if table.rows.iter().any(|r| r.len() != columns) {
+        return Err(CommandError::InvalidValue(
+            "every table row needs the same number of cells",
+        ));
+    }
+    let too_long = |c: &String| c.chars().count() > Table::MAX_CELL_CHARS;
+    if table.rows.iter().flatten().any(too_long) {
+        return Err(CommandError::InvalidValue("a table cell is too long"));
+    }
+    Ok(())
+}
+
 fn validate_task(task: &Task, people: &People) -> CommandResult<()> {
     if task.priority.is_some_and(|p| !(1..=9).contains(&p)) {
         return Err(CommandError::InvalidValue("priority must be 1 to 9"));
@@ -1443,6 +1482,9 @@ fn validate_node_content(node: &Node, refs: &Refs) -> CommandResult<()> {
     }
     validate_people(&node.people, people)?;
     validate_people(&node.owners, people)?;
+    if let Some(t) = &node.table {
+        validate_table(t)?;
+    }
     if let Some(t) = &node.task {
         validate_task(t, people)?;
     }

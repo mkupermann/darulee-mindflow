@@ -52,6 +52,7 @@ enum Op {
     Pin(u8, bool),
     Reconnect(u8, u8, u8),
     SetNote(u8, String),
+    SetTable(u8, Option<(u8, u8)>),
     SetTags(u8, Vec<String>),
     Frame(u8, u8, u8),
     Batch(Vec<Op>),
@@ -92,6 +93,7 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (any::<u8>(), any::<bool>()).prop_map(|(n, p)| Op::Pin(n, p)),
         1 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(e, a, b)| Op::Reconnect(e, a, b)),
         1 => (any::<u8>(), "[a-z#* \n]{0,12}").prop_map(|(n, t)| Op::SetNote(n, t)),
+        1 => (any::<u8>(), proptest::option::of((any::<u8>(), any::<u8>()))).prop_map(|(n, t)| Op::SetTable(n, t)),
         1 => (any::<u8>(), proptest::collection::vec("[a-c ]{0,2}", 0..3)).prop_map(|(n, t)| Op::SetTags(n, t)),
         2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(k, a, b)| Op::Frame(k, a, b)),
     ];
@@ -403,6 +405,13 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
             sheet: s,
             node: node(*n),
             note: t.clone(),
+        },
+        // Sizes run past the limits on purpose: refused commands must leave no trace.
+        Op::SetTable(n, size) => Command::SetTable {
+            sheet: s,
+            node: node(*n),
+            table: size
+                .map(|(r, c)| Table::new(usize::from(r % 4), usize::from(c % 24), r % 2 == 0)),
         },
         // Untrimmed, empty or duplicate tags are rejected on purpose.
         Op::SetTags(n, t) => Command::SetTags {

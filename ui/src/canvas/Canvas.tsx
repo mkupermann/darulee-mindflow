@@ -483,6 +483,9 @@ export function Canvas(props: Props) {
     const under = document.elementsFromPoint(e.clientX, e.clientY)
     if (under.some((el) => el.closest('.overlay'))) return
     const attr = (name: string) => under.map((el) => el.closest(`[${name}]`)?.getAttribute(name)).find(Boolean)
+    // A double-click on a table opens its cells in the sidebar; elsewhere on the topic it edits the title.
+    const tableId = attr('data-table')
+    if (tableId) return props.onOpenDetails(tableId, 'table')
     const nodeId = attr('data-node')
     if (nodeId) return props.onEditNode(nodeId)
     const edgeId = attr('data-edge')

@@ -5,7 +5,7 @@ import { reparentOnly } from './ops'
 
 const node = (id: string, parent: string | null, children: string[], x: number, y: number) => ({
   id, parent, children, text: id, position: { x, y }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {}, task: null, people: [], owners: [], links: [], attachments: [],
-  spans: [], note: '', tags: [], template: null, style: {},
+  spans: [], note: '', table: null, tags: [], template: null, style: {},
 })
 
 /** root with children a (y=-50), b (y=0), c (y=50) to the right, d (y=0) to the left */

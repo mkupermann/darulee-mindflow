@@ -546,6 +546,81 @@ fn person_in_use_cannot_be_removed_alone() {
 }
 
 #[test]
+fn a_table_can_be_set_replaced_and_removed() {
+    let table = Table {
+        header: true,
+        rows: vec![
+            vec!["Phase".into(), "Termin".into()],
+            vec!["Konzept".into(), "31.01.".into()],
+        ],
+    };
+    let d = rich_roundtrip(Command::SetTable {
+        sheet: sid(S),
+        node: nid(1),
+        table: Some(table.clone()),
+    });
+    assert_eq!(d.sheets[0].nodes[&nid(1)].table.as_ref(), Some(&table));
+
+    // Replacing and removing are undone exactly, too.
+    let mut doc = d;
+    let grown = Table {
+        header: false,
+        rows: vec![vec!["a".into(), "b".into(), "c".into()]],
+    };
+    let undo_replace = apply(
+        &mut doc,
+        Command::SetTable {
+            sheet: sid(S),
+            node: nid(1),
+            table: Some(grown),
+        },
+    )
+    .unwrap();
+    let undo_remove = apply(
+        &mut doc,
+        Command::SetTable {
+            sheet: sid(S),
+            node: nid(1),
+            table: None,
+        },
+    )
+    .unwrap();
+    assert!(doc.sheets[0].nodes[&nid(1)].table.is_none());
+    apply(&mut doc, undo_remove).unwrap();
+    apply(&mut doc, undo_replace).unwrap();
+    assert_eq!(doc.sheets[0].nodes[&nid(1)].table.as_ref(), Some(&table));
+
+    // Ragged, empty or oversized tables are refused and change nothing.
+    for bad in [
+        Table {
+            header: false,
+            rows: vec![],
+        },
+        Table {
+            header: false,
+            rows: vec![vec![]],
+        },
+        Table {
+            header: false,
+            rows: vec![vec!["a".into(), "b".into()], vec!["c".into()]],
+        },
+        Table::new(Table::MAX_ROWS + 1, 1, false),
+        Table::new(1, Table::MAX_COLUMNS + 1, false),
+        Table {
+            header: false,
+            rows: vec![vec!["x".repeat(Table::MAX_CELL_CHARS + 1)]],
+        },
+    ] {
+        let err = rich_rejected(Command::SetTable {
+            sheet: sid(S),
+            node: nid(1),
+            table: Some(bad),
+        });
+        assert!(matches!(err, CommandError::InvalidValue(_)));
+    }
+}
+
+#[test]
 fn people_can_be_responsible_for_topics() {
     // Setting and clearing who is responsible, each undone exactly.
     let d = rich_roundtrip(Command::SetNodeOwners {

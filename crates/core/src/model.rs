@@ -323,6 +323,9 @@ pub struct Node {
     /// Longer notes in Markdown.
     #[serde(default)]
     pub note: String,
+    /// A table shown in the node, below its text (which serves as the title).
+    #[serde(default)]
+    pub table: Option<Table>,
     /// Keywords, trimmed, without duplicates.
     #[serde(default)]
     pub tags: Vec<String>,
@@ -361,6 +364,7 @@ impl Node {
             attachments: Vec::new(),
             spans: Vec::new(),
             note: String::new(),
+            table: None,
             tags: Vec::new(),
             template: None,
             style: Style::default(),
@@ -389,6 +393,33 @@ pub enum TaskStatus {
     Blocked,
     Done,
     Cancelled,
+}
+
+/// A small table of plain text cells. Every row has the same number of cells.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Table {
+    /// The first row holds the column titles.
+    pub header: bool,
+    pub rows: Vec<Vec<String>>,
+}
+
+impl Table {
+    pub const MAX_ROWS: usize = 100;
+    pub const MAX_COLUMNS: usize = 20;
+    pub const MAX_CELL_CHARS: usize = 2000;
+
+    /// An empty table of the given size, at least 1 × 1.
+    pub fn new(rows: usize, columns: usize, header: bool) -> Self {
+        Self {
+            header,
+            rows: vec![vec![String::new(); columns.max(1)]; rows.max(1)],
+        }
+    }
+
+    pub fn columns(&self) -> usize {
+        self.rows.first().map_or(0, Vec::len)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]

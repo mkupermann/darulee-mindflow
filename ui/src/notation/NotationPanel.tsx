@@ -15,23 +15,29 @@ interface Props {
   selectedEdge: string | null
   problems: Problem[]
   onAdd: (info: ElementInfo) => void
+  /** The palette was opened or closed. */
+  onOpenChange?: (open: boolean) => void
   /** An element was dragged out of the palette and released at this point of the window. */
   onDrop: (info: ElementInfo, clientX: number, clientY: number) => void
-  onNodeKind: (node: string, info: ElementInfo) => void
+  /** Gives a node a type; null makes it a plain topic again (mind maps only). */
+  onNodeKind: (node: string, info: ElementInfo | null) => void
   onEdgeKind: (edge: string, kind: string) => void
   onShowProblem: (p: Problem) => void
 }
 
 /** Palette of the sheet's notation, type of the selection, and rule hints. */
-export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, problems, onAdd, onDrop, onNodeKind, onEdgeKind, onShowProblem }: Props) {
-  const notation = notationOf(sheet)
+export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, problems, onAdd, onOpenChange, onDrop, onNodeKind, onEdgeKind, onShowProblem }: Props) {
+  // Diagram sheets have one notation. A mind map can use elements of both:
+  // there the palette starts closed and offers the choice.
+  const own = notationOf(sheet)
+  const [chosen, setChosen] = useState<'bpmn' | 'archimate'>(() => (localStorage.getItem('mindmapNotation') === 'archimate' ? 'archimate' : 'bpmn'))
+  const notation = own ?? chosen
   const [filter, setFilter] = useState('')
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(own !== null)
   // Dragging an element out of the palette: a ghost follows the pointer.
   const [ghost, setGhost] = useState<{ info: ElementInfo; x: number; y: number } | null>(null)
   const drag = useRef<{ info: ElementInfo; x: number; y: number; moved: boolean } | null>(null)
   const panel = useRef<HTMLElement>(null)
-  if (!notation) return null
   const elements = catalog.elements.filter((e) => e.notation === notation)
   const relations = catalog.relations.filter((r) => r.notation === notation)
   const q = filter.trim().toLowerCase()
@@ -43,9 +49,28 @@ export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, prob
   return (
     <aside ref={panel} className={`notation-panel overlay ${open ? '' : 'closed'}`} aria-label={t('notation.palette')} onPointerDown={(e) => e.stopPropagation()} onDoubleClick={(e) => e.stopPropagation()} onWheel={(e) => e.stopPropagation()}>
       <header>
-        <button className="mini" aria-expanded={open} onClick={() => setOpen(!open)} title={t('notation.palette')}>
-          {notation === 'bpmn' ? 'BPMN' : 'ArchiMate'} {open ? '▾' : '▸'}
+        <button className="mini" aria-expanded={open} onClick={() => (setOpen(!open), onOpenChange?.(!open))} title={own ? t('notation.palette') : t('notation.paletteMindmap')}>
+          {own ? (notation === 'bpmn' ? 'BPMN' : 'ArchiMate') : t('notation.palette')} {open ? '▾' : '▸'}
         </button>
+        {!own && open && (
+          <div className="segmented" role="radiogroup" aria-label={t('notation.which')}>
+            {(['bpmn', 'archimate'] as const).map((n) => (
+              <button
+                key={n}
+                role="radio"
+                aria-checked={notation === n}
+                className={notation === n ? 'on' : ''}
+                onClick={() => {
+                  localStorage.setItem('mindmapNotation', n)
+                  setChosen(n)
+                  setFilter('')
+                }}
+              >
+                {n === 'bpmn' ? 'BPMN' : 'ArchiMate'}
+              </button>
+            ))}
+          </div>
+        )}
         {problems.length > 0 && (
           <span className="problem-count" title={t('notation.problems')}>
             ⚠ {problems.length}
@@ -60,14 +85,20 @@ export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, prob
               <Select<string> label={t('notation.relation')} value={edge.kind ?? ''} options={relations.map((r) => ({ value: r.kind, label: labelOf(r) }))} onChange={(k) => onEdgeKind(edge.id, k)} />
             </label>
           )}
-          {node?.kind && (
+          {node && (node.kind || !own) && (
             <label className="notation-kind">
               <span>{t('notation.type')}</span>
               <Select<string>
                 label={t('notation.type')}
-                value={node.kind}
-                options={elements.map((e) => ({ value: e.kind, label: labelOf(e) }))}
+                value={node.kind ?? ''}
+                options={[
+                  // On a mind map a topic may have no type, and may keep a type of the other notation.
+                  ...(own ? [] : [{ value: '', label: t('notation.plainTopic') }]),
+                  ...(node.kind && !elements.some((e) => e.kind === node.kind) ? catalog.elements.filter((e) => e.kind === node.kind).map((e) => ({ value: e.kind, label: labelOf(e) })) : []),
+                  ...elements.map((e) => ({ value: e.kind, label: labelOf(e) })),
+                ]}
                 onChange={(k) => {
+                  if (!k) return onNodeKind(node.id, null)
                   const info = elements.find((e) => e.kind === k)
                   if (info) onNodeKind(node.id, info)
                 }}
@@ -85,7 +116,7 @@ export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, prob
                     <button
                       key={e.kind}
                       className="notation-item"
-                      title={t('notation.addHint')}
+                      title={own ? t('notation.addHint') : t('notation.addHintMindmap')}
                       onClick={(ev) => {
                         // A drag ends with a click on the same button; only a real click adds in place.
                         if (drag.current?.moved) ev.preventDefault()

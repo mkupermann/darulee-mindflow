@@ -7,6 +7,7 @@ import type { PersonId } from "./PersonId";
 import type { Point } from "./Point";
 import type { Review } from "./Review";
 import type { Style } from "./Style";
+import type { Table } from "./Table";
 import type { Task } from "./Task";
 import type { TextSpan } from "./TextSpan";
 
@@ -70,6 +71,10 @@ spans: Array<TextSpan>,
  * Longer notes in Markdown.
  */
 note: string, 
+/**
+ * A table shown in the node, below its text (which serves as the title).
+ */
+table: Table | null, 
 /**
  * Keywords, trimmed, without duplicates.
  */

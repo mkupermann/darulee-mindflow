@@ -458,6 +458,12 @@ fn write_topic(
         if !n.owners.is_empty() {
             let _ = writeln!(out, "{pad}responsible: {}", names(doc, &n.owners));
         }
+        if let Some(t) = &n.table {
+            let _ = writeln!(out, "{pad}table ({} x {}):", t.rows.len(), t.columns());
+            for row in &t.rows {
+                let _ = writeln!(out, "{pad}  | {} |", row.join(" | "));
+            }
+        }
         if !n.people.is_empty() {
             let _ = writeln!(out, "{pad}people: {}", names(doc, &n.people));
         }

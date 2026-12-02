@@ -3392,3 +3392,43 @@ summary:focus-visible,
   user-select: text;
   -webkit-user-select: text;
 }
+
+/* Table editor in the sidebar */
+.table-grid {
+  display: grid;
+  gap: 0;
+  margin: 6px 0;
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.table-grid input {
+  min-width: 0;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.table-grid input.head {
+  background: var(--bg);
+  font-weight: 650;
+}
+
+.table-grid input:focus {
+  outline: 2px solid var(--selection);
+  outline-offset: -2px;
+}
+
+.table-tools {
+  flex-wrap: wrap;
+  gap: 4px;
+}

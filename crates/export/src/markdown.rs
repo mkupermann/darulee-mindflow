@@ -298,8 +298,31 @@ impl Writer<'_> {
                 lines.push(format!("{bang}[{}](<{url}>)", inline(&a.file_name)));
             }
         }
+        // A table becomes a Markdown table. Its rows must follow each other
+        // without blank lines, so it is written as one block after the details.
+        let mut table_rows: Vec<String> = Vec::new();
+        if let Some(t) = &n.table {
+            // `inline` already escapes the pipe; a line break would end the row.
+            let cell = |s: &String| inline(s).replace('\n', " ");
+            let row = |cells: &[String]| {
+                format!(
+                    "| {} |",
+                    cells.iter().map(cell).collect::<Vec<_>>().join(" | ")
+                )
+            };
+            let columns = t.columns();
+            // Markdown needs a header line; without a heading row it stays blank.
+            let (head, body) = if t.header {
+                (t.rows[0].clone(), &t.rows[1..])
+            } else {
+                (vec![String::new(); columns], &t.rows[..])
+            };
+            table_rows.push(row(&head));
+            table_rows.push(format!("|{}", " --- |".repeat(columns)));
+            table_rows.extend(body.iter().map(|r| row(r)));
+        }
         let note = n.note.trim();
-        let any = !lines.is_empty() || (c.notes && !note.is_empty());
+        let any = !lines.is_empty() || !table_rows.is_empty() || (c.notes && !note.is_empty());
         if !any {
             return;
         }
@@ -309,6 +332,12 @@ impl Writer<'_> {
         }
         for l in lines {
             self.line(&format!("{indent}{l}"));
+            self.out.push('\n');
+        }
+        if !table_rows.is_empty() {
+            for r in &table_rows {
+                self.line(&format!("{indent}{r}"));
+            }
             self.out.push('\n');
         }
         if c.notes && !note.is_empty() {

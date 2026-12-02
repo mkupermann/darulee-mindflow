@@ -121,6 +121,47 @@ fn markdown_outline_with_details() {
 }
 
 #[test]
+fn markdown_shows_a_table_as_a_table() {
+    let (mut doc, sid, a) = sample();
+    doc.sheets[0].nodes.get_mut(&a).unwrap().table = Some(Table {
+        header: true,
+        rows: vec![
+            vec!["Posten".into(), "Betrag".into()],
+            vec!["Personal | fest".into(), "120.000 €".into()],
+        ],
+    });
+    let content = ExportContent::default();
+    let export = |doc: &Document| {
+        markdown(
+            doc,
+            &MarkdownOptions {
+                sheets: &[sid],
+                branch: Some(a),
+                content: &content,
+                asset_dir: "x",
+                locale: "de",
+            },
+        )
+        .0
+    };
+    let md = export(&doc);
+    println!("{md}");
+    assert!(md.contains("| Posten | Betrag |\n| --- | --- |\n| Personal \\| fest | 120.000 € |"));
+
+    // Without a heading row the table still needs a (blank) header line to be a table.
+    doc.sheets[0]
+        .nodes
+        .get_mut(&a)
+        .unwrap()
+        .table
+        .as_mut()
+        .unwrap()
+        .header = false;
+    let md = export(&doc);
+    assert!(md.contains("|  |  |\n| --- | --- |\n| Posten | Betrag |\n| Personal"));
+}
+
+#[test]
 fn markdown_of_one_branch() {
     let (doc, sid, a) = sample();
     let content = ExportContent::default();

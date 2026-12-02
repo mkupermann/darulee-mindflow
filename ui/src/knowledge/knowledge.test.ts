@@ -9,7 +9,7 @@ import { responsibleFor } from './context'
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
   id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {}, task: null, people: [], owners: [], links: [],
-  attachments: [], spans: [], note: '', tags: [], template: null, style: {}, ...extra,
+  attachments: [], spans: [], note: '', table: null, tags: [], template: null, style: {}, ...extra,
 })
 
 const doc: Document = {

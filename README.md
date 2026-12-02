@@ -42,6 +42,8 @@ python3 scripts/ui_check.py /tmp/ui-check                            # Terminal 
 | Bereich wechseln (Leiste, Map, Seitenleiste) | F6, Esc zurück zur Map |
 | Alle Befehle / Hilfe mit allen Kürzeln | ⌘K / ? |
 | Sprache, Erscheinungsbild | ⌘K → „Sprache“ bzw. „Erscheinungsbild“ |
+| Tabelle einfügen | Knopf „Tabelle“, Rechtsklick oder ⌘K; Doppelklick auf die Tabelle öffnet ihre Zellen |
+| BPMN-/ArchiMate-Element in die Mindmap | „Elemente“ links oben auf der Fläche |
 
 ## Ablage: Datei, Projektordner, Projektdatei
 

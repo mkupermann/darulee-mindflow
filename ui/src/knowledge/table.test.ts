@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest'
+import { layoutTable } from '../canvas/scene'
+import { FALLBACK_STYLE } from '../canvas/scene'
+import { MAX_COLUMNS, MAX_ROWS, newTable, writeCells } from './table'
+
+const table = { header: true, rows: [['A', 'B'], ['1', '2']] }
+
+describe('writing table cells', () => {
+  it('changes one cell and leaves the rest', () => {
+    expect(writeCells(table, 1, 0, 'neu').rows).toEqual([['A', 'B'], ['neu', '2']])
+    expect(table.rows[1][0]).toBe('1')
+  })
+
+  it('fills a block pasted from a spreadsheet and grows the table to fit', () => {
+    const out = writeCells(table, 1, 1, 'x\ty\nz\tw\n')
+    expect(out.rows).toEqual([['A', 'B', ''], ['1', 'x', 'y'], ['', 'z', 'w']])
+    expect(out.header).toBe(true)
+  })
+
+  it('never grows past the limits', () => {
+    const wide = writeCells(table, 0, 0, Array.from({ length: 40 }, (_, i) => `c${i}`).join('\t'))
+    expect(wide.rows[0]).toHaveLength(MAX_COLUMNS)
+    const tall = writeCells(table, 0, 0, Array.from({ length: 300 }, (_, i) => `r${i}`).join('\n'))
+    expect(tall.rows).toHaveLength(MAX_ROWS)
+    expect(tall.rows.every((r) => r.length === 2)).toBe(true)
+  })
+
+  it('starts with a heading row and stays rectangular', () => {
+    const fresh = newTable()
+    expect(fresh.header).toBe(true)
+    expect(new Set(fresh.rows.map((r) => r.length)).size).toBe(1)
+  })
+})
+
+describe('laying out a table', () => {
+  const measure = (text: string) => text.length * 7
+
+  it('makes each column as wide as its longest cell', () => {
+    const l = layoutTable({ header: false, rows: [['kurz', 'ein längerer Text'], ['x', 'y']] }, FALLBACK_STYLE, measure)
+    expect(l.columns[1]).toBeGreaterThan(l.columns[0])
+    expect(l.w).toBe(l.columns[0] + l.columns[1])
+    expect(l.h).toBe(2 * l.rowH)
+  })
+
+  it('shortens very long cells instead of growing without limit', () => {
+    const l = layoutTable({ header: false, rows: [['wort '.repeat(200)]] }, FALLBACK_STYLE, measure)
+    expect(l.columns[0]).toBeLessThanOrEqual(240)
+    expect(l.rows[0][0].endsWith('…')).toBe(true)
+  })
+})

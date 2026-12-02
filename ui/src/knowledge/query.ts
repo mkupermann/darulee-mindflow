@@ -79,7 +79,7 @@ function addDays(iso: string, days: number): string {
 
 /** `responsible`: the people responsible for the node, own or inherited (defaults to its own). */
 export function matches(node: Node, q: Query, doc: Document, now = today(), responsible: string[] = node.owners): boolean {
-  const hay = normalize([node.text, node.note, ...node.tags, ...node.links.map((l) => l.title)].join('\n'))
+  const hay = normalize([node.text, node.note, ...node.tags, ...node.links.map((l) => l.title), ...(node.table?.rows.flat() ?? [])].join('\n'))
   if (!q.words.every((w) => hay.includes(w))) return false
   const tags = node.tags.map(normalize)
   if (!q.tags.every((t) => tags.some((x) => x.startsWith(t)))) return false

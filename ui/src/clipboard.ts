@@ -152,6 +152,7 @@ export function outlineToClip(items: OutlineItem[], newId: () => string): Clip |
     attachments: [],
     spans: [],
     note: '',
+    table: null,
     tags: [],
     template: null,
     style: {},

@@ -78,7 +78,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
   const showText = s.font_size * zoom >= 4
 
   // Content block (inside the shape, or the outside label box).
-  const { box, left: textLeft, top: textTop, areaW: textAreaW, rowMid, image } = textBox(n)
+  const { box, left: textLeft, top: textTop, areaW: textAreaW, rowMid, image, table: tableAt } = textBox(n)
   const bs = n.badgeSize
   const badgeY = rowMid - bs / 2
   // Neutral badges follow the text colour, so they stay readable on any theme.
@@ -127,6 +127,38 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           data-badge="attachments"
           style={{ cursor: 'zoom-in' }}
         />
+      )}
+
+      {n.table && tableAt && (
+        <g data-table={n.id} transform={`translate(${tableAt.x},${tableAt.y})`} style={{ cursor: 'cell' }}>
+          <rect width={n.table.w} height={n.table.h} fill={css(sheetColor)} fillOpacity={0.92} stroke={css(s.text_color)} strokeOpacity={0.55} strokeWidth={1} />
+          {n.table.header && <rect width={n.table.w} height={n.table.rowH} fill={css(s.text_color)} fillOpacity={0.1} />}
+          {n.table.rows.slice(1).map((_, i) => (
+            <line key={`r${i}`} x1={0} x2={n.table!.w} y1={(i + 1) * n.table!.rowH} y2={(i + 1) * n.table!.rowH} stroke={css(s.text_color)} strokeOpacity={i === 0 && n.table!.header ? 0.55 : 0.25} strokeWidth={1} />
+          ))}
+          {n.table.columns.slice(1).map((_, c) => {
+            const x = n.table!.columns.slice(0, c + 1).reduce((a, b) => a + b, 0)
+            return <line key={`c${c}`} y1={0} y2={n.table!.h} x1={x} x2={x} stroke={css(s.text_color)} strokeOpacity={0.25} strokeWidth={1} />
+          })}
+          {showText &&
+            n.table.rows.map((row, r) =>
+              row.map((cell, c) =>
+                cell ? (
+                  <text
+                    key={`${r}-${c}`}
+                    x={n.table!.columns.slice(0, c).reduce((a, b) => a + b, 0) + 8}
+                    y={r * n.table!.rowH + n.table!.rowH / 2 + n.table!.fontSize * 0.36}
+                    fontSize={n.table!.fontSize}
+                    fontFamily={fontStack(s.font_family)}
+                    fontWeight={n.table!.header && r === 0 ? 650 : 400}
+                    fill={luminance(sheetColor) < 0.45 ? '#ffffff' : '#1d2025'}
+                  >
+                    {cell}
+                  </text>
+                ) : null,
+              ),
+            )}
+        </g>
       )}
 
       {showText && !editing && s.icon && (

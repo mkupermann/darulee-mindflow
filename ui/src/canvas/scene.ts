@@ -101,6 +101,8 @@ export interface SceneNode {
   label: Rect | null
   /** First image attachment, shown above the text. */
   image: { asset: string; w: number; h: number } | null
+  /** The node's table, shown below the text. */
+  table: TableLayout | null
   descendants: number
   hidden: boolean
 }
@@ -176,8 +178,47 @@ export function fitStyle(node: Node, style: Full, measure: MeasureFn): Full {
   return { ...style, font_size: Math.floor(((style.font_size * room) / longest) * 10) / 10 }
 }
 
+/** A table laid out: column widths, row height and the cells as they are drawn. */
+export interface TableLayout {
+  header: boolean
+  columns: number[]
+  rowH: number
+  w: number
+  h: number
+  fontSize: number
+  /** Cell texts, shortened with an ellipsis where a column would get too wide. */
+  rows: string[][]
+}
+
+const TABLE_CELL_PAD = 8
+const TABLE_MAX_COLUMN = 240
+const TABLE_MIN_COLUMN = 36
+
+/** Columns as wide as their longest cell (up to a limit); cells are single lines. */
+export function layoutTable(table: NonNullable<Node['table']>, style: Full, measure: MeasureFn): TableLayout {
+  const fontSize = Math.max(9, Math.round(style.font_size * 0.86 * 10) / 10)
+  const font = (bold: boolean) => cssFont(style.font_family, fontSize, bold ? 650 : 400, false)
+  const count = table.rows[0]?.length ?? 0
+  const room = TABLE_MAX_COLUMN - 2 * TABLE_CELL_PAD
+  const fit = (text: string, bold: boolean) => {
+    const line = text.replace(/\s*\n\s*/g, ' ')
+    if (measure(line, font(bold)) <= room) return line
+    let cut = line
+    while (cut.length > 1 && measure(`${cut}…`, font(bold)) > room) cut = cut.slice(0, -1)
+    return `${cut.trimEnd()}…`
+  }
+  const rows = table.rows.map((r, i) => r.map((c) => fit(c, table.header && i === 0)))
+  const columns = Array.from({ length: count }, (_, c) =>
+    Math.ceil(Math.max(TABLE_MIN_COLUMN, ...rows.map((r, i) => measure(r[c] ?? '', font(table.header && i === 0)) + 2 * TABLE_CELL_PAD))),
+  )
+  const rowH = Math.ceil(fontSize * 1.9)
+  return { header: table.header, columns, rowH, w: columns.reduce((a, b) => a + b, 0), h: rowH * table.rows.length, fontSize, rows }
+}
+
 export function measureNode(node: Node, style: Full, measure: MeasureFn) {
-  const fixed = node.size ?? null
+  // A table sets the size of its node; a fixed size would cut it off.
+  const table = node.table ? layoutTable(node.table, style, measure) : null
+  const fixed = table ? null : (node.size ?? null)
   const banded = isBanded(node.kind)
   // Text of a fixed-size element wraps inside it; a pool's title runs along its side.
   const wrapAt = fixed && style.label_position === 'inside' ? Math.max(MIN_TEXT_WIDTH, (banded ? fixed.y : fixed.x) - 2 * style.padding_x) : style.max_text_width
@@ -192,8 +233,8 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn) {
   const picture = node.attachments.find((a) => a.kind === 'image')
   const image = picture ? { asset: picture.asset, ...thumbSize(picture.width, picture.height) } : null
   const content = {
-    w: Math.ceil(Math.max(style.padding_x * 2 + iconWidth + textW + badgeW(prefix.length) + badgeW(suffix.length), image ? image.w + 2 * style.padding_x : 0)),
-    h: Math.ceil(style.padding_y * 2 + Math.max(textH, badgeSize) + (image ? image.h + IMAGE_GAP : 0)),
+    w: Math.ceil(Math.max(style.padding_x * 2 + iconWidth + textW + badgeW(prefix.length) + badgeW(suffix.length), image ? image.w + 2 * style.padding_x : 0, table ? table.w + 2 * style.padding_x : 0)),
+    h: Math.ceil(style.padding_y * 2 + Math.max(textH, badgeSize) + (image ? image.h + IMAGE_GAP : 0) + (table ? table.h + IMAGE_GAP : 0)),
   }
 
   let shape = outerSize(style.shape, content.w, content.h)
@@ -228,10 +269,10 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn) {
       }[style.label_position]
       label = { ...pos, w: lw, h: lh }
     }
-    return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w: fixed.x, h: fixed.y, dy: 0, label, image }
+    return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w: fixed.x, h: fixed.y, dy: 0, label, image, table }
   }
   const w = Math.ceil(Math.max(shape.w, style.min_width))
-  return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h: Math.ceil(shape.h), dy: shape.dy, label, image }
+  return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h: Math.ceil(shape.h), dy: shape.dy, label, image, table }
 }
 
 /** Size a plain new topic with `text` would have with `style`. */
@@ -247,7 +288,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     people: [], owners: [],
     links: [],
     attachments: [],
-    spans: [], note: '', tags: [],
+    spans: [], note: '', table: null, tags: [],
     template: null,
     style: {},
   }
@@ -314,8 +355,10 @@ export function textBox(n: SceneNode) {
   const textH = Math.max(1, n.text.lines.length) * n.lineHeight
   // An image sits at the top of the content block; the text row fills the rest.
   const imageH = n.image ? n.image.h + IMAGE_GAP : 0
+  // A table sits at the bottom of the content block.
+  const tableH = n.table ? n.table.h + IMAGE_GAP : 0
   const rowTop = box.y + imageH
-  const rowH = box.h - imageH
+  const rowH = box.h - imageH - tableH
   return {
     box,
     left: box.x + s.padding_x + n.iconWidth + prefixW,
@@ -325,6 +368,7 @@ export function textBox(n: SceneNode) {
     /** Vertical centre of the text row, for badges and the icon. */
     rowMid: rowTop + rowH / 2,
     image: n.image && { x: box.x + (box.w - n.image.w) / 2, y: box.y + s.padding_y, w: n.image.w, h: n.image.h },
+    table: n.table && { x: box.x + (box.w - n.table.w) / 2, y: box.y + box.h - s.padding_y - n.table.h },
   }
 }
 
