@@ -104,10 +104,20 @@
 - Neues Crate `crates/export` (resvg, krilla); Sitzung: Methode `export`.
 - Tests: Export-Crate 6, Sitzung +1, Vitest +5, Ende-zu-Ende +9 (insgesamt 107).
 
+### Umbenennung (2026-12-02)
+- „D'arulee MindMap“ in Fenster, Menü, Info, Dateidialog; Kennung `com.darulee.mindmap`.
+
+### MCP-Server (2026-12-02)
+- Assistenten (Claude, OpenCode, Claude Code …) lesen und bearbeiten die geöffnete Map: 13 Werkzeuge, jede Änderung ein Rückgängig-Schritt, erscheint sofort in der App.
+- Dialog „Assistenten verbinden (MCP)“ (⌘K): an/aus, nur lesen, Status, fertige Konfiguration zum Kopieren, neuer Schlüssel; Anzeige in der Blattleiste.
+- HTTP auf 127.0.0.1 mit Schlüssel und Origin-Prüfung; stdio-Brücke `--mcp-stdio`.
+- In der echten App geprüft: Schlüssel und Origin werden abgewiesen, `get_map` über HTTP, `add_topics` über die stdio-Brücke, die App ordnet danach neu an.
+- Tests: MCP-Crate 4, Ende-zu-Ende +7.
+
 ## Als Nächstes
-1. Umbenennung in „D'arulee MindMap“.
-2. MCP-Server in der App.
-3. Übrige Formate aus Meilenstein 8 (OPML, FreeMind, HTML, Import).
+1. Übrige Formate aus Meilenstein 8 (OPML, FreeMind, HTML, Import).
+2. Meilenstein 7 (BPMN, ArchiMate).
+3. Offene Usability-Befunde.
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -117,6 +127,7 @@
 - keine
 
 ## Nicht geprüft
+- MCP mit echtem Claude Desktop / OpenCode nicht verbunden (Protokoll über HTTP und stdio-Brücke von Hand geprüft). Unter Windows schreibt die Release-Version ohne Konsole; ob die stdio-Brücke dort mit Pipes funktioniert, ist ungetestet.
 - Export in der echten App (Sichern-Dialog von Tauri) nicht durchgeklickt; im Browser-Modus mit Pfadabfrage geprüft. PDF-Darstellung nur mit `pdftoppm` angesehen, nicht in Acrobat/Vorschau.
 - Export großer Karten (Grenze 16 384 px je Kante für PNG/JPG) nicht gemessen.
 - Aufnahme in der echten App (WKWebView): Bildschirmaufnahme per `getDisplayMedia` braucht neuere macOS-Versionen; die App meldet dann „wird hier nicht unterstützt“. Nur in Chromium mit simulierten Geräten geprüft; Bildschirmaufnahme gar nicht automatisch.

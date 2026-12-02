@@ -70,6 +70,15 @@ pub struct Session {
     /// Recordings in progress: chunks go straight to a temporary file, so a
     /// long recording does not pile up in memory on the UI side.
     recordings: HashMap<String, Recording>,
+    ui: UiContext,
+}
+
+/// What the user is looking at, reported by the UI (for assistants).
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct UiContext {
+    pub sheet: Option<SheetId>,
+    #[serde(default)]
+    pub selection: Vec<NodeId>,
 }
 
 struct Recording {
@@ -104,6 +113,7 @@ impl Session {
             path,
             saved_revision: 0,
             recordings: HashMap::new(),
+            ui: UiContext::default(),
         }
     }
 
@@ -136,6 +146,11 @@ impl Session {
         self.editor.document()
     }
 
+    /// Changes with every edit, undo and redo.
+    pub fn revision(&self) -> u64 {
+        self.editor.revision()
+    }
+
     pub fn state(&self) -> DocState {
         DocState {
             document: self.editor.document().clone(),
@@ -162,6 +177,10 @@ impl Session {
     /// Assets are not part of the undo history; unreferenced ones are dropped on save.
     pub fn add_asset(&mut self, bytes: Vec<u8>, extension: &str) -> String {
         self.package.add_asset(bytes, extension)
+    }
+
+    pub fn ui_context(&self) -> &UiContext {
+        &self.ui
     }
 
     /// Starts a recording; returns its id for [`Self::append_recording`].
@@ -439,6 +458,7 @@ pub fn catalog() -> AppCatalog {
 /// | `add_asset` | `{ data (base64), extension }` – returns `{ asset }` |
 /// | `save_asset` | `{ asset, path }` – writes the bytes to a file |
 /// | `export` | `{ format, path, svg?, pages?, scale?, quality?, sheets?, branch?, content?, locale? }` – returns `{ files }` |
+/// | `set_ui_context` | `{ sheet, selection }` – what the user looks at (for assistants) |
 /// | `begin_recording` | `{ extension }` – returns `{ id }` |
 /// | `append_recording` | `{ id, data (base64) }` |
 /// | `finish_recording` | `{ id }` – returns `{ asset, size }` |
@@ -460,6 +480,10 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             let p: ExportParams = params(p)?;
             let files = export(session, p)?;
             Ok(serde_json::json!({ "files": files }))
+        }
+        "set_ui_context" => {
+            session.ui = params(p)?;
+            Ok(Value::Null)
         }
         "begin_recording" => {
             let p: BeginRecordingParams = params(p)?;

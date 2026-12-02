@@ -9,7 +9,7 @@ import type { Point } from './generated/Point'
 /** True inside the Tauri app, false in a plain browser (dev server mode). */
 export const isTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
 
-const DEV_SERVER = import.meta.env.VITE_DEVSERVER_URL ?? 'http://127.0.0.1:5174/rpc'
+export const DEV_SERVER = import.meta.env.VITE_DEVSERVER_URL ?? 'http://127.0.0.1:5174/rpc'
 
 export class RpcError extends Error {
   readonly code: string
@@ -114,6 +114,8 @@ export const api = {
   cancelRecording: (id: string) => rpc<null>('cancel_recording', { id }),
   /** Writes an export file (see `export` in the session); returns the files written. */
   exportFile: (params: Record<string, unknown>) => rpc<{ files: string[] }>('export', params),
+  /** Tells the core what the user looks at, for assistants. */
+  setUiContext: (sheet: string | null, selection: string[]) => rpc<null>('set_ui_context', { sheet, selection }),
   saveAsset: (asset: string, path: string) => rpc<null>('save_asset', { asset, path }),
   open: (path: string) => rpc('open', { path }),
   save: (path?: string) => rpc('save', { path: path ?? null }),

@@ -13,7 +13,7 @@ npm --prefix ui run tauri dev   # App starten
 Oberfläche im Browser gegen den echten Kern (für Ansichtsprüfungen):
 
 ```sh
-cargo run -p mindmap-session --features devserver --bin devserver   # Terminal 1
+cargo run -p mindmap-mcp --features devserver --bin devserver   # Terminal 1
 npm --prefix ui run dev                                              # Terminal 2
 python3 scripts/ui_check.py /tmp/ui-check                            # Terminal 3: Prüfung + Bildschirmfotos
 ```
@@ -35,3 +35,7 @@ python3 scripts/ui_check.py /tmp/ui-check                            # Terminal 
 | Freies Thema | Doppelklick auf leere Fläche |
 | Umhängen | Thema auf anderes Thema ziehen |
 | Neu / Öffnen / Sichern | ⌘N / ⌘O / ⌘S (⇧⌘S Sichern unter) |
+
+## Assistenten (MCP)
+
+In der App: ⌘K → „Assistenten verbinden (MCP)“ → einschalten. Der Dialog zeigt die fertige Konfiguration für Claude Desktop (stdio-Brücke: App-Programm mit `--mcp-stdio`), OpenCode und Claude Code (HTTP mit Schlüssel). Der Server lauscht nur auf `127.0.0.1:47431`.

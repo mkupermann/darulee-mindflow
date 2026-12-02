@@ -1,0 +1,1037 @@
+//! The tools offered to assistants. Each returns text for the model; errors
+//! are explained so the model can correct its call.
+
+use std::fmt::Write;
+
+use mindmap_core::uuid::Uuid;
+use mindmap_core::{
+    Command, Document, Edge, EdgeId, LayoutKind, Node, NodeId, Person, PersonId, Point, Sheet,
+    SheetId, SheetKind, Task, TaskStatus,
+};
+use mindmap_session::Session;
+use serde_json::{Value, json};
+
+pub const INSTRUCTIONS: &str = "D'arulee MindMap: the document open in the app, with sheets of topics in a tree \
+(mind maps). Call get_map first to see topics and their ids; get_selection tells what the user has selected. \
+Every change is one undo step the user can take back with Cmd+Z, and appears in the app immediately. \
+Prefer add_topics with nested children to build several levels in one call.";
+
+pub struct Tool {
+    pub name: &'static str,
+    pub read_only: bool,
+    pub description: &'static str,
+    pub schema: fn() -> Value,
+    pub run: fn(&mut Session, &Value) -> Result<String, String>,
+}
+
+pub fn list(read_only: bool) -> Vec<Value> {
+    TOOLS
+        .iter()
+        .filter(|t| t.read_only || !read_only)
+        .map(|t| {
+            json!({
+                "name": t.name,
+                "description": t.description,
+                "inputSchema": (t.schema)(),
+                "annotations": { "readOnlyHint": t.read_only, "destructiveHint": t.name == "delete_topics" },
+            })
+        })
+        .collect()
+}
+
+pub fn find(name: &str) -> Option<&'static Tool> {
+    TOOLS.iter().find(|t| t.name == name)
+}
+
+static TOOLS: &[Tool] = &[
+    Tool {
+        name: "get_map",
+        read_only: true,
+        description: "Outline of one sheet (or all sheets) with topic ids, notes, tasks, tags, people, links and connections.",
+        schema: || {
+            obj(
+                json!({
+                    "sheet": { "type": "string", "description": "Sheet id or name; all sheets when omitted." },
+                    "details": { "type": "boolean", "description": "Include notes, tasks, tags, people, links (default true)." }
+                }),
+                &[],
+            )
+        },
+        run: get_map,
+    },
+    Tool {
+        name: "get_selection",
+        read_only: true,
+        description: "The sheet the user is looking at and the topics they have selected.",
+        schema: || obj(json!({}), &[]),
+        run: get_selection,
+    },
+    Tool {
+        name: "search",
+        read_only: true,
+        description: "Find topics whose text, note or tags contain the query (case-insensitive). Returns ids and paths.",
+        schema: || obj(json!({ "query": { "type": "string" } }), &["query"]),
+        run: search,
+    },
+    Tool {
+        name: "list_tasks",
+        read_only: true,
+        description: "All topics that are tasks, with status, dates, priority and assignees.",
+        schema: || {
+            obj(
+                json!({ "status": { "type": "string", "enum": STATUSES, "description": "Only tasks with this status." } }),
+                &[],
+            )
+        },
+        run: list_tasks,
+    },
+    Tool {
+        name: "export_markdown",
+        read_only: true,
+        description: "The map as a Markdown outline (headings and lists) with notes and details.",
+        schema: || {
+            obj(
+                json!({
+                    "sheet": { "type": "string", "description": "Sheet id or name; all sheets when omitted." },
+                    "branch": { "type": "string", "description": "Only this topic and its subtree." }
+                }),
+                &[],
+            )
+        },
+        run: export_markdown,
+    },
+    Tool {
+        name: "add_topics",
+        read_only: false,
+        description: "Add topics (with nested children) under a parent topic, in one undo step. Returns the new ids.",
+        schema: || {
+            obj(json!({
+                "parent": { "type": "string", "description": "Id of the parent topic." },
+                "topics": { "type": "array", "items": { "$ref": "#/$defs/topic" } },
+                "index": { "type": "integer", "minimum": 0, "description": "Position among the siblings; at the end when omitted." }
+            }), &["parent", "topics"])
+            .as_object()
+            .cloned()
+            .map(|mut o| {
+                o.insert("$defs".into(), json!({ "topic": {
+                    "type": "object",
+                    "properties": {
+                        "text": { "type": "string" },
+                        "note": { "type": "string", "description": "Markdown." },
+                        "tags": { "type": "array", "items": { "type": "string" } },
+                        "children": { "type": "array", "items": { "$ref": "#/$defs/topic" } }
+                    },
+                    "required": ["text"]
+                }}));
+                Value::Object(o)
+            })
+            .unwrap_or_default()
+        },
+        run: add_topics,
+    },
+    Tool {
+        name: "update_topic",
+        read_only: false,
+        description: "Change a topic's text, note, tags, people or task. Only the given fields change. task: null removes the task.",
+        schema: || {
+            obj(
+                json!({
+                    "id": { "type": "string" },
+                    "text": { "type": "string" },
+                    "note": { "type": "string", "description": "Markdown; replaces the note." },
+                    "tags": { "type": "array", "items": { "type": "string" }, "description": "Replaces the tags." },
+                    "people": { "type": "array", "items": { "type": "string" }, "description": "Names; unknown people are created." },
+                    "task": {
+                        "type": ["object", "null"],
+                        "properties": {
+                            "status": { "type": "string", "enum": STATUSES },
+                            "start": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
+                            "due": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
+                            "priority": { "type": ["integer", "null"], "minimum": 1, "maximum": 9 },
+                            "progress": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+                            "assignees": { "type": "array", "items": { "type": "string" }, "description": "Names." }
+                        }
+                    }
+                }),
+                &["id"],
+            )
+        },
+        run: update_topic,
+    },
+    Tool {
+        name: "move_topic",
+        read_only: false,
+        description: "Move a topic (with its subtree) under another parent.",
+        schema: || {
+            obj(
+                json!({
+                    "id": { "type": "string" },
+                    "parent": { "type": "string", "description": "New parent topic id (same sheet)." },
+                    "index": { "type": "integer", "minimum": 0 }
+                }),
+                &["id", "parent"],
+            )
+        },
+        run: move_topic,
+    },
+    Tool {
+        name: "delete_topics",
+        read_only: false,
+        description: "Delete topics with their subtrees (one undo step).",
+        schema: || {
+            obj(
+                json!({ "ids": { "type": "array", "items": { "type": "string" } } }),
+                &["ids"],
+            )
+        },
+        run: delete_topics,
+    },
+    Tool {
+        name: "connect_topics",
+        read_only: false,
+        description: "Draw a connection line (cross-link) between two topics on the same sheet.",
+        schema: || {
+            obj(
+                json!({ "from": { "type": "string" }, "to": { "type": "string" }, "label": { "type": "string" } }),
+                &["from", "to"],
+            )
+        },
+        run: connect_topics,
+    },
+    Tool {
+        name: "set_layout",
+        read_only: false,
+        description: "Arrangement of a sheet.",
+        schema: || {
+            obj(
+                json!({
+                    "sheet": { "type": "string", "description": "Sheet id or name; the sheet the user looks at when omitted." },
+                    "layout": { "type": "string", "enum": ["mindmap", "radial", "tree_right", "tree_down", "org_chart", "fishbone", "timeline", "free"] }
+                }),
+                &["layout"],
+            )
+        },
+        run: set_layout,
+    },
+    Tool {
+        name: "add_sheet",
+        read_only: false,
+        description: "A new mind map sheet with a central topic. Returns the ids.",
+        schema: || {
+            obj(
+                json!({ "name": { "type": "string" }, "central_topic": { "type": "string" } }),
+                &["name", "central_topic"],
+            )
+        },
+        run: add_sheet,
+    },
+    Tool {
+        name: "undo",
+        read_only: false,
+        description: "Take back the last change (by anyone, like Cmd+Z in the app).",
+        schema: || obj(json!({}), &[]),
+        run: undo,
+    },
+];
+
+const STATUSES: [&str; 5] = ["open", "in_progress", "blocked", "done", "cancelled"];
+
+fn obj(properties: Value, required: &[&str]) -> Value {
+    json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
+}
+
+// ---------- helpers ----------
+
+fn arg_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+fn need_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+    arg_str(args, key).ok_or_else(|| format!("missing argument '{key}'"))
+}
+
+fn parse_uuid(s: &str) -> Option<Uuid> {
+    Uuid::parse_str(s.trim()).ok()
+}
+
+/// Sheet and node for a topic id, on any sheet.
+fn locate(doc: &Document, id: &str) -> Result<(SheetId, NodeId), String> {
+    let uuid = parse_uuid(id)
+        .ok_or_else(|| format!("'{id}' is not a topic id (use the ids from get_map)"))?;
+    let node = NodeId(uuid);
+    doc.sheets
+        .iter()
+        .find(|s| s.nodes.contains_key(&node))
+        .map(|s| (s.id, node))
+        .ok_or_else(|| format!("no topic with id {id}"))
+}
+
+fn sheet_by<'a>(doc: &'a Document, key: &str) -> Result<&'a Sheet, String> {
+    let k = key.trim();
+    doc.sheets
+        .iter()
+        .find(|s| parse_uuid(k).is_some_and(|u| s.id.0 == u) || s.name.eq_ignore_ascii_case(k))
+        .ok_or_else(|| {
+            format!(
+                "no sheet '{key}'; sheets: {}",
+                doc.sheets
+                    .iter()
+                    .map(|s| format!("\"{}\"", s.name))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            )
+        })
+}
+
+/// The named sheet, else the one the user looks at, else the first.
+fn sheet_or_current<'a>(session: &'a Session, args: &Value) -> Result<&'a Sheet, String> {
+    let doc = session.document();
+    match arg_str(args, "sheet") {
+        Some(k) => sheet_by(doc, k),
+        None => Ok(session
+            .ui_context()
+            .sheet
+            .and_then(|id| doc.sheets.iter().find(|s| s.id == id))
+            .unwrap_or(&doc.sheets[0])),
+    }
+}
+
+fn run(session: &mut Session, command: Command) -> Result<(), String> {
+    session.execute(command, None).map_err(|e| e.message)
+}
+
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn names(doc: &Document, ids: &[PersonId]) -> String {
+    ids.iter()
+        .filter_map(|id| doc.people.get(id))
+        .map(|p| p.name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn status_name(s: TaskStatus) -> &'static str {
+    STATUSES[s as usize]
+}
+
+fn task_line(doc: &Document, t: &Task) -> String {
+    let mut parts = vec![status_name(t.status).to_string()];
+    if let Some(d) = &t.start {
+        parts.push(format!("start {d}"));
+    }
+    if let Some(d) = &t.due {
+        parts.push(format!("due {d}"));
+    }
+    if let Some(p) = t.priority {
+        parts.push(format!("priority {p}"));
+    }
+    if let Some(p) = t.progress {
+        parts.push(format!("{p}% done"));
+    }
+    if !t.assignees.is_empty() {
+        parts.push(format!("assignees {}", names(doc, &t.assignees)));
+    }
+    parts.join(", ")
+}
+
+/// "Root › Main › Topic"
+fn path(sheet: &Sheet, id: NodeId) -> String {
+    let mut parts = Vec::new();
+    let mut cur = Some(id);
+    while let Some(c) = cur {
+        let Some(n) = sheet.nodes.get(&c) else { break };
+        parts.push(one_line(&n.text));
+        cur = n.parent;
+    }
+    parts.reverse();
+    parts.join(" › ")
+}
+
+fn layout_name(l: LayoutKind) -> String {
+    serde_json::to_value(l)
+        .ok()
+        .and_then(|v| v.as_str().map(str::to_owned))
+        .unwrap_or_default()
+}
+
+// ---------- reading ----------
+
+fn write_topic(
+    out: &mut String,
+    doc: &Document,
+    sheet: &Sheet,
+    id: NodeId,
+    depth: usize,
+    details: bool,
+) {
+    let Some(n) = sheet.nodes.get(&id) else {
+        return;
+    };
+    let pad = "  ".repeat(depth);
+    let _ = writeln!(
+        out,
+        "{pad}- {} [id: {}]{}",
+        one_line(&n.text),
+        n.id.0,
+        if n.collapsed { " (collapsed)" } else { "" }
+    );
+    if details {
+        let pad = format!("{pad}    ");
+        if let Some(t) = &n.task {
+            let _ = writeln!(out, "{pad}task: {}", task_line(doc, t));
+        }
+        if !n.tags.is_empty() {
+            let _ = writeln!(out, "{pad}tags: {}", n.tags.join(", "));
+        }
+        if !n.people.is_empty() {
+            let _ = writeln!(out, "{pad}people: {}", names(doc, &n.people));
+        }
+        for l in &n.links {
+            let target = match &l.target {
+                mindmap_core::LinkTarget::Url { url } => url.clone(),
+                mindmap_core::LinkTarget::Node { node, .. } => format!("topic {}", node.0),
+                mindmap_core::LinkTarget::Sheet { sheet } => format!("sheet {}", sheet.0),
+            };
+            let _ = writeln!(
+                out,
+                "{pad}link: {}{target}",
+                if l.title.is_empty() {
+                    String::new()
+                } else {
+                    format!("{} → ", l.title)
+                }
+            );
+        }
+        if !n.attachments.is_empty() {
+            let files: Vec<&str> = n.attachments.iter().map(|a| a.file_name.as_str()).collect();
+            let _ = writeln!(out, "{pad}attachments: {}", files.join(", "));
+        }
+        let note = n.note.trim();
+        if !note.is_empty() {
+            let short: String = note.chars().take(600).collect();
+            let more = if note.chars().count() > 600 {
+                " …"
+            } else {
+                ""
+            };
+            let _ = writeln!(
+                out,
+                "{pad}note: {}{more}",
+                short.replace('\n', &format!("\n{pad}      "))
+            );
+        }
+    }
+    for &c in &n.children {
+        write_topic(out, doc, sheet, c, depth + 1, details);
+    }
+}
+
+fn write_sheet(out: &mut String, doc: &Document, sheet: &Sheet, details: bool) {
+    let _ = writeln!(
+        out,
+        "## Sheet \"{}\" [id: {}, layout: {}]",
+        sheet.name,
+        sheet.id.0,
+        layout_name(sheet.layout)
+    );
+    for &r in &sheet.roots {
+        write_topic(out, doc, sheet, r, 0, details);
+    }
+    if !sheet.edges.is_empty() {
+        let _ = writeln!(out, "Connections:");
+        for e in sheet.edges.values() {
+            let name = |id: NodeId| {
+                sheet
+                    .nodes
+                    .get(&id)
+                    .map(|n| one_line(&n.text))
+                    .unwrap_or_default()
+            };
+            let label = if e.label.is_empty() {
+                String::new()
+            } else {
+                format!(" ({})", e.label)
+            };
+            let _ = writeln!(out, "- {} → {}{label}", name(e.source), name(e.target));
+        }
+    }
+    out.push('\n');
+}
+
+fn get_map(session: &mut Session, args: &Value) -> Result<String, String> {
+    let doc = session.document();
+    let details = args.get("details").and_then(Value::as_bool).unwrap_or(true);
+    let mut out = String::new();
+    let title = if doc.title.trim().is_empty() {
+        "(untitled)"
+    } else {
+        doc.title.trim()
+    };
+    let _ = writeln!(out, "# Document \"{title}\"\n");
+    match arg_str(args, "sheet") {
+        Some(k) => write_sheet(&mut out, doc, sheet_by(doc, k)?, details),
+        None => doc
+            .sheets
+            .iter()
+            .for_each(|s| write_sheet(&mut out, doc, s, details)),
+    }
+    Ok(out)
+}
+
+fn get_selection(session: &mut Session, _: &Value) -> Result<String, String> {
+    let doc = session.document();
+    let ctx = session.ui_context();
+    let Some(sheet) = ctx
+        .sheet
+        .and_then(|id| doc.sheets.iter().find(|s| s.id == id))
+    else {
+        return Ok("The app has not reported a current sheet yet.".into());
+    };
+    let mut out = format!("Current sheet: \"{}\" [id: {}]\n", sheet.name, sheet.id.0);
+    let selected: Vec<NodeId> = ctx
+        .selection
+        .iter()
+        .copied()
+        .filter(|id| sheet.nodes.contains_key(id))
+        .collect();
+    if selected.is_empty() {
+        out.push_str("Nothing is selected.\n");
+    } else {
+        out.push_str("Selected topics:\n");
+        for id in selected {
+            let _ = writeln!(out, "- {} [id: {}]", path(sheet, id), id.0);
+        }
+    }
+    Ok(out)
+}
+
+fn search(session: &mut Session, args: &Value) -> Result<String, String> {
+    let q = need_str(args, "query")?.to_lowercase();
+    if q.trim().is_empty() {
+        return Err("empty query".into());
+    }
+    let doc = session.document();
+    let mut out = String::new();
+    let mut count = 0;
+    for sheet in &doc.sheets {
+        for n in sheet.nodes.values() {
+            let hit = n.text.to_lowercase().contains(&q)
+                || n.note.to_lowercase().contains(&q)
+                || n.tags.iter().any(|t| t.to_lowercase().contains(&q));
+            if hit {
+                count += 1;
+                let _ = writeln!(
+                    out,
+                    "- {} [id: {}] (sheet \"{}\")",
+                    path(sheet, n.id),
+                    n.id.0,
+                    sheet.name
+                );
+            }
+        }
+    }
+    Ok(if count == 0 {
+        format!("No topic contains \"{q}\".")
+    } else {
+        format!("{count} topic(s):\n{out}")
+    })
+}
+
+fn list_tasks(session: &mut Session, args: &Value) -> Result<String, String> {
+    let doc = session.document();
+    let only = arg_str(args, "status");
+    let mut out = String::new();
+    for sheet in &doc.sheets {
+        for n in sheet.nodes.values() {
+            let Some(t) = &n.task else { continue };
+            if only.is_some_and(|s| s != status_name(t.status)) {
+                continue;
+            }
+            let _ = writeln!(
+                out,
+                "- {} [id: {}]: {}",
+                path(sheet, n.id),
+                n.id.0,
+                task_line(doc, t)
+            );
+        }
+    }
+    Ok(if out.is_empty() {
+        "No tasks.".into()
+    } else {
+        out
+    })
+}
+
+fn export_markdown(session: &mut Session, args: &Value) -> Result<String, String> {
+    let doc = session.document();
+    let (sheets, branch) = match (arg_str(args, "branch"), arg_str(args, "sheet")) {
+        (Some(b), _) => {
+            let (s, n) = locate(doc, b)?;
+            (vec![s], Some(n))
+        }
+        (None, Some(k)) => (vec![sheet_by(doc, k)?.id], None),
+        (None, None) => (doc.sheets.iter().map(|s| s.id).collect(), None),
+    };
+    let content = mindmap_export::ExportContent::default();
+    let (md, _) = mindmap_export::markdown(
+        doc,
+        &mindmap_export::MarkdownOptions {
+            sheets: &sheets,
+            branch,
+            content: &content,
+            asset_dir: "assets",
+            locale: "en",
+        },
+    );
+    Ok(md)
+}
+
+// ---------- changing ----------
+
+/// Where a new child goes on the canvas: beside its parent, below its last
+/// sibling. Automatic layouts re-arrange it anyway; this matters for free sheets.
+fn place(sheet: &Sheet, parent: NodeId, extra: &[(NodeId, Point)], index_hint: usize) -> Point {
+    let p = &sheet.nodes[&parent];
+    let side = match p.parent.and_then(|g| sheet.nodes.get(&g)) {
+        Some(g) if p.position.x < g.position.x => -1.0,
+        _ => 1.0,
+    };
+    let lowest = p
+        .children
+        .iter()
+        .filter_map(|c| sheet.nodes.get(c).map(|n| n.position.y))
+        .chain(extra.iter().map(|(_, pt)| pt.y))
+        .fold(f64::NEG_INFINITY, f64::max);
+    let y = if lowest.is_finite() {
+        lowest + 44.0
+    } else {
+        p.position.y + 44.0 * index_hint as f64
+    };
+    Point::new(p.position.x + side * 220.0, y)
+}
+
+fn add_topics(session: &mut Session, args: &Value) -> Result<String, String> {
+    let parent_id = need_str(args, "parent")?;
+    let topics = args
+        .get("topics")
+        .and_then(Value::as_array)
+        .ok_or("missing argument 'topics' (array)")?;
+    if topics.is_empty() {
+        return Err("'topics' is empty".into());
+    }
+    let doc = session.document();
+    let (sid, parent) = locate(doc, parent_id)?;
+    let sheet = doc.sheets.iter().find(|s| s.id == sid).expect("located");
+    let start = match args.get("index").and_then(Value::as_u64) {
+        Some(i) => (i as usize).min(sheet.nodes[&parent].children.len()),
+        None => sheet.nodes[&parent].children.len(),
+    };
+    let mut commands = Vec::new();
+    let mut report = String::new();
+    // Positions of nodes added in this call, by parent (for free placement).
+    let mut placed: Vec<(NodeId, NodeId, Point)> = Vec::new();
+
+    #[allow(clippy::too_many_arguments)]
+    fn add(
+        sheet: &Sheet,
+        sid: SheetId,
+        parent: NodeId,
+        index: usize,
+        t: &Value,
+        depth: usize,
+        commands: &mut Vec<Command>,
+        report: &mut String,
+        placed: &mut Vec<(NodeId, NodeId, Point)>,
+    ) -> Result<(), String> {
+        let text = t
+            .get("text")
+            .and_then(Value::as_str)
+            .ok_or("every topic needs 'text'")?;
+        let node = NodeId::new();
+        let position = match sheet.nodes.get(&parent) {
+            Some(_) => {
+                let mine: Vec<(NodeId, Point)> = placed
+                    .iter()
+                    .filter(|(p, _, _)| *p == parent)
+                    .map(|(_, n, pt)| (*n, *pt))
+                    .collect();
+                place(sheet, parent, &mine, index)
+            }
+            None => {
+                // Parent added in this call.
+                let pp = placed
+                    .iter()
+                    .find(|(_, n, _)| *n == parent)
+                    .map(|(_, _, p)| *p)
+                    .unwrap_or_default();
+                let siblings = placed.iter().filter(|(p, _, _)| *p == parent).count();
+                Point::new(pp.x + 200.0, pp.y + 40.0 * siblings as f64)
+            }
+        };
+        placed.push((parent, node, position));
+        commands.push(Command::AddNode {
+            sheet: sid,
+            node,
+            parent: Some(parent),
+            index,
+            text: text.to_string(),
+            position,
+        });
+        if let Some(note) = t
+            .get("note")
+            .and_then(Value::as_str)
+            .filter(|n| !n.trim().is_empty())
+        {
+            commands.push(Command::SetNote {
+                sheet: sid,
+                node,
+                note: note.to_string(),
+            });
+        }
+        if let Some(tags) = t.get("tags").and_then(Value::as_array) {
+            let mut list: Vec<String> = Vec::new();
+            for tag in tags
+                .iter()
+                .filter_map(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                if !list.iter().any(|x| x == tag) {
+                    list.push(tag.to_string());
+                }
+            }
+            if !list.is_empty() {
+                commands.push(Command::SetTags {
+                    sheet: sid,
+                    node,
+                    tags: list,
+                });
+            }
+        }
+        let _ = writeln!(
+            report,
+            "{}- {} [id: {}]",
+            "  ".repeat(depth),
+            one_line(text),
+            node.0
+        );
+        if let Some(children) = t.get("children").and_then(Value::as_array) {
+            for (i, c) in children.iter().enumerate() {
+                add(sheet, sid, node, i, c, depth + 1, commands, report, placed)?;
+            }
+        }
+        Ok(())
+    }
+
+    for (i, t) in topics.iter().enumerate() {
+        add(
+            sheet,
+            sid,
+            parent,
+            start + i,
+            t,
+            0,
+            &mut commands,
+            &mut report,
+            &mut placed,
+        )?;
+    }
+    let n = commands
+        .iter()
+        .filter(|c| matches!(c, Command::AddNode { .. }))
+        .count();
+    run(session, Command::Batch { commands })?;
+    Ok(format!("Added {n} topic(s):\n{report}"))
+}
+
+/// Ids for the given names; people that do not exist yet are created (commands added).
+fn people_ids(
+    doc: &Document,
+    names: &[&str],
+    commands: &mut Vec<Command>,
+    created: &mut Vec<Person>,
+) -> Vec<PersonId> {
+    names
+        .iter()
+        .map(|n| n.trim())
+        .filter(|n| !n.is_empty())
+        .map(|name| {
+            if let Some(p) = doc
+                .people
+                .values()
+                .chain(created.iter())
+                .find(|p| p.name.eq_ignore_ascii_case(name))
+            {
+                return p.id;
+            }
+            let p = Person {
+                id: PersonId::new(),
+                name: name.to_string(),
+                email: String::new(),
+                role: String::new(),
+                color: String::new(),
+            };
+            commands.push(Command::AddPerson { person: p.clone() });
+            let id = p.id;
+            created.push(p);
+            id
+        })
+        .fold(Vec::new(), |mut acc, id| {
+            if !acc.contains(&id) {
+                acc.push(id);
+            }
+            acc
+        })
+}
+
+fn strings(v: &Value) -> Vec<&str> {
+    v.as_array()
+        .map(|a| a.iter().filter_map(Value::as_str).collect())
+        .unwrap_or_default()
+}
+
+fn update_topic(session: &mut Session, args: &Value) -> Result<String, String> {
+    let doc = session.document();
+    let (sid, node) = locate(doc, need_str(args, "id")?)?;
+    let n: &Node = &doc
+        .sheets
+        .iter()
+        .find(|s| s.id == sid)
+        .expect("located")
+        .nodes[&node];
+    let mut commands = Vec::new();
+    let mut changed = Vec::new();
+    let mut created: Vec<Person> = Vec::new();
+    if let Some(text) = arg_str(args, "text") {
+        commands.push(Command::SetNodeText {
+            sheet: sid,
+            node,
+            text: text.to_string(),
+        });
+        changed.push("text");
+    }
+    if let Some(note) = arg_str(args, "note") {
+        commands.push(Command::SetNote {
+            sheet: sid,
+            node,
+            note: note.to_string(),
+        });
+        changed.push("note");
+    }
+    if let Some(tags) = args.get("tags") {
+        let mut list: Vec<String> = Vec::new();
+        for t in strings(tags)
+            .into_iter()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+        {
+            if !list.iter().any(|x| x == t) {
+                list.push(t.to_string());
+            }
+        }
+        commands.push(Command::SetTags {
+            sheet: sid,
+            node,
+            tags: list,
+        });
+        changed.push("tags");
+    }
+    if let Some(people) = args.get("people") {
+        let ids = people_ids(doc, &strings(people), &mut commands, &mut created);
+        commands.push(Command::SetNodePeople {
+            sheet: sid,
+            node,
+            people: ids,
+        });
+        changed.push("people");
+    }
+    match args.get("task") {
+        Some(Value::Null) => {
+            commands.push(Command::SetTask {
+                sheet: sid,
+                node,
+                task: None,
+            });
+            changed.push("task removed");
+        }
+        Some(t @ Value::Object(_)) => {
+            let mut task = n.task.clone().unwrap_or_default();
+            if let Some(s) = t.get("status") {
+                task.status = serde_json::from_value(s.clone())
+                    .map_err(|_| format!("status must be one of {}", STATUSES.join(", ")))?;
+            }
+            let date = |k: &str, cur: &Option<String>| -> Result<Option<String>, String> {
+                match t.get(k) {
+                    None => Ok(cur.clone()),
+                    Some(Value::Null) => Ok(None),
+                    Some(Value::String(d)) if is_date(d) => Ok(Some(d.clone())),
+                    Some(_) => Err(format!("'{k}' must be a date YYYY-MM-DD")),
+                }
+            };
+            task.start = date("start", &task.start)?;
+            task.due = date("due", &task.due)?;
+            if let Some(p) = t.get("priority") {
+                task.priority = p.as_u64().map(|v| v.clamp(1, 9) as u8);
+            }
+            if let Some(p) = t.get("progress") {
+                task.progress = p.as_u64().map(|v| v.min(100) as u8);
+            }
+            if let Some(a) = t.get("assignees") {
+                task.assignees = people_ids(doc, &strings(a), &mut commands, &mut created);
+            }
+            commands.push(Command::SetTask {
+                sheet: sid,
+                node,
+                task: Some(task),
+            });
+            changed.push("task");
+        }
+        _ => {}
+    }
+    if commands.is_empty() {
+        return Err("nothing to change: give text, note, tags, people or task".into());
+    }
+    run(session, Command::Batch { commands })?;
+    Ok(format!("Updated {}.", changed.join(", ")))
+}
+
+fn is_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && s.chars()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+}
+
+fn move_topic(session: &mut Session, args: &Value) -> Result<String, String> {
+    let doc = session.document();
+    let (sid, node) = locate(doc, need_str(args, "id")?)?;
+    let (psid, parent) = locate(doc, need_str(args, "parent")?)?;
+    if sid != psid {
+        return Err("both topics must be on the same sheet".into());
+    }
+    let sheet = doc.sheets.iter().find(|s| s.id == sid).expect("located");
+    // Not into its own subtree.
+    let mut cur = Some(parent);
+    while let Some(c) = cur {
+        if c == node {
+            return Err("a topic cannot move into its own subtree".into());
+        }
+        cur = sheet.nodes.get(&c).and_then(|n| n.parent);
+    }
+    let len = sheet.nodes[&parent]
+        .children
+        .iter()
+        .filter(|c| **c != node)
+        .count();
+    let index = args
+        .get("index")
+        .and_then(Value::as_u64)
+        .map(|i| (i as usize).min(len))
+        .unwrap_or(len);
+    let position = place(sheet, parent, &[], index);
+    run(
+        session,
+        Command::Batch {
+            commands: vec![
+                Command::ReparentNode {
+                    sheet: sid,
+                    node,
+                    parent: Some(parent),
+                    index,
+                },
+                Command::MoveNodes {
+                    sheet: sid,
+                    moves: vec![mindmap_core::NodeMove { node, position }],
+                },
+            ],
+        },
+    )?;
+    Ok("Moved.".into())
+}
+
+fn delete_topics(session: &mut Session, args: &Value) -> Result<String, String> {
+    let ids = strings(args.get("ids").unwrap_or(&Value::Null));
+    if ids.is_empty() {
+        return Err("missing argument 'ids'".into());
+    }
+    let doc = session.document();
+    let mut targets = Vec::new();
+    for id in ids {
+        targets.push(locate(doc, id)?);
+    }
+    // Leave out topics inside another deleted subtree; never the last central topic.
+    let mut commands = Vec::new();
+    for &(sid, node) in &targets {
+        let sheet = doc.sheets.iter().find(|s| s.id == sid).expect("located");
+        let mut ancestor = sheet.nodes[&node].parent;
+        let mut covered = false;
+        while let Some(a) = ancestor {
+            covered |= targets.iter().any(|(_, t)| *t == a);
+            ancestor = sheet.nodes.get(&a).and_then(|n| n.parent);
+        }
+        if !covered {
+            commands.push(Command::RemoveNode { sheet: sid, node });
+        }
+    }
+    let n = commands.len();
+    run(session, Command::Batch { commands })?;
+    Ok(format!("Deleted {n} topic(s) with their subtrees."))
+}
+
+fn connect_topics(session: &mut Session, args: &Value) -> Result<String, String> {
+    let doc = session.document();
+    let (sid, from) = locate(doc, need_str(args, "from")?)?;
+    let (tsid, to) = locate(doc, need_str(args, "to")?)?;
+    if sid != tsid {
+        return Err("both topics must be on the same sheet".into());
+    }
+    if from == to {
+        return Err("a topic cannot be connected to itself".into());
+    }
+    let edge = Edge::new(
+        EdgeId::new(),
+        from,
+        to,
+        arg_str(args, "label").unwrap_or_default(),
+    );
+    run(session, Command::AddEdge { sheet: sid, edge })?;
+    Ok("Connected.".into())
+}
+
+fn set_layout(session: &mut Session, args: &Value) -> Result<String, String> {
+    let layout: LayoutKind = serde_json::from_value(json!(need_str(args, "layout")?))
+        .map_err(|_| "unknown layout".to_string())?;
+    let sid = sheet_or_current(session, args)?.id;
+    run(session, Command::SetLayout { sheet: sid, layout })?;
+    Ok(format!("Layout set to {}.", layout_name(layout)))
+}
+
+fn add_sheet(session: &mut Session, args: &Value) -> Result<String, String> {
+    let name = need_str(args, "name")?;
+    let central = need_str(args, "central_topic")?;
+    let sid = SheetId::new();
+    let mut sheet = Sheet::new(sid, name, SheetKind::Mindmap);
+    sheet.layout = LayoutKind::Mindmap;
+    let root = NodeId::new();
+    sheet.roots.push(root);
+    sheet
+        .nodes
+        .insert(root, Node::new(root, None, central, Point::default()));
+    let index = session.document().sheets.len();
+    run(session, Command::AddSheet { sheet, index })?;
+    Ok(format!(
+        "Added sheet \"{name}\" [id: {}] with central topic [id: {}].",
+        sid.0, root.0
+    ))
+}
+
+fn undo(session: &mut Session, _: &Value) -> Result<String, String> {
+    session.undo().map_err(|e| e.message)?;
+    Ok("Undone.".into())
+}

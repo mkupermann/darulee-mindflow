@@ -2526,6 +2526,7 @@ version = "0.1.0"
 dependencies = [
  "log",
  "mindmap-core",
+ "mindmap-mcp",
  "mindmap-session",
  "serde",
  "serde_json",
@@ -2534,6 +2535,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "tauri-plugin-log",
  "tauri-plugin-opener",
+ "tiny_http",
 ]
 
 [[package]]
@@ -2586,6 +2588,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "mindmap-mcp"
+version = "0.1.0"
+dependencies = [
+ "mindmap-core",
+ "mindmap-export",
+ "mindmap-session",
+ "serde_json",
+ "tiny_http",
+]
+
+[[package]]
 name = "mindmap-notation"
 version = "0.1.0"
 
@@ -2601,7 +2614,6 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
- "tiny_http",
  "ts-rs",
 ]
 

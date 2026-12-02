@@ -1,3 +1,5 @@
+mod mcp;
+
 use std::sync::Mutex;
 
 use mindmap_session::{ApiError, Session, dispatch, media, mime_for};
@@ -35,6 +37,15 @@ fn rpc(
         Err(e) => log::warn!("rpc {method}: {} {}", e.code, e.message),
     }
     result
+}
+
+/// `--mcp-stdio`: act as the stdio bridge for MCP clients instead of opening a window.
+pub fn run_mcp_bridge_if_asked() -> bool {
+    if std::env::args().any(|a| a == "--mcp-stdio") {
+        mindmap_mcp::stdio::run("com.darulee.mindmap");
+        return true;
+    }
+    false
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -77,7 +88,9 @@ pub fn run() {
             }
         })
         .manage(Mutex::new(Session::new_document("", "", "")))
+        .manage(mcp::McpState::default())
         .setup(|app| {
+            mcp::init(app.handle());
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -88,7 +101,12 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![app_info, rpc])
+        .invoke_handler(tauri::generate_handler![
+            app_info,
+            rpc,
+            mcp::mcp_status,
+            mcp::mcp_configure
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

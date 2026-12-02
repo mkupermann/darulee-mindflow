@@ -6,7 +6,7 @@ ENGINE=webkit is closest to Tauri on macOS, but needs the WebKit build that
 matches the installed Python Playwright; the default is chromium.
 
 Prerequisites (two terminals):
-  cargo run -p mindmap-session --features devserver --bin devserver
+  cargo run -p mindmap-mcp --features devserver --bin devserver
   npm --prefix ui run dev
 
 Usage: scripts/ui_check.py [output-dir]
@@ -150,6 +150,13 @@ def main() -> int:
         page.on("console", lambda m: m.type == "error" and errors.append(f"[export] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[export] {e}"))
         export_scenario(page, errors)
+        browser.close()
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[mcp] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[mcp] {e}"))
+        mcp_scenario(page, errors)
         browser.close()
 
     for e in errors:
@@ -912,6 +919,64 @@ def export_scenario(page, errors):
     page.keyboard.press(f"{MOD}+e")
     page.wait_for_selector(".export-dialog")
     check(page.locator(".export-dialog").get_by_role("radio", name="Markdown", exact=True).get_attribute("aria-checked") == "true" and not page.get_by_label("Schlagworte").is_checked(), "export settings are remembered")
+    page.keyboard.press("Escape")
+
+
+def mcp_scenario(page, errors):
+    import json as _json
+    import urllib.request
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[mcp] {what}")
+
+    def mcp(method, params=None, id=1):
+        msg = {"jsonrpc": "2.0", "method": method, "params": params or {}}
+        if id is not None:
+            msg["id"] = id
+        req = urllib.request.Request("http://127.0.0.1:5174/mcp", data=_json.dumps(msg).encode(), headers={"content-type": "application/json"})
+        with urllib.request.urlopen(req) as r:
+            body = r.read().decode()
+            return _json.loads(body) if body else None
+
+    def tool(name, args):
+        r = mcp("tools/call", {"name": name, "arguments": args})["result"]
+        return r["isError"], r["content"][0]["text"]
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    init = mcp("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "ui-check", "version": "1"}})
+    check(init["result"]["serverInfo"]["name"] == "darulee-mindmap", "MCP handshake")
+    mcp("notifications/initialized", id=None)
+
+    # The assistant sees what the user selected.
+    node_by_text(page, "Zentrales Thema").click()
+    page.wait_for_timeout(500)
+    _, sel = tool("get_selection", {})
+    check("Zentrales Thema" in sel, f"assistant sees the selection: {sel!r}")
+    root = sel.split("[id: ")[2][:36]
+
+    err, text = tool("add_topics", {"parent": root, "topics": [
+        {"text": "Ziele", "children": [{"text": "Umsatz"}, {"text": "Marge"}]},
+        {"text": "Risiken", "note": "Vom Assistenten"},
+    ]})
+    check(not err, f"assistant adds topics: {text[:60]!r}")
+    page.wait_for_function("[...document.querySelectorAll('[data-node]')].some(n => n.textContent.includes('Marge'))", timeout=5000)
+    check(True, "new topics appear in the app without reload")
+    page.wait_for_timeout(600)
+    check(not overlaps(node_boxes(page)), "and are arranged by the layout")
+    page.screenshot(path=str(OUT / "mcp-01-added.png"))
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(500)
+    check(node_by_text(page, "Marge").count() == 0, "⌘Z takes the assistant's change back")
+
+    page.keyboard.press(f"{MOD}+k")
+    page.keyboard.type("Assistenten")
+    page.keyboard.press("Enter")
+    page.wait_for_selector(".mcp-dialog")
+    check("http://127.0.0.1:5174/mcp" in page.locator(".mcp-dialog").inner_text(), "dialog shows how to connect")
+    page.screenshot(path=str(OUT / "mcp-02-dialog.png"))
     page.keyboard.press("Escape")
 
 

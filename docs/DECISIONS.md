@@ -143,6 +143,13 @@ Ein Thema zeigt sein erstes Bild über dem Text (höchstens 240 × 180, Seitenve
 ## 2026-12-02 – Mehrere Wege zu jeder Funktion
 Nach der Usability-Prüfung (`docs/USABILITY.md`): jede Funktion am Thema ist über Kontextmenü (auch Kontextmenütaste/⇧F10), Befehlspalette ⌘K und – wo sinnvoll – Klick auf das Symbol am Thema erreichbar. Die Seitenleiste lässt sich über einen sichtbaren Knopf und ⌘\ einklappen und hinterlässt eine Symbolleiste mit den Reitern.
 
+## 2026-12-02 – MCP-Server in der App
+- Eigenes Crate `crates/mcp`: JSON-RPC nach dem Model Context Protocol (Versionen 2024-11-05 bis 2025-11-25), nur Werkzeuge (keine Ressourcen/Prompts). Jede Änderung läuft als gewöhnlicher Befehl über `Session::execute` und ist damit genau ein Rückgängig-Schritt; Lesewerkzeuge liefern Text mit Themen-IDs, die der Assistent zurückgibt.
+- Werkzeuge: `get_map`, `get_selection` (die Oberfläche meldet Blatt und Auswahl mit `set_ui_context`), `search`, `list_tasks`, `export_markdown`, `add_topics` (verschachtelt, ein Schritt), `update_topic` (Text, Notiz, Schlagworte, Personen nach Namen, Aufgabe), `move_topic`, `delete_topics`, `connect_topics`, `set_layout`, `add_sheet`, `undo`.
+- Transport in der App: Streamable HTTP (eine POST-Anfrage je Nachricht, JSON-Antwort, kein Ereignisstrom) auf `127.0.0.1:47431/mcp`, standardmäßig aus, Bearer-Schlüssel (64 Hex-Zeichen, neu erzeugbar), `Origin` nur localhost/App (Schutz gegen DNS-Rebinding), wahlweise nur lesen. Einstellungen in `mcp.json` im App-Konfigurationsordner.
+- Für Programme, die MCP-Server als Prozess starten (Claude Desktop): die App-Binärdatei mit `--mcp-stdio` arbeitet als Brücke von stdin/stdout zum HTTP-Endpunkt der laufenden App und liest Port und Schlüssel aus `mcp.json`. So gibt es kein zweites Programm zum Ausliefern.
+- Die App erfährt Änderungen durch das Tauri-Ereignis `doc-changed`, lädt den Stand neu und ordnet automatische Blätter neu an (in denselben Rückgängig-Schritt). Im Browser-Modus fragt die Oberfläche `GET /revision` des Dev-Servers ab; der Dev-Server bietet `/mcp` ohne Schlüssel und ist deshalb ins Crate `mindmap-mcp` umgezogen.
+
 ## 2026-12-02 – Name „D'arulee MindMap“
 Auf Wunsch des Auftraggebers. Angezeigt überall als „D'arulee MindMap“ (Fenster, Menü, Info, Dateidialog). Die App-Kennung ist `com.darulee.mindmap` (vorher `dev.mindmap.app`); macOS führt Einstellungen und Browser-Speicher je Kennung, gemerkte Einstellungen der Entwicklungsversion (Seitenleiste, Export) beginnen deshalb neu. Interne Namen (Crates `mindmap-*`, Dateiendung `.mindmap`) bleiben, weil sie nicht sichtbar sind bzw. bestehende Dateien sonst nicht mehr zugeordnet würden.
 

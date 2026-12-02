@@ -28,6 +28,8 @@ import { prepareAttachment } from './media/attach'
 import { canRecord, startRecording, type Recorder, type RecordKind } from './media/record'
 import { RecordingBar } from './media/RecordingBar'
 import { ExportDialog } from './export/ExportDialog'
+import { McpDialog } from './assistants/McpDialog'
+import { mcpStatus, watchExternalChanges, type McpStatus } from './assistants/mcp'
 import { EXTENSIONS, runExport, type ExportSettings } from './export/exporter'
 import { Outline } from './knowledge/Outline'
 import { PeoplePanel } from './knowledge/PeoplePanel'
@@ -76,6 +78,8 @@ export default function App() {
   const [panMode, setPanMode] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [exportOpen, setExportOpen] = useState(false)
+  const [mcpOpen, setMcpOpen] = useState(false)
+  const [mcp, setMcp] = useState<McpStatus | null>(null)
   const [recording, setRecording] = useState<{ recorder: Recorder; sheet: string; node: string } | null>(null)
   const [fontsReady, setFontsReady] = useState(0)
   const stageRef = useRef<HTMLDivElement>(null)
@@ -187,6 +191,44 @@ export default function App() {
     async (command: Command, mergeKey?: string) => relayout(await apply(() => api.execute(command, mergeKey)), sheetId),
     [apply, relayout, sheetId],
   )
+
+  // Changes by assistants (MCP): reload, then re-arrange every automatic sheet
+  // (the moves join the assistant's undo step).
+  const revisionRef = useRef<number | null>(null)
+  useEffect(() => {
+    revisionRef.current = doc?.revision ?? null
+  }, [doc?.revision])
+  useEffect(
+    () =>
+      watchExternalChanges(
+        () => revisionRef.current,
+        async () => {
+          const next = await apply(() => api.state())
+          let state = next
+          for (const s of next?.document.sheets ?? []) {
+            if (s.layout !== 'free') state = await relayout(state, s.id)
+          }
+        },
+      ),
+    [apply, relayout],
+  )
+
+  // Assistants can ask what is selected.
+  const selectedKey = `${sheet?.id ?? ''}|${selection.nodes.join(',')}`
+  useEffect(() => {
+    const [sid, nodes] = selectedKey.split('|')
+    const timer = setTimeout(() => api.setUiContext(sid || null, nodes ? nodes.split(',') : []).catch(() => {}), 250)
+    return () => clearTimeout(timer)
+  }, [selectedKey])
+
+  // Connection indicator in the sheet bar.
+  useEffect(() => {
+    if (!isTauri) return
+    const poll = () => mcpStatus().then(setMcp).catch(() => {})
+    poll()
+    const timer = setInterval(poll, 5000)
+    return () => clearInterval(timer)
+  }, [mcpOpen])
 
   /** Like `exec`, but the command is built from the newest document when it runs. */
   const update = useCallback(
@@ -967,6 +1009,7 @@ export default function App() {
     ...catalog?.document_templates.map((d) => ({ id: `new-${d.id}`, label: `${t('newDoc.title')}: ${locale === 'de' ? d.name_de : d.name_en}`, run: () => newDocument(d.id) })) ?? [],
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
+    { id: 'mcp', label: t('mcp.title'), keywords: 'mcp ki ai assistent claude opencode verbinden connect', run: () => setMcpOpen(true) },
     { id: 'export', label: t('export.title'), shortcut: '⌘E', keywords: 'export pdf png jpg bild markdown drucken print svg', run: () => setExportOpen(true) },
     { id: 'save-as', label: t('palette.saveAs'), shortcut: '⇧⌘S', run: () => saveDocument(true) },
     { id: 'undo', label: plain('toolbar.undo'), shortcut: '⌘Z', disabled: !doc.can_undo, run: () => apply(api.undo) },
@@ -1249,6 +1292,7 @@ export default function App() {
         </>
         )}
 
+        {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
         {exportOpen && sheet && doc && (
           <ExportDialog ctx={{ doc, sheet, routes, focused }} onExport={exportTo} onClose={() => setExportOpen(false)} />
         )}
@@ -1419,6 +1463,16 @@ export default function App() {
         <button className="sheet-tab add" title={t('sheet.add')} aria-label={t('sheet.add')} onClick={addSheet}>
           <Icon name="plus" size={14} />
         </button>
+        {mcp?.enabled && (
+          <button
+            className={`mcp-indicator ${mcp.client && mcp.idle_seconds != null && mcp.idle_seconds < 120 ? 'active' : ''} ${mcp.error ? 'error' : ''}`}
+            onClick={() => setMcpOpen(true)}
+            title={mcp.error ?? (mcp.read_only ? t('mcp.indicatorReadOnly') : t('mcp.indicator'))}
+          >
+            <span className="dot" aria-hidden /> {mcp.client && mcp.idle_seconds != null && mcp.idle_seconds < 120 ? mcp.client : t('mcp.short')}
+            {mcp.read_only ? ` · ${t('mcp.readOnlyShort')}` : ''}
+          </button>
+        )}
         <button className="hint" onClick={() => setPaletteOpen(true)}>
           {t('canvas.hint')} · <kbd>⌘K</kbd> {t('palette.title')}
         </button>

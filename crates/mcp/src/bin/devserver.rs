@@ -1,8 +1,10 @@
 //! Development-only HTTP bridge so the UI can run in a plain browser (for
 //! visual checks and end-to-end tests) against the real Rust core.
 //!
-//! `cargo run -p mindmap-session --features devserver --bin devserver [port]`
+//! `cargo run -p mindmap-mcp --features devserver --bin devserver [port]`
 //! POST /rpc  { "method": "...", "params": ... }  ->  DocState | ApiError
+//! POST /mcp  MCP JSON-RPC (no token; read-only with `--mcp-read-only`)
+//! GET /revision  ->  { "revision": n } (the UI polls it to notice MCP changes)
 
 use mindmap_session::{ApiError, Session, dispatch, media, mime_for};
 use serde_json::{Value, json};
@@ -14,11 +16,18 @@ fn main() {
     let server = Server::http(&addr).expect("could not bind dev server");
     eprintln!("mindmap devserver on http://{addr}/rpc");
     let mut session = Session::new_document("Demo", "Sheet 1", "Central topic");
+    let mcp = mindmap_mcp::Server {
+        read_only: std::env::args().any(|a| a == "--mcp-read-only"),
+    };
 
     for mut request in server.incoming_requests() {
         let cors = [
             Header::from_bytes("Access-Control-Allow-Origin", "*").unwrap(),
-            Header::from_bytes("Access-Control-Allow-Headers", "content-type").unwrap(),
+            Header::from_bytes(
+                "Access-Control-Allow-Headers",
+                "content-type, authorization, mcp-protocol-version",
+            )
+            .unwrap(),
             Header::from_bytes("Content-Type", "application/json").unwrap(),
         ];
         // Media of the open document: GET /asset/<name>
@@ -51,6 +60,52 @@ fn main() {
                 None => Response::from_data(Vec::new()).with_status_code(404),
             };
             let _ = request.respond(response);
+            continue;
+        }
+        if request.url() == "/revision" {
+            let mut r =
+                Response::from_string(json!({ "revision": session.revision() }).to_string());
+            for h in cors.clone() {
+                r.add_header(h);
+            }
+            let _ = request.respond(r);
+            continue;
+        }
+        if request.url() == "/mcp" && request.method() != &Method::Options {
+            let mut body = String::new();
+            let _ = request.as_reader().read_to_string(&mut body);
+            let headers: Vec<(String, String)> = request
+                .headers()
+                .iter()
+                .map(|h| {
+                    (
+                        h.field.as_str().as_str().to_ascii_lowercase(),
+                        h.value.as_str().to_owned(),
+                    )
+                })
+                .collect();
+            let header = |name: &str| {
+                headers
+                    .iter()
+                    .find(|(k, _)| k == name)
+                    .map(|(_, v)| v.clone())
+            };
+            let method = request.method().as_str().to_owned();
+            let reply = mindmap_mcp::http::handle_http(
+                &mcp,
+                &mindmap_mcp::http::HttpRequest {
+                    method: &method,
+                    header: &header,
+                    body: &body,
+                },
+                None,
+                &mut session,
+            );
+            let mut r = Response::from_string(reply.body).with_status_code(reply.status);
+            for h in cors.clone() {
+                r.add_header(h);
+            }
+            let _ = request.respond(r);
             continue;
         }
         if request.method() == &Method::Options {
