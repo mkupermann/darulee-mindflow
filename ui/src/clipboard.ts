@@ -147,6 +147,7 @@ export function outlineToClip(items: OutlineItem[], newId: () => string): Clip |
     reviews: {},
     task: null,
     people: [],
+    owners: [],
     links: [],
     attachments: [],
     spans: [],

@@ -10,7 +10,7 @@ const node = (id: string, style = {}, template: string | null = null) => ({
   position: { x: 0, y: 0 },
   collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {},
   task: null,
-  people: [],
+  people: [], owners: [],
   links: [],
   attachments: [],
   spans: [], note: '', tags: [],

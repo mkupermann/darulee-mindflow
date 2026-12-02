@@ -68,6 +68,7 @@ export function previewAddNode(doc: DocState, cmd: AddNodeCommand): DocState {
       collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {},
       task: null,
       people: [],
+      owners: [],
       links: [],
       attachments: [],
       spans: [], note: '', tags: [],

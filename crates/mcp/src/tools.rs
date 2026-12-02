@@ -455,6 +455,9 @@ fn write_topic(
         if !n.tags.is_empty() {
             let _ = writeln!(out, "{pad}tags: {}", n.tags.join(", "));
         }
+        if !n.owners.is_empty() {
+            let _ = writeln!(out, "{pad}responsible: {}", names(doc, &n.owners));
+        }
         if !n.people.is_empty() {
             let _ = writeln!(out, "{pad}people: {}", names(doc, &n.people));
         }

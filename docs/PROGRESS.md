@@ -166,7 +166,7 @@ Nicht geprüft: alles davon in der echten Tauri-App (nur Chromium gegen den Kern
 
 ## Als Nächstes (vom Auftraggeber am 02.12.2026 genannt)
 
-1. **Personen verantworten auch Themen und Zweige**, nicht nur Aufgaben. Heute gibt es an Themen nur „Beteiligte“ (`Node.people`) und Verantwortliche nur an Aufgaben (`Task.assignees`).
+1. ~~Personen verantworten auch Themen und Zweige~~ – umgesetzt am 02.12.2026: Feld `owners` am Thema, Befehl `set_node_owners`, Abschnitt „Verantwortlich“ im Reiter „Thema“ (mit Anzeige geerbter Verantwortung), Avatare am Thema, Suche `verantwortlich:name`, „Verantwortete Themen zeigen“ im Personenverzeichnis, Markdown-Export und MCP-Ausgabe. Nicht umgesetzt: eigene Kennzeichnung der Verantwortlichen am Thema (sie erscheinen im selben Personen-Abzeichen wie Beteiligte); Verantwortliche in OPML/FreeMind/HTML-Export nicht geprüft.
 2. **Drei Ablageformen**: einzelne Datei (vorhanden), Projektdatei, die mehrere Maps und die Markdown-Notizen zusammenfasst, und Projektordner mit Konfigurationsdatei (wie ein Obsidian-Vault).
 3. **Veröffentlichung vorbereiten**: englisches Readme, Tutorials und Videos auf Englisch, Lizenz, die private Nutzung erlaubt und geschäftliche untersagt (Vorschlag: PolyForm Noncommercial plus kommerzielle Lizenz auf Anfrage; Entscheidung des Auftraggebers steht aus). Vorher Lizenzen der Abhängigkeiten und Schriften prüfen.
 

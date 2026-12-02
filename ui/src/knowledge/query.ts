@@ -19,6 +19,8 @@ export interface Query {
   words: string[]
   tags: string[]
   people: string[]
+  /** Responsible for the topic, own or inherited from the branch. */
+  owners: string[]
   is: Set<'task' | 'open' | 'done' | 'note' | 'link' | 'attachment'>
   due: 'overdue' | 'today' | 'week' | null
 }
@@ -46,7 +48,7 @@ const DUE: Record<string, Query['due']> = {
 }
 
 export function parseQuery(text: string): Query {
-  const q: Query = { words: [], tags: [], people: [], is: new Set(), due: null }
+  const q: Query = { words: [], tags: [], people: [], owners: [], is: new Set(), due: null }
   const tokens = text.match(/"[^"]*"|\S+/g) ?? []
   for (const raw of tokens) {
     const token = normalize(raw.replace(/^"|"$/g, ''))
@@ -54,6 +56,7 @@ export function parseQuery(text: string): Query {
     const [key, value] = token.includes(':') ? token.split(/:(.*)/s) : [null, null]
     if (raw.startsWith('#') && token.length > 1) q.tags.push(token.slice(1))
     else if (raw.startsWith('@') && token.length > 1) q.people.push(token.slice(1))
+    else if ((key === 'verantwortlich' || key === 'owner') && value) q.owners.push(value)
     else if ((key === 'ist' || key === 'is') && value && IS[value]) q.is.add(IS[value])
     else if ((key === 'fallig' || key === 'due') && value && DUE[value]) q.due = DUE[value]
     else q.words.push(token)
@@ -61,7 +64,7 @@ export function parseQuery(text: string): Query {
   return q
 }
 
-export const isEmpty = (q: Query) => !q.words.length && !q.tags.length && !q.people.length && !q.is.size && !q.due
+export const isEmpty = (q: Query) => !q.words.length && !q.tags.length && !q.people.length && !q.owners.length && !q.is.size && !q.due
 
 /** `today` as YYYY-MM-DD in local time. */
 export function today(date = new Date()): string {
@@ -74,14 +77,19 @@ function addDays(iso: string, days: number): string {
   return today(new Date(y, m - 1, d + days))
 }
 
-export function matches(node: Node, q: Query, doc: Document, now = today()): boolean {
+/** `responsible`: the people responsible for the node, own or inherited (defaults to its own). */
+export function matches(node: Node, q: Query, doc: Document, now = today(), responsible: string[] = node.owners): boolean {
   const hay = normalize([node.text, node.note, ...node.tags, ...node.links.map((l) => l.title)].join('\n'))
   if (!q.words.every((w) => hay.includes(w))) return false
   const tags = node.tags.map(normalize)
   if (!q.tags.every((t) => tags.some((x) => x.startsWith(t)))) return false
   if (q.people.length) {
-    const names = [...node.people, ...(node.task?.assignees ?? [])].map((id) => normalize(doc.people[id]?.name ?? ''))
+    const names = [...node.people, ...node.owners, ...(node.task?.assignees ?? [])].map((id) => normalize(doc.people[id]?.name ?? ''))
     if (!q.people.every((p) => names.some((n) => n.startsWith(p) || n.split(/\s+/).some((part) => part.startsWith(p))))) return false
+  }
+  if (q.owners.length) {
+    const names = responsible.map((id) => normalize(doc.people[id]?.name ?? ''))
+    if (!q.owners.every((p) => names.some((n) => n.startsWith(p) || n.split(/\s+/).some((part) => part.startsWith(p))))) return false
   }
   const task = node.task
   const finished = task?.status === 'done' || task?.status === 'cancelled'
@@ -125,13 +133,15 @@ export interface Hit {
 export function search(doc: Document, q: Query, now = today()): Hit[] {
   const out: Hit[] = []
   for (const sheet of doc.sheets) {
-    const stack = [...sheet.roots].reverse()
+    // Responsibility is handed down the branch until a topic names its own.
+    const stack: [string, string[]][] = [...sheet.roots].reverse().map((id) => [id, []])
     while (stack.length) {
-      const id = stack.pop()!
+      const [id, inherited] = stack.pop()!
       const node = sheet.nodes[id]
       if (!node) continue
-      if (matches(node, q, doc, now)) out.push({ sheet: sheet.id, node: id })
-      stack.push(...[...node.children].reverse())
+      const responsible = node.owners.length ? node.owners : inherited
+      if (matches(node, q, doc, now, responsible)) out.push({ sheet: sheet.id, node: id })
+      stack.push(...[...node.children].reverse().map((c): [string, string[]] => [c, responsible]))
     }
   }
   return out

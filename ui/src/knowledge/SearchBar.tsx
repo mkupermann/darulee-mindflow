@@ -73,7 +73,7 @@ export const SearchBar = forwardRef<HTMLInputElement, Props>(function SearchBar(
       {open && !query && (
         <div className="search-help" role="note">
           <strong>{t('search.helpTitle')}</strong>
-          {(['words', 'tag', 'person', 'task', 'due', 'combine'] as const).map((k) => (
+          {(['words', 'tag', 'person', 'owner', 'task', 'due', 'combine'] as const).map((k) => (
             <button key={k} tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => onQuery(t(`search.example.${k}`).split(' — ')[0])}>
               {t(`search.example.${k}`)}
             </button>

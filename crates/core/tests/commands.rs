@@ -546,6 +546,57 @@ fn person_in_use_cannot_be_removed_alone() {
 }
 
 #[test]
+fn people_can_be_responsible_for_topics() {
+    // Setting and clearing who is responsible, each undone exactly.
+    let d = rich_roundtrip(Command::SetNodeOwners {
+        sheet: sid(S),
+        node: nid(1),
+        owners: vec![pid(1), pid(2)],
+    });
+    assert_eq!(d.sheets[0].nodes[&nid(1)].owners, vec![pid(1), pid(2)]);
+
+    // Unknown people and duplicates are refused; the document stays as it was.
+    let mut doc = rich_fixture();
+    let before = doc.clone();
+    for owners in [vec![pid(99)], vec![pid(1), pid(1)]] {
+        let refused = apply(
+            &mut doc,
+            Command::SetNodeOwners {
+                sheet: sid(S),
+                node: nid(1),
+                owners,
+            },
+        );
+        assert!(refused.is_err());
+        assert_eq!(doc, before);
+    }
+
+    // A person responsible for a topic cannot be removed from the directory.
+    apply(
+        &mut doc,
+        Command::SetNodeOwners {
+            sheet: sid(S),
+            node: nid(1),
+            owners: vec![pid(2)],
+        },
+    )
+    .unwrap();
+    apply(
+        &mut doc,
+        Command::SetNodePeople {
+            sheet: sid(S),
+            node: nid(2),
+            people: vec![],
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        apply(&mut doc, Command::RemovePerson { person: pid(2) }).unwrap_err(),
+        CommandError::PersonInUse(pid(2))
+    );
+}
+
+#[test]
 fn task_commands() {
     let d = rich_roundtrip(Command::SetTask {
         sheet: sid(S),

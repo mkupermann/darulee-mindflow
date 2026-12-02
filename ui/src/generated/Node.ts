@@ -56,7 +56,12 @@ task: Task | null,
  * People involved with this node (stakeholders, mentions). Task
  * responsibility is expressed separately in [`Task::assignees`].
  */
-people: Array<PersonId>, links: Array<Link>, attachments: Array<Attachment>, 
+people: Array<PersonId>, 
+/**
+ * People responsible for this topic and, unless a subtopic names its
+ * own, for the whole branch below it.
+ */
+owners: Array<PersonId>, links: Array<Link>, attachments: Array<Attachment>, 
 /**
  * Formatting of parts of `text`.
  */

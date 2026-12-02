@@ -235,3 +235,6 @@ Sprache (System, Deutsch, Englisch) und Erscheinungsbild (System, hell, dunkel) 
 ## 2026-12-02 – Lange Wörter in Elementen fester Größe
 Befund F31: Passt das längste Wort knapp nicht in ein Element fester Größe, wird die Schrift dieses Elements bis auf 80 % verkleinert (`fitStyle` in `ui/src/canvas/scene.ts`). Eine Silbentrennung wurde verworfen: Ohne Wörterbuch entstehen falsche Trennstellen, und der eingefügte Trennstrich stünde nicht im Text.
 
+## 2026-12-02 – Personen verantworten Themen und Zweige
+Vorgabe des Auftraggebers: Verantwortung gibt es nicht nur an Aufgaben. Jedes Thema bekommt `owners` (Verantwortliche), getrennt von `people` (Beteiligte) und von `Task.assignees` (Zuständige der Aufgabe). Die Verantwortung gilt für den ganzen Zweig, bis ein Unterthema eigene Verantwortliche nennt. Gespeichert wird sie nur dort, wo sie gesetzt wurde; die Vererbung berechnet die Oberfläche (`responsibleFor`), damit ein Umhängen von Themen nichts kopieren oder aufräumen muss. Befehl `set_node_owners`, umkehrbar wie alle anderen. Suche: `verantwortlich:name` findet auch geerbte Verantwortung, `@name` nur dort, wo die Person genannt ist. Das Feld fehlt in alten Dateien und wird dann als leer gelesen (kein Versionssprung).
+

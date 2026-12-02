@@ -53,6 +53,7 @@ struct Words {
     progress: &'static str,
     assignees: &'static str,
     people: &'static str,
+    owners: &'static str,
     links: &'static str,
     floating: &'static str,
     status: [&'static str; 5],
@@ -65,6 +66,7 @@ const DE: Words = Words {
     progress: "Fortschritt",
     assignees: "Verantwortlich",
     people: "Beteiligte",
+    owners: "Verantwortlich",
     links: "Links",
     floating: "Weitere Themen",
     status: ["offen", "in Arbeit", "blockiert", "erledigt", "abgebrochen"],
@@ -77,6 +79,7 @@ const EN: Words = Words {
     progress: "Progress",
     assignees: "Assignees",
     people: "People",
+    owners: "Responsible",
     links: "Links",
     floating: "Other topics",
     status: ["open", "in progress", "blocked", "done", "cancelled"],
@@ -226,6 +229,9 @@ impl Writer<'_> {
                 ));
             }
             lines.push(format!("*{}*", meta.join(" · ")));
+        }
+        if c.people && !n.owners.is_empty() {
+            lines.push(format!("{}: {}", self.words.owners, self.names(&n.owners)));
         }
         if c.people && !n.people.is_empty() {
             lines.push(format!("{}: {}", self.words.people, self.names(&n.people)));

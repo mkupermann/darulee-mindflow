@@ -3262,3 +3262,24 @@ summary:focus-visible,
     display: none;
   }
 }
+
+/* Person details stay inside the sidebar; their buttons wrap. */
+.person-edit {
+  min-width: 0;
+}
+
+.person-edit .field input:not([type='color']) {
+  width: 100%;
+  min-width: 0;
+}
+
+.person-edit .row {
+  flex-wrap: wrap;
+}
+
+/* While searching, the filter choice needs the room of the document title. */
+@media (max-width: 1520px) {
+  .toolbar:has(.filter-mode:not([hidden])) .doc-title {
+    display: none;
+  }
+}

@@ -1271,6 +1271,7 @@ export default function App() {
       { label: t('menu.attach'), run: () => openDetails(node, 'attach') },
       { label: t('menu.addLink'), run: () => openDetails(node, 'links') },
       { label: t('menu.tags'), run: () => openDetails(node, 'tags') },
+      { label: t('menu.owners'), run: () => openDetails(node, 'owners') },
       { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), topicOnly: true, run: () => {
         if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } })
         openDetails(node, 'task')
@@ -1696,6 +1697,7 @@ export default function App() {
     { id: 'attach', label: t('menu.attach'), keywords: 'datei bild anhang file image', disabled: !focused, run: () => focused && openDetails(focused, 'attach') },
     { id: 'link', label: t('menu.addLink'), disabled: !focused, run: () => focused && openDetails(focused, 'links') },
     { id: 'task', label: t('menu.makeTask'), disabled: !focused, run: () => focused && openDetails(focused, 'task') },
+    { id: 'owners', label: t('menu.owners'), keywords: 'verantwortlich verantwortung zuständig owner responsible person zweig', disabled: !focused, run: () => focused && openDetails(focused, 'owners') },
     { id: 'connect', label: plain('toolbar.connect'), shortcut: '⌘L', disabled: selection.nodes.length !== 2, run: connect },
     { id: 'frame', label: plain('toolbar.frame'), shortcut: '⌘G', disabled: !selection.nodes.length, run: addFrame },
     { id: 'delete', label: plain('toolbar.delete'), shortcut: '⌫', disabled: !selection.nodes.length && !selection.edges.length && !selection.frames.length, run: removeSelected },
@@ -2237,6 +2239,11 @@ export default function App() {
             {sideTab === 'people' && (
               <PeoplePanel
                 ctx={knowledge}
+                onShowTopics={(name) => {
+                  // Everything this person is responsible for, own topics and whole branches.
+                  setQuery(`${t('search.ownerWord')}:${name.split(/\s+/)[0].toLowerCase()}`)
+                  setFilterMode('dim')
+                }}
                 onShowTasks={(name) => {
                   setTaskQuery(`@${name.split(/\s+/)[0]}`)
                   setTaskScope('document')

@@ -275,6 +275,7 @@ export function detailPages({ doc, sheets, branch, content, setup, measure }: De
         if (k.assignees.length) parts.push(`${t('details.assignees')}: ${people(k.assignees)}`)
         meta(parts.join(' · '))
       }
+      if (content.people && n.owners.length) meta(`${t('details.owners')}: ${people(n.owners)}`)
       if (content.people && n.people.length) meta(`${t('details.people')}: ${people(n.people)}`)
       if (content.tags && n.tags.length) meta(n.tags.map((g) => `#${g}`).join('  '))
       if (content.links && n.links.length) {

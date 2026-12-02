@@ -19,6 +19,7 @@ const node = (id: string, parent: string | null, children: string[], text = id):
   reviews: { c: { due: '2026-01-01', interval: 3, ease: 2.5, repetitions: 1 } as never },
   task: null,
   people: [],
+  owners: [],
   links: [{ id: 'l1', label: '', target: { type: 'url', url: 'https://example.org' } } as never],
   attachments: [],
   spans: [],

@@ -11,7 +11,7 @@ import type { Node } from '../generated/Node'
 import type { Task } from '../generated/Task'
 import type { TaskStatus } from '../generated/TaskStatus'
 import { t } from '../i18n'
-import { findNode, formatBytes, initials, nodeIn, personColor, type KnowledgeCtx } from './context'
+import { findNode, formatBytes, initials, nodeIn, personColor, type KnowledgeCtx, responsibleFor } from './context'
 import { Markdown } from './Markdown'
 import { normalize } from './query'
 
@@ -145,6 +145,8 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
     edit((n) => (n.task ? { type: 'set_task', sheet: s, node: n.id, task: { ...n.task, ...(typeof patch === 'function' ? patch(n.task) : patch) } } : null))
   const setTags = (f: (tags: string[]) => string[]) => edit((n) => ({ type: 'set_tags', sheet: s, node: n.id, tags: f(n.tags) }))
   const setPeople = (f: (people: string[]) => string[]) => edit((n) => ({ type: 'set_node_people', sheet: s, node: n.id, people: f(n.people) }))
+  const setOwners = (f: (owners: string[]) => string[]) => edit((n) => ({ type: 'set_node_owners', sheet: s, node: n.id, owners: f(n.owners) }))
+  const inherited = responsibleFor(sheet, node.id)
 
   const addTag = (raw: string) => {
     const tag = raw.trim().replace(/^#/, '')
@@ -372,6 +374,24 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
               </div>
             </div>
           </div>
+        )}
+      </section>
+
+      <section data-section="owners">
+        <h3>{t('details.owners')}</h3>
+        <div className="chips">
+          {node.owners.map((id) => personChip(id, () => setOwners((owners) => owners.filter((x) => x !== id))))}
+          {personPicker(node.owners, (id) => setOwners((owners) => (owners.includes(id) ? owners : [...owners, id])), t('details.addOwner'))}
+        </div>
+        {node.owners.length > 0 && node.children.length > 0 && <p className="muted small">{t('details.ownersBranch')}</p>}
+        {inherited.from && (
+          <p className="muted small">
+            {t('details.ownersFrom')}{' '}
+            <button className="link" onClick={() => ctx.goTo(s, inherited.from!)}>
+              {sheet.nodes[inherited.from]?.text.split('\n')[0]}
+            </button>
+            : {inherited.owners.map((id) => doc.people[id]?.name).filter(Boolean).join(', ')}
+          </p>
         )}
       </section>
 

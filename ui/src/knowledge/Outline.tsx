@@ -170,7 +170,7 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
             )}
             {node.task?.due && <time className="muted small">{new Date(node.task.due + 'T00:00').toLocaleDateString()}</time>}
             <span className="avatars">
-              {[...new Set([...node.people, ...(node.task?.assignees ?? [])])].map((pid) => {
+              {[...new Set([...node.owners, ...node.people, ...(node.task?.assignees ?? [])])].map((pid) => {
                 const p = doc.people[pid]
                 return p ? (
                   <i key={pid} title={p.name} style={{ background: personColor(p.id, p.color) }}>

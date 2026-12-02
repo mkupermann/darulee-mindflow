@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import type { Document } from '../generated/Document'
 import type { Node } from '../generated/Node'
+import type { Sheet } from '../generated/Sheet'
 import { indent, moveAmongSiblings, outdent, outlineRows } from '../ops'
 import { parseBlocks } from './markdownRender'
 import { matches, normalize, parseQuery, search, withAncestors } from './query'
+import { responsibleFor } from './context'
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
-  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {}, task: null, people: [], links: [],
+  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {}, task: null, people: [], owners: [], links: [],
   attachments: [], spans: [], note: '', tags: [], template: null, style: {}, ...extra,
 })
 
@@ -95,5 +97,37 @@ describe('outline editing', () => {
     expect(outlineRows(sheet).map((r) => `${r.depth}${r.id}`)).toEqual(['0root', '1a', '2a1', '1b', '1c'])
     const collapsed = { ...sheet, nodes: { ...sheet.nodes, a: { ...sheet.nodes.a, collapsed: true } } }
     expect(outlineRows(collapsed).map((r) => r.id)).toEqual(['root', 'a', 'b', 'c'])
+  })
+})
+
+describe('people responsible for topics and branches', () => {
+  const people = { p1: { id: 'p1', name: 'Anna Berg', email: '', role: '', color: '' }, p2: { id: 'p2', name: 'Ben Roth', email: '', role: '', color: '' } }
+  const sheet = {
+    id: 's', name: 'S', kind: 'mindmap', roots: ['r'], edges: {}, style: {}, layout: 'mindmap', frames: {},
+    nodes: {
+      r: node('r', null, ['a', 'b']),
+      a: node('a', 'r', ['a1', 'a2'], { owners: ['p1'] }),
+      a1: node('a1', 'a', []),
+      a2: node('a2', 'a', ['a21'], { owners: ['p2'] }),
+      a21: node('a21', 'a2', []),
+      b: node('b', 'r', []),
+    },
+  } as unknown as Sheet
+  const doc = { title: '', sheets: [sheet], people, theme: 'classic', templates: {}, default_templates: {} } as unknown as Document
+  const found = (text: string) => search(doc, parseQuery(text)).map((h) => h.node)
+
+  it('hands responsibility down the branch until a subtopic names its own', () => {
+    expect(found('verantwortlich:anna')).toEqual(['a', 'a1'])
+    expect(found('owner:ben')).toEqual(['a2', 'a21'])
+  })
+
+  it('finds responsible people with @name as well, but only where they are named', () => {
+    expect(found('@anna')).toEqual(['a'])
+  })
+
+  it('resolves who is responsible for a topic', () => {
+    expect(responsibleFor(sheet, 'a1')).toEqual({ owners: ['p1'], from: 'a' })
+    expect(responsibleFor(sheet, 'a2')).toEqual({ owners: ['p2'], from: null })
+    expect(responsibleFor(sheet, 'b')).toEqual({ owners: [], from: null })
   })
 })

@@ -6,7 +6,7 @@ import { initials, personColor, removePersonCommand, type KnowledgeCtx } from '.
 import { isEmail } from './address'
 
 /** The document's person directory. */
-export function PeoplePanel({ ctx, onShowTasks }: { ctx: KnowledgeCtx; onShowTasks: (name: string) => void }) {
+export function PeoplePanel({ ctx, onShowTasks, onShowTopics }: { ctx: KnowledgeCtx; onShowTasks: (name: string) => void; onShowTopics: (name: string) => void }) {
   const { doc, exec } = ctx
   const [name, setName] = useState('')
   const [open, setOpen] = useState<string | null>(null)
@@ -16,7 +16,7 @@ export function PeoplePanel({ ctx, onShowTasks }: { ctx: KnowledgeCtx; onShowTas
 
   const count = (id: string) => {
     let n = 0
-    for (const sh of doc.sheets) for (const node of Object.values(sh.nodes)) if (node.people.includes(id) || node.task?.assignees.includes(id)) n++
+    for (const sh of doc.sheets) for (const node of Object.values(sh.nodes)) if (node.people.includes(id) || node.owners.includes(id) || node.task?.assignees.includes(id)) n++
     return n
   }
 
@@ -84,6 +84,9 @@ export function PeoplePanel({ ctx, onShowTasks }: { ctx: KnowledgeCtx; onShowTas
                 <div className="row">
                   <button className="mini" onClick={() => onShowTasks(p.name)}>
                     {t('people.showTasks')}
+                  </button>
+                  <button className="mini" onClick={() => onShowTopics(p.name)} title={t('people.showTopicsHint')}>
+                    {t('people.showTopics')}
                   </button>
                   <button className="mini danger" onClick={() => exec(removePersonCommand(doc, p.id))}>
                     {t('people.remove')}

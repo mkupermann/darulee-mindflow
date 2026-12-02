@@ -311,6 +311,10 @@ pub struct Node {
     /// People involved with this node (stakeholders, mentions). Task
     /// responsibility is expressed separately in [`Task::assignees`].
     pub people: Vec<PersonId>,
+    /// People responsible for this topic and, unless a subtopic names its
+    /// own, for the whole branch below it.
+    #[serde(default)]
+    pub owners: Vec<PersonId>,
     pub links: Vec<Link>,
     pub attachments: Vec<Attachment>,
     /// Formatting of parts of `text`.
@@ -352,6 +356,7 @@ impl Node {
             size: None,
             task: None,
             people: Vec::new(),
+            owners: Vec::new(),
             links: Vec::new(),
             attachments: Vec::new(),
             spans: Vec::new(),

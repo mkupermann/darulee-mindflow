@@ -39,6 +39,7 @@ enum Op {
         assignee: Option<u8>,
     },
     SetPeople(u8, Vec<u8>),
+    SetOwners(u8, Vec<u8>),
     AddLink(u8, u8),
     RemoveLink(u8, u8),
     AddAttachment(u8, u8),
@@ -78,6 +79,7 @@ fn op() -> impl Strategy<Value = Op> {
         2 => (any::<u8>(), proptest::bool::weighted(0.2), 0..11u8, 0..102u8, proptest::option::of(any::<u8>()))
             .prop_map(|(node, clear, priority, progress, assignee)| Op::SetTask { node, clear, priority, progress, assignee }),
         1 => (any::<u8>(), proptest::collection::vec(any::<u8>(), 0..3)).prop_map(|(n, p)| Op::SetPeople(n, p)),
+        1 => (any::<u8>(), proptest::collection::vec(any::<u8>(), 0..3)).prop_map(|(n, p)| Op::SetOwners(n, p)),
         1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::AddLink(n, i)),
         1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::RemoveLink(n, i)),
         1 => (any::<u8>(), any::<u8>()).prop_map(|(n, i)| Op::AddAttachment(n, i)),
@@ -254,6 +256,11 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
             sheet: s,
             node: node(*n),
             people: list.iter().map(|&p| person(p)).collect(),
+        },
+        Op::SetOwners(n, list) => Command::SetNodeOwners {
+            sheet: s,
+            node: node(*n),
+            owners: list.iter().map(|&p| person(p)).collect(),
         },
         Op::AddLink(n, i) => {
             let len = node_data(*n).map_or(0, |d| d.links.len());

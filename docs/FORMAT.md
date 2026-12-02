@@ -34,6 +34,7 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
                            "start": "YYYY-MM-DD" | null, "due": "YYYY-MM-DD" | null,
                            "assignees": ["person-uuid", …] },
           "people": ["person-uuid", …],
+          "owners": ["person-uuid", …],
           "links": [ { "id", "title", "target": { "type": "url", "url" }
                                               | { "type": "node", "sheet", "node" }
                                               | { "type": "sheet", "sheet" } } ],
@@ -83,7 +84,7 @@ Invarianten (geprüft beim Laden durch `validate_document`):
 - jeder Knoten ist genau einmal von `roots` aus über `children` erreichbar, `parent` passt dazu;
 - Kanten verbinden zwei verschiedene, existierende Knoten desselben Blatts; Schlüssel = `id`.
 - Positionen sind endlich (die Fläche ist unbegrenzt, NaN/∞ sind ungültig).
-- Personenverweise in `people` und `assignees` zeigen auf existierende Personen, ohne Doppelte.
+- Personenverweise in `people`, `owners` und `assignees` zeigen auf existierende Personen, ohne Doppelte. `owners` (Verantwortliche des Themas und seines Zweigs) darf in älteren Dateien fehlen und gilt dann als leer; eine neue Formatversion war dafür nicht nötig.
 - Aufgaben: Priorität 1–9, Fortschritt ≤ 100, gültige Kalenderdaten, Start nicht nach Fälligkeit.
 - Link- und Anhang-IDs sind je Knoten eindeutig. Links auf Knoten/Blätter dürfen ins Leere zeigen.
 - Stile sind gültig (Farbsyntax, Wertebereiche), Schablonen-IDs existieren, `theme` ist bekannt, `spans` sind in Normalform.

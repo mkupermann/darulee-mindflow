@@ -290,7 +290,7 @@
   "search.helpTitle": "How to search",
   "search.example.words": "budget team — words in title, note, tags",
   "search.example.tag": "#important — with tag",
-  "search.example.person": "@anna — Anna is involved or assigned",
+  "search.example.person": "@anna — Anna is involved, responsible or assigned",
   "search.example.task": "is:open — open tasks (also is:done, is:note, is:attachment)",
   "search.example.due": "due:week — due within 7 days (also today, overdue)",
   "search.example.combine": "@anna due:overdue — terms can be combined",
@@ -711,5 +711,14 @@
   "details.noteList": "List",
   "details.noteTodo": "Checklist",
   "details.noteLink": "Link",
-  "details.noteSample": "text"
+  "details.noteSample": "text",
+  "details.owners": "Responsible",
+  "details.addOwner": "Responsible person",
+  "details.ownersBranch": "Applies to the whole branch unless a subtopic names someone else.",
+  "details.ownersFrom": "Inherited from topic",
+  "menu.owners": "Set responsible people …",
+  "people.showTopics": "Show topics they are responsible for",
+  "people.showTopicsHint": "Highlights every topic and branch this person is responsible for",
+  "search.ownerWord": "owner",
+  "search.example.owner": "owner:anna — topics and branches Anna is responsible for"
 }

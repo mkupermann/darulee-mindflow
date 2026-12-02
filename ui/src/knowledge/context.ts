@@ -44,6 +44,20 @@ export function personColor(id: string, color: string): string {
 }
 
 /**
+ * Who is responsible for a topic: its own owners, otherwise those of the
+ * nearest topic above that names some. `from` is that topic (null = own).
+ */
+export function responsibleFor(sheet: Sheet, id: string): { owners: string[]; from: string | null } {
+  const own = sheet.nodes[id]?.owners ?? []
+  if (own.length) return { owners: own, from: null }
+  for (let p = sheet.nodes[id]?.parent ?? null; p; p = sheet.nodes[p]?.parent ?? null) {
+    const owners = sheet.nodes[p]?.owners ?? []
+    if (owners.length) return { owners, from: p }
+  }
+  return { owners: [], from: null }
+}
+
+/**
  * Removes a person and every reference to them, as one undo step.
  */
 export function removePersonCommand(doc: Document, person: string): Command {
@@ -52,6 +66,9 @@ export function removePersonCommand(doc: Document, person: string): Command {
     for (const node of Object.values(sheet.nodes)) {
       if (node.people.includes(person)) {
         commands.push({ type: 'set_node_people', sheet: sheet.id, node: node.id, people: node.people.filter((p) => p !== person) })
+      }
+      if (node.owners.includes(person)) {
+        commands.push({ type: 'set_node_owners', sheet: sheet.id, node: node.id, owners: node.owners.filter((p) => p !== person) })
       }
       if (node.task?.assignees.includes(person)) {
         commands.push({

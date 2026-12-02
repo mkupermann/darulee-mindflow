@@ -134,7 +134,7 @@ function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
     prefix.push({ kind: 'task', done: node.task.status === 'done', status: node.task.status })
     if (node.task.priority != null) prefix.push({ kind: 'priority', value: node.task.priority })
   }
-  const people = new Set([...node.people, ...(node.task?.assignees ?? [])])
+  const people = new Set([...node.owners, ...node.people, ...(node.task?.assignees ?? [])])
   if (people.size) suffix.push({ kind: 'people', count: people.size })
   if (node.links.length) suffix.push({ kind: 'links', count: node.links.length })
   if (node.attachments.length) suffix.push({ kind: 'attachments', count: node.attachments.length })
@@ -244,7 +244,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     position: { x: 0, y: 0 },
     collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {},
     task: null,
-    people: [],
+    people: [], owners: [],
     links: [],
     attachments: [],
     spans: [], note: '', tags: [],

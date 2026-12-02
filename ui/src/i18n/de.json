@@ -290,7 +290,7 @@
   "search.helpTitle": "So suchst du",
   "search.example.words": "budget team — Wörter in Titel, Notiz, Schlagworten",
   "search.example.tag": "#wichtig — mit Schlagwort",
-  "search.example.person": "@anna — Anna ist beteiligt oder verantwortlich",
+  "search.example.person": "@anna — Anna ist beteiligt, verantwortlich oder zuständig für die Aufgabe",
   "search.example.task": "ist:offen — offene Aufgaben (auch ist:erledigt, ist:notiz, ist:anhang)",
   "search.example.due": "fällig:woche — in den nächsten 7 Tagen fällig (auch heute, überfällig)",
   "search.example.combine": "@anna fällig:überfällig — Begriffe lassen sich kombinieren",
@@ -711,5 +711,14 @@
   "details.noteList": "Liste",
   "details.noteTodo": "Abhakliste",
   "details.noteLink": "Link",
-  "details.noteSample": "Text"
+  "details.noteSample": "Text",
+  "details.owners": "Verantwortlich",
+  "details.addOwner": "Verantwortliche Person",
+  "details.ownersBranch": "Gilt für den ganzen Zweig, solange ein Unterthema niemand anderen nennt.",
+  "details.ownersFrom": "Geerbt vom Thema",
+  "menu.owners": "Verantwortliche festlegen …",
+  "people.showTopics": "Verantwortete Themen zeigen",
+  "people.showTopicsHint": "Hebt alle Themen und Zweige hervor, für die diese Person verantwortlich ist",
+  "search.ownerWord": "verantwortlich",
+  "search.example.owner": "verantwortlich:anna — Themen und Zweige, die Anna verantwortet"
 }

@@ -170,6 +170,12 @@ pub enum Command {
         node: NodeId,
         people: Vec<PersonId>,
     },
+    /// Sets who is responsible for the topic (and the branch below it).
+    SetNodeOwners {
+        sheet: SheetId,
+        node: NodeId,
+        owners: Vec<PersonId>,
+    },
     AddLink {
         sheet: SheetId,
         node: NodeId,
@@ -448,6 +454,7 @@ impl Command {
             | SetEdgeLabel { sheet, .. }
             | SetTask { sheet, .. }
             | SetNodePeople { sheet, .. }
+            | SetNodeOwners { sheet, .. }
             | AddLink { sheet, .. }
             | UpdateLink { sheet, .. }
             | RemoveLink { sheet, .. }
@@ -548,6 +555,7 @@ pub fn apply(doc: &mut Document, cmd: Command) -> CommandResult<Command> {
             }
             let in_use = doc.sheets.iter().flat_map(|s| s.nodes.values()).any(|n| {
                 n.people.contains(&person)
+                    || n.owners.contains(&person)
                     || n.task
                         .as_ref()
                         .is_some_and(|t| t.assignees.contains(&person))
@@ -899,6 +907,17 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 sheet: sheet_id,
                 node,
                 people: std::mem::replace(&mut n.people, list),
+            })
+        }
+        SetNodeOwners {
+            node, owners: list, ..
+        } => {
+            validate_people(&list, people)?;
+            let n = node_mut(sheet, node)?;
+            Ok(SetNodeOwners {
+                sheet: sheet_id,
+                node,
+                owners: std::mem::replace(&mut n.owners, list),
             })
         }
         AddLink {
@@ -1423,6 +1442,7 @@ fn validate_node_content(node: &Node, refs: &Refs) -> CommandResult<()> {
         validate_span_style(&s.style)?;
     }
     validate_people(&node.people, people)?;
+    validate_people(&node.owners, people)?;
     if let Some(t) = &node.task {
         validate_task(t, people)?;
     }
