@@ -14,4 +14,8 @@ file_name: string, mime_type: string, size: number,
 /**
  * Length of audio and video recordings.
  */
-duration_ms: number | null, };
+duration_ms: number | null, 
+/**
+ * Pixel size of images and videos, for layout before the file is loaded.
+ */
+width: number | null, height: number | null, };

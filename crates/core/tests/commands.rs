@@ -428,6 +428,8 @@ fn attachment(n: u128, kind: AttachmentKind) -> Attachment {
         mime_type: "audio/webm".into(),
         size: 1234,
         duration_ms: Some(5000),
+        width: None,
+        height: None,
     }
 }
 

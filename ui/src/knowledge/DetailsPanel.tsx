@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { assetUrl } from '../api'
+import type { Attachment } from '../generated/Attachment'
 import { newId } from '../api'
 import type { Command } from '../generated/Command'
 import type { LinkTarget } from '../generated/LinkTarget'
@@ -12,13 +14,25 @@ import { normalize } from './query'
 
 const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
 
+/** A request to show (and open) one section, e.g. after clicking a badge on the map. */
+export interface DetailsFocus {
+  section: string
+  nonce: number
+}
+
+interface MediaProps {
+  focus: DetailsFocus | null
+  onAttach: (files: File[]) => void
+  onSaveAsset: (attachment: Attachment) => void
+}
+
 /** Details of the focused topic, or of the selected frame. */
-export function DetailsPanel({ ctx, nodeId, frameId }: { ctx: KnowledgeCtx; nodeId: string | null; frameId: string | null }) {
+export function DetailsPanel({ ctx, nodeId, frameId, ...media }: { ctx: KnowledgeCtx; nodeId: string | null; frameId: string | null } & MediaProps) {
   if (frameId && ctx.sheet.frames[frameId]) return <FrameDetails ctx={ctx} frameId={frameId} />
   const node = nodeId ? ctx.sheet.nodes[nodeId] : undefined
   if (!node) return <p className="panel-empty">{t('details.empty')}</p>
   // Re-mount per node so local drafts never leak between topics.
-  return <NodeDetails key={node.id} ctx={ctx} node={node} />
+  return <NodeDetails key={node.id} ctx={ctx} node={node} {...media} />
 }
 
 function FrameDetails({ ctx, frameId }: { ctx: KnowledgeCtx; frameId: string }) {
@@ -47,7 +61,7 @@ function FrameDetails({ ctx, frameId }: { ctx: KnowledgeCtx; frameId: string }) 
   )
 }
 
-function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
+function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset }: { ctx: KnowledgeCtx; node: Node } & MediaProps) {
   const { doc, sheet, exec, update } = ctx
   const s = sheet.id
   /** Edits the node's newest state, so quick successive changes all survive. */
@@ -60,6 +74,23 @@ function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
   const [tagInput, setTagInput] = useState('')
   const [url, setUrl] = useState('')
   const [linkSearch, setLinkSearch] = useState('')
+  const [lightbox, setLightbox] = useState<Attachment | null>(null)
+  const [dragOver, setDragOver] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const filePicker = useRef<HTMLInputElement>(null)
+
+  // Show the requested section; open the note editor or the file picker directly.
+  useEffect(() => {
+    if (!focus) return
+    const section = focus.section === 'attach' ? 'attachments' : focus.section
+    root.current?.querySelector(`[data-section="${section}"]`)?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    // Opening an editor is the purpose of the request, not derived state.
+    // oxlint-disable-next-line react/set-state-in-effect
+    if (focus.section === 'note') setNoteDraft((d) => d ?? node.note)
+    if (focus.section === 'attach') filePicker.current?.click()
+    // Only a new request (nonce) should act, not later edits of the node.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focus?.nonce])
 
   const allTags = useMemo(() => {
     const set = new Set<string>()
@@ -124,10 +155,10 @@ function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
   }
 
   return (
-    <div className="details">
+    <div className="details" ref={root}>
       <h2 title={node.text}>{node.text || t('app.untitled')}</h2>
 
-      <section>
+      <section data-section="note">
         <header>
           <h3>{t('details.note')}</h3>
           {noteDraft === null && (
@@ -165,7 +196,7 @@ function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
         )}
       </section>
 
-      <section>
+      <section data-section="tags">
         <h3>{t('details.tags')}</h3>
         <div className="chips">
           {node.tags.map((tag) => (
@@ -194,7 +225,7 @@ function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
         </div>
       </section>
 
-      <section>
+      <section data-section="task">
         <header>
           <h3>{t('details.task')}</h3>
           <label className="inline">
@@ -257,7 +288,7 @@ function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
         )}
       </section>
 
-      <section>
+      <section data-section="people">
         <h3>{t('details.people')}</h3>
         <div className="chips">
           {node.people.map((id) => personChip(id, () => setPeople((people) => people.filter((x) => x !== id))))}
@@ -266,7 +297,7 @@ function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
         {!people.length && <p className="muted small">{t('details.noPeople')}</p>}
       </section>
 
-      <section>
+      <section data-section="links">
         <h3>{t('details.links')}</h3>
         <ul className="link-list">
           {node.links.map((l) => {
@@ -336,25 +367,102 @@ function NodeDetails({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
         )}
       </section>
 
-      <section>
-        <h3>{t('details.attachments')}</h3>
-        {node.attachments.length ? (
-          <ul className="link-list">
-            {node.attachments.map((a) => (
-              <li key={a.id}>
-                <span>
-                  {a.file_name} <span className="muted small">· {formatBytes(a.size)}</span>
-                </span>
-                <button className="x" aria-label={`${t('details.remove')} ${a.file_name}`} onClick={() => exec({ type: 'remove_attachment', sheet: s, node: node.id, attachment: a.id })}>
-                  ×
-                </button>
+      <section
+        data-section="attachments"
+        className={dragOver ? 'drop-active' : undefined}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes('Files')) return
+          e.preventDefault()
+          setDragOver(true)
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(e) => {
+          e.preventDefault()
+          setDragOver(false)
+          if (e.dataTransfer.files.length) onAttach([...e.dataTransfer.files])
+        }}
+      >
+        <header>
+          <h3>{t('details.attachments')}</h3>
+          <button className="mini" onClick={() => filePicker.current?.click()}>
+            {t('details.attach')}
+          </button>
+        </header>
+        <input
+          ref={filePicker}
+          type="file"
+          multiple
+          hidden
+          aria-label={t('details.attach')}
+          onChange={(e) => {
+            if (e.target.files?.length) onAttach([...e.target.files])
+            e.target.value = ''
+          }}
+        />
+        {node.attachments.length === 0 && <p className="muted small drop-hint">{t('details.dropHint')}</p>}
+        <ul className="attachments">
+          {node.attachments.map((a, i) => {
+            const url = assetUrl(a.asset)
+            const remove = (
+              <button className="x" aria-label={`${t('details.remove')} ${a.file_name}`} onClick={() => exec({ type: 'remove_attachment', sheet: s, node: node.id, attachment: a.id })}>
+                ×
+              </button>
+            )
+            const firstImage = node.attachments.findIndex((x) => x.kind === 'image') === i
+            return (
+              <li key={a.id} className={`attachment ${a.kind}`}>
+                {a.kind === 'image' && (
+                  <button className="thumb" onClick={() => setLightbox(a)} aria-label={`${t('details.enlarge')} ${a.file_name}`}>
+                    <img src={url} alt={a.file_name} loading="lazy" />
+                  </button>
+                )}
+                {a.kind === 'audio' && <audio controls preload="metadata" src={url} aria-label={a.file_name} />}
+                {a.kind === 'video' && <video controls preload="metadata" src={url} aria-label={a.file_name} />}
+                <div className="attachment-meta">
+                  <span className="name" title={a.file_name}>
+                    {a.kind === 'file' ? '📄 ' : ''}
+                    {a.file_name}
+                  </span>
+                  <span className="muted small">
+                    {formatBytes(a.size)}
+                    {a.width && a.height ? ` · ${a.width}×${a.height}` : ''}
+                    {a.duration_ms ? ` · ${Math.round(a.duration_ms / 1000)} s` : ''}
+                  </span>
+                  <span className="attachment-actions">
+                    {a.kind === 'image' && !firstImage && (
+                      <button
+                        className="mini"
+                        onClick={() =>
+                          exec({
+                            type: 'batch',
+                            commands: [
+                              { type: 'remove_attachment', sheet: s, node: node.id, attachment: a.id },
+                              { type: 'add_attachment', sheet: s, node: node.id, index: 0, attachment: a },
+                            ],
+                          })
+                        }
+                      >
+                        {t('details.coverImage')}
+                      </button>
+                    )}
+                    {a.kind === 'image' && firstImage && <span className="muted small">{t('details.isCover')}</span>}
+                    <button className="mini" onClick={() => onSaveAsset(a)}>
+                      {t('details.saveAs')}
+                    </button>
+                  </span>
+                </div>
+                {remove}
               </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="muted small">{t('details.noAttachments')}</p>
-        )}
+            )
+          })}
+        </ul>
       </section>
+      {lightbox && (
+        <div className="lightbox" role="dialog" aria-label={lightbox.file_name} onClick={() => setLightbox(null)} onKeyDown={(e) => e.key === 'Escape' && setLightbox(null)} tabIndex={-1} ref={(el) => el?.focus()}>
+          <img src={assetUrl(lightbox.asset)} alt={lightbox.file_name} />
+          <span>{lightbox.file_name}</span>
+        </div>
+      )}
     </div>
   )
 }

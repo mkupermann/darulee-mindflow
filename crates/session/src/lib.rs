@@ -41,6 +41,7 @@ pub struct AppCatalog {
     pub document_templates: Vec<templates::DocumentTemplateInfo>,
 }
 
+pub mod media;
 pub mod templates;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -139,6 +140,16 @@ impl Session {
         result
             .map(|_| ())
             .map_err(|e| ApiError::new("command_rejected", e))
+    }
+
+    /// Stores media bytes and returns their content-addressed asset name.
+    /// Assets are not part of the undo history; unreferenced ones are dropped on save.
+    pub fn add_asset(&mut self, bytes: Vec<u8>, extension: &str) -> String {
+        self.package.add_asset(bytes, extension)
+    }
+
+    pub fn asset(&self, name: &str) -> Option<&[u8]> {
+        self.package.assets.get(name).map(Vec::as_slice)
     }
 
     pub fn undo(&mut self) -> Result<(), ApiError> {
@@ -240,6 +251,40 @@ pub fn routes(
 }
 
 #[derive(Deserialize)]
+struct AddAssetParams {
+    /// File content, base64-encoded.
+    data: String,
+    extension: String,
+}
+
+#[derive(Deserialize)]
+struct SaveAssetParams {
+    asset: String,
+    path: String,
+}
+
+/// MIME type for serving an asset, from its extension.
+pub fn mime_for(name: &str) -> &'static str {
+    match name.rsplit_once('.').map(|(_, e)| e) {
+        Some("png") => "image/png",
+        Some("jpg" | "jpeg") => "image/jpeg",
+        Some("gif") => "image/gif",
+        Some("webp") => "image/webp",
+        Some("svg") => "image/svg+xml",
+        Some("webm") => "video/webm",
+        Some("mp4" | "m4v") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("mp3") => "audio/mpeg",
+        Some("m4a") => "audio/mp4",
+        Some("ogg" | "oga") => "audio/ogg",
+        Some("wav") => "audio/wav",
+        Some("pdf") => "application/pdf",
+        Some("txt" | "md") => "text/plain; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+#[derive(Deserialize)]
 struct PathParams {
     path: Option<String>,
 }
@@ -266,25 +311,39 @@ pub fn catalog() -> AppCatalog {
 /// | `execute` | `{ command, merge_key? }` |
 /// | `layout` | `{ sheet, sizes, kind?, amend? }` – arrange topics (moves are one undo step, or part of the last one with `amend`) |
 /// | `routes` | `{ sheet, sizes }` – returns `{ edge id: [points] }` for orthogonal cross-links |
+/// | `add_asset` | `{ data (base64), extension }` – returns `{ asset }` |
+/// | `save_asset` | `{ asset, path }` – writes the bytes to a file |
 /// | `open` | `{ path }` |
 /// | `save` | `{ path? }` (uses the current path if omitted) |
 pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, ApiError> {
-    let p_copy = if method == "routes" {
-        p.clone()
-    } else {
-        Value::Null
-    };
-    dispatch_state(session, method, p)
-        .map(|s| serde_json::to_value(s).expect("state serializes"))
-        .or_else(|e| match method {
-            "catalog" => Ok(serde_json::to_value(catalog()).expect("catalog serializes")),
-            "routes" => {
-                let p: RouteParams = params(p_copy.clone())?;
-                Ok(serde_json::to_value(routes(session, p.sheet, &p.sizes)?)
-                    .expect("routes serialize"))
-            }
-            _ => Err(e),
-        })
+    match method {
+        "catalog" => Ok(serde_json::to_value(catalog()).expect("catalog serializes")),
+        "add_asset" => {
+            let p: AddAssetParams = params(p)?;
+            use base64::Engine;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(p.data.as_bytes())
+                .map_err(|e| ApiError::new("bad_request", e))?;
+            Ok(serde_json::json!({ "asset": session.add_asset(bytes, &p.extension) }))
+        }
+        "save_asset" => {
+            let p: SaveAssetParams = params(p)?;
+            let bytes = session
+                .asset(&p.asset)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown asset"))?;
+            std::fs::write(&p.path, bytes).map_err(|e| ApiError::new("save_failed", e))?;
+            Ok(Value::Null)
+        }
+        "routes" => {
+            let p: RouteParams = params(p)?;
+            Ok(
+                serde_json::to_value(routes(session, p.sheet, &p.sizes)?)
+                    .expect("routes serialize"),
+            )
+        }
+        _ => dispatch_state(session, method, p)
+            .map(|s| serde_json::to_value(s).expect("state serializes")),
+    }
 }
 
 /// Like [`dispatch`], typed, for all methods that return a [`DocState`].

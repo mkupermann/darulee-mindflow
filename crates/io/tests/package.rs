@@ -246,6 +246,8 @@ fn rich_node_content_roundtrips_and_unused_assets_are_dropped() {
                 mime_type: "audio/webm".into(),
                 size: 10,
                 duration_ms: Some(1500),
+                width: None,
+                height: None,
             },
         },
     ] {

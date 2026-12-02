@@ -130,6 +130,13 @@ def main() -> int:
         knowledge_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 880}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[media] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[media] {e}"))
+        media_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -575,6 +582,127 @@ def knowledge_scenario(page, errors):
     page.keyboard.press(f"{MOD}+z")
     page.wait_for_timeout(300)
     check(nodes()["Konzept"]["task"]["assignees"] == [anna], "undo restores person and assignments")
+
+
+FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def media_scenario(page, errors):
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[media] {what}")
+
+    def doc():
+        return core_state(page)["document"]
+
+    def root():
+        sh = doc()["sheets"][0]
+        return sh["nodes"][sh["roots"][0]]
+
+    page.goto(URL)
+    page.evaluate("localStorage.clear()")
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+
+    # Sidebar collapses, remembers it, and expands again.
+    page.get_by_role("button", name="Seitenleiste einklappen").click()
+    check(page.locator(".sidebar").count() == 0 and page.locator(".side-rail").count() == 1, "sidebar collapses to a rail")
+    page.screenshot(path=str(OUT / "media-01-collapsed.png"))
+    page.reload()
+    page.wait_for_selector("[data-node]")
+    check(page.locator(".sidebar").count() == 0, "collapsed state is remembered")
+    page.get_by_role("button", name="Seitenleiste ausklappen").click()
+    check(page.locator(".sidebar").count() == 1, "rail expands the sidebar")
+    page.keyboard.press(f"{MOD}+Backslash")
+    check(page.locator(".sidebar").count() == 0, "⌘\\ toggles the sidebar")
+    page.keyboard.press(f"{MOD}+Backslash")
+
+    # Note from the topic's context menu.
+    node_by_text(page, "Zentrales Thema").click(button="right")
+    page.screenshot(path=str(OUT / "media-02-context-menu.png"))
+    page.get_by_role("menuitem", name="Notiz hinzufügen").click()
+    page.wait_for_timeout(200)
+    check(page.get_by_role("tab", name="Thema").get_attribute("aria-selected") == "true", "context menu opens the topic tab")
+    check(page.evaluate("document.activeElement.classList.contains('note-editor')"), "note editor has focus right away")
+    page.keyboard.type("Ziel: **Usability** prüfen")
+    page.locator(".details h2").click()
+    page.wait_for_timeout(200)
+    check(root()["note"] == "Ziel: **Usability** prüfen", "note saved")
+    check(page.locator("[data-node] [data-badge=note] title").count() == 1, "note badge with preview on the topic")
+
+    # Attach image, sound and text through the context menu.
+    node_by_text(page, "Zentrales Thema").click(button="right")
+    with page.expect_file_chooser() as fc:
+        page.get_by_role("menuitem", name="Datei oder Bild anhängen …").click()
+    fc.value.set_files([str(FIXTURES / "skizze.png"), str(FIXTURES / "memo.wav"), str(FIXTURES / "protokoll.txt")])
+    page.wait_for_function("document.querySelectorAll('.attachment').length === 3", timeout=10000)
+    atts = root()["attachments"]
+    kinds = [(a["kind"], a.get("width"), a.get("height")) for a in atts]
+    check([k[0] for k in kinds] == ["image", "audio", "file"] and kinds[0][1:] == (320, 200), f"three attachments with kinds and image size: {kinds}")
+    check(atts[1]["duration_ms"] and abs(atts[1]["duration_ms"] - 2000) < 100, f"audio duration read: {atts[1]['duration_ms']}")
+    page.wait_for_timeout(400)
+    loaded = page.evaluate("""() => fetch(document.querySelector('[data-node] image').getAttribute('href')).then(r => [r.status, r.headers.get('content-type')])""")
+    check(loaded == [200, "image/png"], f"image on the topic is served: {loaded}")
+    ranged = page.evaluate("""(u) => fetch(u, {headers: {Range: 'bytes=0-99'}}).then(r => [r.status, r.headers.get('content-range')])""", page.locator(".attachment audio").get_attribute("src"))
+    check(ranged[0] == 206 and ranged[1].startswith("bytes 0-99/"), f"media supports range requests: {ranged}")
+    page.screenshot(path=str(OUT / "media-03-attachments.png"))
+
+    # Clicking a badge on the map opens the matching section.
+    page.get_by_role("tab", name="Format").click()
+    page.locator("[data-node] [data-badge=attachments]").first.click()
+    page.wait_for_timeout(200)
+    check(page.get_by_role("tab", name="Thema").get_attribute("aria-selected") == "true", "badge click opens topic details")
+
+    # Drag a file from outside onto a topic.
+    page.keyboard.press("Tab")
+    page.keyboard.type("Zweig")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    box = node_by_text(page, "Zweig").bounding_box()
+    page.evaluate("""([x, y]) => {
+        const dt = new DataTransfer();
+        dt.items.add(new File(['hallo'], 'notiz.txt', { type: 'text/plain' }));
+        const target = document.elementFromPoint(x, y);
+        for (const type of ['dragover', 'drop']) target.dispatchEvent(new DragEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y, dataTransfer: dt }));
+    }""", [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2])
+    page.wait_for_timeout(800)
+    zweig = next(n for n in doc()["sheets"][0]["nodes"].values() if n["text"] == "Zweig")
+    check([a["file_name"] for a in zweig["attachments"]] == ["notiz.txt"], "file dropped on a topic is attached to it")
+
+    # Command palette.
+    page.keyboard.press("Escape")
+    page.keyboard.press(f"{MOD}+k")
+    page.keyboard.type("nacht")
+    page.screenshot(path=str(OUT / "media-04-palette.png"))
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    check(doc()["theme"] == "night", "palette runs the chosen action")
+
+    # Deleting shows an undo hint; the context menu works from the keyboard; search explains itself.
+    node_by_text(page, "Zweig").click()
+    page.keyboard.press("Backspace")
+    page.wait_for_timeout(300)
+    check(page.locator(".toast.info").count() == 1, "delete shows a toast with undo")
+    page.locator(".toast.info button").click()
+    page.wait_for_timeout(300)
+    check(any(n["text"] == "Zweig" for n in doc()["sheets"][0]["nodes"].values()), "undo from the toast restores the topic")
+    node_by_text(page, "Zweig").click()
+    page.keyboard.press("Shift+F10")
+    check(page.get_by_role("menuitem", name="Notiz hinzufügen").count() == 1, "Shift+F10 opens the topic menu")
+    page.keyboard.press("Escape")
+    page.get_by_label("Suchen", exact=True).click()
+    check(page.locator(".search-help").count() == 1, "empty search field explains the query language")
+    page.screenshot(path=str(OUT / "media-05-search-help.png"))
+    page.keyboard.press("Escape")
+
+    # Saved files keep their media.
+    path = "/tmp/mindmap-media-check.mindmap"
+    page.evaluate("p => fetch('http://127.0.0.1:5174/rpc', {method:'POST', body: JSON.stringify({method:'save', params:{path:p}})})", path)
+    page.evaluate("p => fetch('http://127.0.0.1:5174/rpc', {method:'POST', body: JSON.stringify({method:'open', params:{path:p}})})", path)
+    asset = root()["attachments"][0]["asset"]
+    status = page.evaluate("a => fetch('http://127.0.0.1:5174/asset/' + a).then(r => r.status)", asset)
+    check(status == 200, "media survive save and reopen")
 
 
 if __name__ == "__main__":

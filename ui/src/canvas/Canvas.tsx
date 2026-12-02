@@ -46,6 +46,12 @@ interface Props {
   editingFrame: string | null
   onEditFrame: (id: string | null) => void
   onFrameTitle: (id: string, title: string) => void
+  /** A badge or picture on a topic was clicked: show that part of the details. */
+  onOpenDetails: (node: string, section: string) => void
+  /** Right click; `node` is set when it was on a topic. */
+  onContextMenu: (at: { x: number; y: number; node: string | null; world: Vec }) => void
+  /** Files dropped on a topic (`node`) or on empty canvas (`world`). */
+  onDropFiles: (files: File[], node: string | null, world: Vec) => void
   viewport: Viewport
   onViewport: (vp: Viewport) => void
   selection: Selection
@@ -188,6 +194,13 @@ export function Canvas(props: Props) {
     const nodeId = target.closest('[data-node]')?.getAttribute('data-node')
     const edgeId = target.closest('[data-edge]')?.getAttribute('data-edge')
     const additive = e.shiftKey || e.metaKey || e.ctrlKey
+
+    const badge = target.closest('[data-badge]')?.getAttribute('data-badge')
+    if (nodeId && badge && !additive) {
+      onSelection({ nodes: [nodeId], edges: [], frames: [] })
+      props.onOpenDetails(nodeId, badge)
+      return
+    }
 
     if (nodeId) {
       let nodes = selection.nodes
@@ -498,7 +511,30 @@ export function Canvas(props: Props) {
       onPointerCancel={finish}
       onPointerLeave={() => setHovered(null)}
       onDoubleClick={onDoubleClick}
-      onContextMenu={(e) => e.preventDefault()}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        const under = document.elementsFromPoint(e.clientX, e.clientY)
+        const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean) ?? null
+        props.onContextMenu({ x: e.clientX, y: e.clientY, node, world: toWorld(vp, local(e)) })
+      }}
+      onDragOver={(e) => {
+        if (!e.dataTransfer.types.includes('Files')) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'copy'
+        const under = document.elementsFromPoint(e.clientX, e.clientY)
+        const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean) ?? null
+        if (node !== dropTarget) setDropTarget(node)
+      }}
+      onDragLeave={() => setDropTarget(null)}
+      onDrop={(e) => {
+        const files = [...e.dataTransfer.files]
+        if (!files.length) return
+        e.preventDefault()
+        const under = document.elementsFromPoint(e.clientX, e.clientY)
+        const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean) ?? null
+        setDropTarget(null)
+        props.onDropFiles(files, node, toWorld(vp, local(e)))
+      }}
       data-testid="canvas"
     >
       <svg width={vp.width} height={vp.height} className="canvas-svg">

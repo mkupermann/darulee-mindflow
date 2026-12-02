@@ -405,6 +405,11 @@ pub struct Attachment {
     /// Length of audio and video recordings.
     #[ts(type = "number | null")]
     pub duration_ms: Option<u64>,
+    /// Pixel size of images and videos, for layout before the file is loaded.
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

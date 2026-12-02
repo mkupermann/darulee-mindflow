@@ -1,0 +1,53 @@
+# Usability-Prüfung
+
+## Vorgehen
+
+Bis Meilenstein 5 wurde geprüft, ob Funktionen **funktionieren** (Ende-zu-Ende-Skript, Zustand im Kern, Bildschirmfotos). Nicht geprüft wurde, ob man sie **findet und versteht**. Das hat der Auftraggeber zu Recht angemerkt: Die einklappbare Seitenleiste und die Notizen gab es, aber ohne erkennbaren Weg dorthin.
+
+Seit dem 02.12.2026 gehört zu jedem Meilenstein eine heuristische Prüfung:
+
+1. **Aufgabenbasierter Durchgang** mit Bildschirmfotos (`scripts/ui_check.py`): typische Aufgaben aus Nutzersicht, beginnend auf der Map, ohne Vorwissen über Tastenkürzel. Frage je Schritt: Woran erkennt man, dass und wie es geht?
+2. **Bewertung nach den 10 Heuristiken von Nielsen**, Schweregrad 1 (kosmetisch) bis 4 (verhindert die Aufgabe).
+3. **Befunde ab Schweregrad 2 werden im selben Meilenstein behoben**, kleinere in die Liste unten aufgenommen.
+
+Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test mit 5 Personen aus der Zielgruppe; der ist vor einer Veröffentlichung nötig (siehe „Offen“).
+
+## Aufgaben im Durchgang
+
+| Aufgabe | Weg vorher | Weg jetzt |
+|---|---|---|
+| Notiz zu einem Thema schreiben | nur Seitenleiste → Reiter „Thema“ | zusätzlich Rechtsklick → „Notiz hinzufügen“ (Editor hat sofort den Fokus), ⌘K „Notiz“, Klick auf Notizsymbol am Thema |
+| Bild/Datei an ein Thema hängen | nicht möglich | Rechtsklick → „Datei oder Bild anhängen …“, Datei auf das Thema ziehen, ⌘V, Knopf im Reiter „Thema“, Rechtsklick auf freie Fläche → neues Thema mit Datei |
+| Bild sehen | – | erstes Bild direkt im Thema; Großansicht per Klick; „Im Thema zeigen“ wählt das Bild |
+| Ton/Video abspielen, Datei weitergeben | – | Spieler im Reiter „Thema“; „Sichern unter …“ |
+| Seitenleiste ein-/ausklappen | Pinselsymbol (missverständlich) oder ⇧⌘F | »/« an der Leiste, Symbol „Seitenleiste“ in der Werkzeugleiste, ⌘\; eingeklappt bleibt eine Symbolleiste mit den vier Reitern; Zustand wird gemerkt |
+| Einen Befehl finden, dessen Ort man nicht kennt | – | ⌘K Befehlspalette (auch über die Fußleiste erreichbar) |
+| Gezielt suchen | Platzhalter abgeschnitten, Abfragesprache unentdeckbar | Hilfe mit anklickbaren Beispielen beim Fokussieren des leeren Suchfelds |
+| Versehentliches Löschen rückgängig machen | nur ⌘Z, ohne Rückmeldung | Hinweis „… gelöscht“ mit Knopf „Rückgängig“ |
+
+## Befunde
+
+| # | Heuristik | Befund | Grad | Status |
+|---|---|---|---|---|
+| 1 | Erkennen statt Erinnern | Seitenleiste nur über Pinselsymbol/⇧⌘F ein- und ausklappbar | 3 | behoben |
+| 2 | Erkennen statt Erinnern | Notizen, Links, Aufgaben nur über den Reiter „Thema“ erreichbar; auf der Map kein Hinweis | 3 | behoben (Kontextmenü, klickbare Symbole, Notizvorschau als Tooltip) |
+| 3 | Flexibilität und Effizienz | Befehlspalette (⌘K) fehlte, obwohl im Auftrag gefordert | 3 | behoben |
+| 4 | Übereinstimmung mit der Realität | Anhänge konnten nicht hinzugefügt werden | 4 | behoben (Meilenstein 6 teilweise vorgezogen) |
+| 5 | Hilfe und Dokumentation | Abfragesprache der Suche nirgends erklärt; Platzhalter abgeschnitten | 2 | behoben |
+| 6 | Fehler erkennen und beheben | Löschen ohne Rückmeldung | 2 | behoben (Hinweis mit „Rückgängig“) |
+| 7 | Barrierefreiheit | Kontextmenü nur mit der Maus | 2 | behoben (Kontextmenütaste, ⇧F10; Pfeiltasten im Menü) |
+| 8 | Konsistenz | Format-Reiter sagt „Themen“ auch bei einem Thema | 1 | behoben |
+| 9 | Erkennen statt Erinnern | Werkzeugleiste nur mit Symbolen; Bedeutung erst im Tooltip | 2 | offen – Beschriftungen ab Fensterbreite X erwägen; Palette mildert es |
+| 10 | Sichtbarkeit des Systemzustands | Kein automatisches Speichern; nur „•“ im Fenstertitel | 3 | offen – Meilenstein 9 (Autosave, Wiederherstellung) |
+| 11 | Erkennen statt Erinnern | Blätter umbenennen/löschen nur per Doppel-/Rechtsklick | 2 | offen – sichtbares „⋯“ am aktiven Reiter |
+| 12 | Übereinstimmung mit Erwartungen | Notiz wird als Markdown-Text bearbeitet, Formatierung erst in der Vorschau | 2 | offen – WYSIWYG-Editor prüfen |
+| 13 | Ästhetik | Fußleisten-Hinweis wird bei schmalen Fenstern abgeschnitten | 1 | offen |
+| 14 | Hilfe | Kein Einstieg für Erstnutzer (leere Map, keine Tour) | 2 | offen – kurze Willkommenskarte mit 3 Tipps und Link auf ⌘K |
+| 15 | Flexibilität | Rahmen lassen sich nicht direkt verschieben | 1 | offen |
+| 16 | Konsistenz | Titelfeld „Ohne Titel“ wirkt wie eine Beschriftung, nicht wie ein Eingabefeld | 1 | offen |
+
+## Offen vor einer Veröffentlichung
+
+- Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.
+- Prüfung mit VoiceOver und reiner Tastaturbedienung über alle Bereiche.
+- Kontraste aller Farbschemata messen (WCAG AA).

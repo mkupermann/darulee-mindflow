@@ -1,4 +1,5 @@
 import { memo, type ReactNode } from 'react'
+import { assetUrl } from '../api'
 import { css, dashArray } from './color'
 import { fontStack } from './fonts'
 import { ICON_PATHS } from './iconPaths'
@@ -63,9 +64,9 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
   const showText = s.font_size * zoom >= 4
 
   // Content block (inside the shape, or the outside label box).
-  const { box, left: textLeft, top: textTop, areaW: textAreaW } = textBox(n)
+  const { box, left: textLeft, top: textTop, areaW: textAreaW, rowMid, image } = textBox(n)
   const bs = n.badgeSize
-  const badgeY = box.y + (box.h - bs) / 2
+  const badgeY = rowMid - bs / 2
   // Neutral badges follow the text colour, so they stay readable on any theme.
   const badgeColor = s.fill.type === 'solid' && luminance(s.fill.color) < 0.45 && s.fill_opacity > 0.5 ? '#ffffff' : css(s.text_color)
 
@@ -93,10 +94,23 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
       </g>
       {n.label && <rect x={n.label.x} y={n.label.y} width={n.label.w} height={n.label.h} fill="transparent" />}
 
+      {image && (
+        <image
+          href={assetUrl(n.image!.asset)}
+          x={image.x}
+          y={image.y}
+          width={image.w}
+          height={image.h}
+          preserveAspectRatio="xMidYMid meet"
+          data-badge="attachments"
+          style={{ cursor: 'zoom-in' }}
+        />
+      )}
+
       {showText && !editing && s.icon && (
         <text
           x={box.x + s.padding_x}
-          y={box.y + box.h / 2 + s.font_size * 0.36}
+          y={rowMid + s.font_size * 0.36}
           fontSize={s.font_size}
           fontFamily={fontStack(s.font_family)}
         >
@@ -110,7 +124,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
       {!showText && (
         <rect
           x={textLeft}
-          y={box.y + box.h / 2 - s.font_size * 0.3}
+          y={rowMid - s.font_size * 0.3}
           width={Math.max(4, n.text.width)}
           height={s.font_size * 0.6}
           rx={s.font_size * 0.3}
@@ -229,7 +243,28 @@ function luminance(color: string): number {
   return (0.299 * ((v >> 16) & 255) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255
 }
 
-function BadgeView({ badge, x, y, size, neutral }: { badge: Badge; x: number; y: number; size: number; neutral: string }) {
+/** Section of the topic details a badge leads to when clicked. */
+const BADGE_SECTION: Partial<Record<Badge['kind'], string>> = {
+  people: 'people',
+  links: 'links',
+  attachments: 'attachments',
+  note: 'note',
+  tags: 'tags',
+  task: 'task',
+  priority: 'task',
+}
+
+function BadgeView(props: { badge: Badge; x: number; y: number; size: number; neutral: string }) {
+  return (
+    <g data-badge={BADGE_SECTION[props.badge.kind]} className="badge">
+      {props.badge.kind === 'note' && <title>{props.badge.preview}</title>}
+      <rect x={props.x - 2} y={props.y - 2} width={props.size + 4} height={props.size + 4} fill="transparent" />
+      <BadgeGlyph {...props} />
+    </g>
+  )
+}
+
+function BadgeGlyph({ badge, x, y, size, neutral }: { badge: Badge; x: number; y: number; size: number; neutral: string }) {
   const r = size / 2
   const stroke = neutral
   const icon = (path: string, count: number) => (

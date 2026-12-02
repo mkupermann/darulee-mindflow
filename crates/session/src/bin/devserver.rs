@@ -4,7 +4,7 @@
 //! `cargo run -p mindmap-session --features devserver --bin devserver [port]`
 //! POST /rpc  { "method": "...", "params": ... }  ->  DocState | ApiError
 
-use mindmap_session::{ApiError, Session, dispatch};
+use mindmap_session::{ApiError, Session, dispatch, media, mime_for};
 use serde_json::{Value, json};
 use tiny_http::{Header, Method, Response, Server};
 
@@ -21,6 +21,38 @@ fn main() {
             Header::from_bytes("Access-Control-Allow-Headers", "content-type").unwrap(),
             Header::from_bytes("Content-Type", "application/json").unwrap(),
         ];
+        // Media of the open document: GET /asset/<name>
+        if request.method() == &Method::Get && request.url().starts_with("/asset/") {
+            let name = request.url().trim_start_matches("/asset/").to_owned();
+            let range = request
+                .headers()
+                .iter()
+                .find(|h| h.field.equiv("Range"))
+                .map(|h| h.value.as_str().to_owned());
+            let response = match session.asset(&name) {
+                Some(bytes) => {
+                    let served = media::serve(bytes, range.as_deref());
+                    let mut r = Response::from_data(served.body).with_status_code(served.status);
+                    r.add_header(Header::from_bytes("Content-Type", mime_for(&name)).unwrap());
+                    r.add_header(Header::from_bytes("Accept-Ranges", "bytes").unwrap());
+                    if let Some(cr) = served.content_range {
+                        r.add_header(Header::from_bytes("Content-Range", cr).unwrap());
+                    }
+                    r.add_header(Header::from_bytes("Access-Control-Allow-Origin", "*").unwrap());
+                    r.add_header(
+                        Header::from_bytes(
+                            "Access-Control-Expose-Headers",
+                            "Content-Range, Accept-Ranges",
+                        )
+                        .unwrap(),
+                    );
+                    r
+                }
+                None => Response::from_data(Vec::new()).with_status_code(404),
+            };
+            let _ = request.respond(response);
+            continue;
+        }
         if request.method() == &Method::Options {
             let mut response = Response::empty(204);
             for h in cors {

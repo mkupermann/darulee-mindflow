@@ -1,0 +1,125 @@
+import { useEffect, useRef, useState } from 'react'
+import { t } from '../i18n'
+import { filterActions, type Action } from './palette'
+
+/** ⌘K: every action, found by typing. */
+export function CommandPalette({ actions, onClose }: { actions: Action[]; onClose: () => void }) {
+  const [query, setQuery] = useState('')
+  const [index, setIndex] = useState(0)
+  const list = useRef<HTMLUListElement>(null)
+  const shown = filterActions(actions, query)
+
+  useEffect(() => {
+    list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [index])
+
+  const run = (a: Action | undefined) => {
+    if (!a) return
+    onClose()
+    a.run()
+  }
+
+  return (
+    <div className="palette-backdrop" onPointerDown={onClose}>
+      <div className="palette" role="dialog" aria-label={t('palette.title')} onPointerDown={(e) => e.stopPropagation()}>
+        <input
+          autoFocus
+          role="combobox"
+          aria-expanded
+          aria-controls="palette-list"
+          aria-label={t('palette.title')}
+          placeholder={t('palette.placeholder')}
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setIndex(0)
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown') {
+              e.preventDefault()
+              setIndex((i) => Math.min(shown.length - 1, i + 1))
+            } else if (e.key === 'ArrowUp') {
+              e.preventDefault()
+              setIndex((i) => Math.max(0, i - 1))
+            } else if (e.key === 'Enter') {
+              e.preventDefault()
+              run(shown[index])
+            } else if (e.key === 'Escape') {
+              onClose()
+            }
+          }}
+        />
+        <ul id="palette-list" role="listbox" ref={list}>
+          {shown.map((a, i) => (
+            <li key={a.id} role="option" aria-selected={i === index} className={i === index ? 'on' : ''} onPointerEnter={() => setIndex(i)} onClick={() => run(a)}>
+              <span>{a.label}</span>
+              {a.shortcut && <kbd>{a.shortcut}</kbd>}
+            </li>
+          ))}
+          {!shown.length && <li className="muted">{t('palette.none')}</li>}
+        </ul>
+      </div>
+    </div>
+  )
+}
+
+export interface MenuItem {
+  label: string
+  shortcut?: string
+  disabled?: boolean
+  separator?: boolean
+  run: () => void
+}
+
+/** Context menu at a screen position; closes on choice, outside click or Escape. */
+export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
+    el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    // Keep the menu on screen.
+    const r = el.getBoundingClientRect()
+    if (r.right > window.innerWidth) el.style.left = `${Math.max(4, window.innerWidth - r.width - 4)}px`
+    if (r.bottom > window.innerHeight) el.style.top = `${Math.max(4, window.innerHeight - r.height - 4)}px`
+  }, [])
+  return (
+    <div className="palette-backdrop transparent" onPointerDown={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
+      <div
+        ref={ref}
+        className="menu context-menu"
+        role="menu"
+        style={{ left: x, top: y }}
+        onPointerDown={(e) => e.stopPropagation()}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') onClose()
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+            e.preventDefault()
+            const buttons = [...(ref.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? [])]
+            const i = buttons.indexOf(document.activeElement as HTMLButtonElement)
+            buttons[(i + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length]?.focus()
+          }
+        }}
+      >
+        {items.map((item, i) =>
+          item.separator ? (
+            <hr key={i} />
+          ) : (
+            <button
+              key={i}
+              role="menuitem"
+              disabled={item.disabled}
+              onClick={() => {
+                onClose()
+                item.run()
+              }}
+            >
+              <span>{item.label}</span>
+              {item.shortcut && <kbd>{item.shortcut}</kbd>}
+            </button>
+          ),
+        )}
+      </div>
+    </div>
+  )
+}

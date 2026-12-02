@@ -288,6 +288,8 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                     mime_type: "image/png".into(),
                     size: u64::from(*i),
                     duration_ms: None,
+                    width: None,
+                    height: None,
                 },
             }
         }

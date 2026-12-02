@@ -134,5 +134,14 @@ Kein eigenes Modell: Die Gliederung zeigt das Blatt als Liste und ändert es mit
 ## 2026-12-02 – Prüfung der Übersetzungsschlüssel
 Ein Test liest alle Quelldateien (`import.meta.glob`) und prüft, dass jeder in `t('…')` verwendete Schlüssel in den Sprachdateien steht. Die untypisierte Übersetzungsfunktion der Panels würde fehlende Schlüssel sonst still als Rohtext zeigen.
 
+## 2026-12-02 – Medien über ein eigenes URL-Schema
+Bytes kommen per Base64 über `add_asset` in die Sitzung (inhaltsadressiert, nicht Teil der Undo-Historie; beim Speichern fallen nicht mehr benutzte weg). Die Oberfläche lädt sie über `mmasset://localhost/<name>` (Tauri, unter Windows `http://mmasset.localhost/`) bzw. `/asset/<name>` am Dev-Server, beide mit HTTP-Range-Unterstützung, die WebKit zum Spulen in Ton und Video braucht (`crates/session/src/media.rs`, getestet). Base64 über JSON ist für große Videos ineffizient; für Aufnahmen (Meilenstein 6) werden Abschnitte gestreamt. Obergrenze je Datei vorerst 512 MB.
+
+## 2026-12-02 – Erstes Bild erscheint im Thema
+Ein Thema zeigt sein erstes Bild über dem Text (höchstens 240 × 180, Seitenverhältnis bleibt). Breite und Höhe werden beim Anhängen gelesen und am Anhang gespeichert, damit das Layout stimmt, bevor das Bild geladen ist. „Im Thema zeigen“ setzt ein anderes Bild nach vorn. Schlichter als ein eigener Schalter je Bild und in der Praxis ausreichend.
+
+## 2026-12-02 – Mehrere Wege zu jeder Funktion
+Nach der Usability-Prüfung (`docs/USABILITY.md`): jede Funktion am Thema ist über Kontextmenü (auch Kontextmenütaste/⇧F10), Befehlspalette ⌘K und – wo sinnvoll – Klick auf das Symbol am Thema erreichbar. Die Seitenleiste lässt sich über einen sichtbaren Knopf und ⌘\ einklappen und hinterlässt eine Symbolleiste mit den Reitern.
+
 ## 2026-12-02 – Einfache eigene i18n-Lösung
 Zwei JSON-Kataloge und eine typisierte `translate`-Funktion genügen vorerst. Wechsel zu einer Bibliothek (z. B. für Pluralformen) bei Bedarf.

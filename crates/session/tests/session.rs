@@ -235,3 +235,45 @@ fn routes_for_orthogonal_links() {
     assert!(path.len() >= 2);
     assert_eq!(path[0]["x"], 70.0, "leaves the root's right side");
 }
+
+#[test]
+fn assets_are_stored_served_saved_and_kept_with_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = session();
+    // "hello" in base64
+    let r = mindmap_session::dispatch(
+        &mut s,
+        "add_asset",
+        json!({ "data": "aGVsbG8=", "extension": "txt" }),
+    )
+    .unwrap();
+    let asset = r["asset"].as_str().unwrap().to_string();
+    assert!(asset.ends_with(".txt"));
+    assert_eq!(s.asset(&asset), Some(&b"hello"[..]));
+    assert_eq!(mime_for(&asset), "text/plain; charset=utf-8");
+
+    let out = dir.path().join("copy.txt");
+    mindmap_session::dispatch(&mut s, "save_asset", json!({ "asset": asset, "path": out }))
+        .unwrap();
+    assert_eq!(std::fs::read(&out).unwrap(), b"hello");
+
+    // Attach it, save the document, reopen: the bytes come back.
+    let st = s.state();
+    let sheet = st.document.sheets[0].id;
+    let root = st.document.sheets[0].roots[0];
+    let att = json!({ "id": mindmap_core::AttachmentId::new(), "kind": "file", "asset": asset, "file_name": "hallo.txt",
+        "mime_type": "text/plain", "size": 5, "duration_ms": null, "width": null, "height": null });
+    dispatch(&mut s, "execute", json!({ "command": { "type": "add_attachment", "sheet": sheet, "node": root, "index": 0, "attachment": att } })).unwrap();
+    let file = dir.path().join("doc.mindmap");
+    dispatch(&mut s, "save", json!({ "path": file })).unwrap();
+    let mut reopened = Session::open(&file).unwrap();
+    assert_eq!(reopened.asset(&asset), Some(&b"hello"[..]));
+    assert!(
+        mindmap_session::dispatch(
+            &mut reopened,
+            "add_asset",
+            json!({ "data": "%%%", "extension": "x" })
+        )
+        .is_err()
+    );
+}

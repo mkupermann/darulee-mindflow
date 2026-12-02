@@ -6,6 +6,7 @@ import type { Sheet } from '../generated/Sheet'
 import type { Style } from '../generated/Style'
 import { cssFont } from './fonts'
 import { layoutText, type BaseText, type TextLayout } from './richtext'
+import { thumbSize } from '../media/attach'
 import { outerSize } from './shapes'
 import type { MeasureFn } from './text'
 import { unionRects, type Rect } from './viewport'
@@ -71,7 +72,7 @@ export type Badge =
   | { kind: 'people'; count: number }
   | { kind: 'links'; count: number }
   | { kind: 'attachments'; count: number }
-  | { kind: 'note' }
+  | { kind: 'note'; preview: string }
   | { kind: 'tags'; count: number }
 
 export interface SceneNode {
@@ -98,6 +99,8 @@ export interface SceneNode {
   dy: number
   /** Text box outside the shape (label position other than inside), relative to the shape's top-left. */
   label: Rect | null
+  /** First image attachment, shown above the text. */
+  image: { asset: string; w: number; h: number } | null
   descendants: number
   hidden: boolean
 }
@@ -110,6 +113,7 @@ export interface Scene {
 }
 
 export const BADGE_GAP = 6
+export const IMAGE_GAP = 8
 
 export function baseText(style: Full): BaseText {
   return {
@@ -134,7 +138,7 @@ function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
   if (people.size) suffix.push({ kind: 'people', count: people.size })
   if (node.links.length) suffix.push({ kind: 'links', count: node.links.length })
   if (node.attachments.length) suffix.push({ kind: 'attachments', count: node.attachments.length })
-  if (node.note.trim()) suffix.push({ kind: 'note' })
+  if (node.note.trim()) suffix.push({ kind: 'note', preview: node.note.trim().slice(0, 280) })
   if (node.tags.length) suffix.push({ kind: 'tags', count: node.tags.length })
   return { prefix, suffix }
 }
@@ -150,9 +154,11 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn) {
   const badgeSize = Math.round(style.font_size * 0.95)
   const iconWidth = style.icon ? measure(style.icon, cssFont(style.font_family, style.font_size, 400, false)) + BADGE_GAP : 0
   const badgeW = (n: number) => (n ? n * (badgeSize + BADGE_GAP) : 0)
+  const picture = node.attachments.find((a) => a.kind === 'image')
+  const image = picture ? { asset: picture.asset, ...thumbSize(picture.width, picture.height) } : null
   const content = {
-    w: Math.ceil(style.padding_x * 2 + iconWidth + textW + badgeW(prefix.length) + badgeW(suffix.length)),
-    h: Math.ceil(style.padding_y * 2 + Math.max(textH, badgeSize)),
+    w: Math.ceil(Math.max(style.padding_x * 2 + iconWidth + textW + badgeW(prefix.length) + badgeW(suffix.length), image ? image.w + 2 * style.padding_x : 0)),
+    h: Math.ceil(style.padding_y * 2 + Math.max(textH, badgeSize) + (image ? image.h + IMAGE_GAP : 0)),
   }
 
   let shape = outerSize(style.shape, content.w, content.h)
@@ -173,7 +179,7 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn) {
     label = { ...pos, w: lw, h: lh }
   }
   const w = Math.ceil(Math.max(shape.w, style.min_width))
-  return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h: Math.ceil(shape.h), dy: shape.dy, label }
+  return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h: Math.ceil(shape.h), dy: shape.dy, label, image }
 }
 
 /** Size a plain new topic with `text` would have with `style`. */
@@ -253,12 +259,19 @@ export function textBox(n: SceneNode) {
   const prefixW = n.prefix.length * (n.badgeSize + BADGE_GAP)
   const suffixW = n.suffix.length * (n.badgeSize + BADGE_GAP)
   const textH = Math.max(1, n.text.lines.length) * n.lineHeight
+  // An image sits at the top of the content block; the text row fills the rest.
+  const imageH = n.image ? n.image.h + IMAGE_GAP : 0
+  const rowTop = box.y + imageH
+  const rowH = box.h - imageH
   return {
     box,
     left: box.x + s.padding_x + n.iconWidth + prefixW,
-    top: box.y + (box.h - textH) / 2,
+    top: rowTop + (rowH - textH) / 2,
     areaW: box.w - 2 * s.padding_x - n.iconWidth - prefixW - suffixW,
     textH,
+    /** Vertical centre of the text row, for badges and the icon. */
+    rowMid: rowTop + rowH / 2,
+    image: n.image && { x: box.x + (box.w - n.image.w) / 2, y: box.y + s.padding_y, w: n.image.w, h: n.image.h },
   }
 }
 

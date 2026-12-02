@@ -72,9 +72,17 @@
 - Tests: Kern +2 (Notizen/Schlagworte, Rahmen), Zufallsfolgen um Notiz/Schlagworte/Rahmen erweitert; Vitest +11 (Abfragesprache, Markdown, Gliederung, Übersetzungsschlüssel); Ende-zu-Ende +21, insgesamt 66, stabil in mehreren Läufen.
 - Behobene Fehler: schnelle Folgeänderungen an Aufgabe/Schlagworten/Personen/Stil überschrieben einander; Fokusverlust in der Gliederung nach dem Einrücken.
 
-## Als Nächstes (Meilenstein 6 – Medien)
-1. Assets über die Sitzung: hinzufügen (Bytes, Dateiname, MIME) → Asset-Name; ausliefern an die Oberfläche (Tauri: eigenes URI-Schema oder Kommando; Browser-Modus: Dev-Server-Route).
-2. Bilder, Dateien per Drag-and-drop und Zwischenablage auf Themen/Fläche; Bild als Vorschau am Thema und als Füllung (`fill: image`).
+### Zwischenschritt nach Rückmeldung (2026-12-02): Usability, Anhänge, Bilder
+- Usability-Prüfung nach Nielsen, Befunde und Status in `docs/USABILITY.md`; Prüfpflicht je Meilenstein in AGENTS.md ergänzt.
+- Seitenleiste: »/« zum Einklappen, Symbolleiste mit Reitern im eingeklappten Zustand, ⌘\, Zustand wird gespeichert.
+- Kontextmenü am Thema und auf der Fläche (auch per Tastatur), Befehlspalette ⌘K, klickbare Symbole am Thema, Notizvorschau als Tooltip, Rückgängig-Hinweis nach dem Löschen, Suchhilfe mit Beispielen.
+- Anhänge aus Meilenstein 6 vorgezogen: Dateien per Dialog, Ziehen (auf Thema oder Fläche) und Einfügen; Bildgröße und Ton-/Videolänge werden gelesen; erstes Bild im Thema; Großansicht; Ton- und Videospieler; „Sichern unter …“; Medien bleiben beim Speichern/Öffnen erhalten.
+- Kern/Sitzung: `add_asset`, `save_asset`, Medienauslieferung mit Range (Tauri-Protokoll `mmasset`, Dev-Server `/asset/`), `Attachment.width/height`.
+- Tests: Sitzung +1, Medien-Range +1, Vitest +3 (Palette), Ende-zu-Ende +20 (insgesamt 86).
+
+## Als Nächstes (Meilenstein 6 – Medien, Rest)
+1. Bild als Füllung (`fill: image`) für Themen und Blatt-Hintergrund darstellen.
+2. Offene Usability-Befunde mit Grad 2 aus `docs/USABILITY.md` (Werkzeugleisten-Beschriftung, „⋯“ am Blattreiter, Willkommenskarte).
 3. Ton-, Video- und Bildschirmaufnahme (`MediaRecorder`, Formate zur Laufzeit prüfen), in Abschnitten an Rust streamen; Berechtigungen je Betriebssystem (macOS Info.plist: NSMicrophoneUsageDescription, NSCameraUsageDescription).
 4. Wiedergabe am Thema bzw. in der Seitenleiste.
 
@@ -89,6 +97,8 @@
 - Bildfüllungen (`fill: image`) für Themen und Hintergrund: im Modell vorhanden, Darstellung folgt mit den Medien (Meilenstein 6).
 - Rahmen verschieben (mit Inhalt) per Ziehen gibt es nicht; Rahmen folgen ihren Themen.
 - Weblinks öffnen in der echten App (opener-Plugin): nicht ausprobiert, im Browser-Modus geprüft.
+- Medien in der echten App (Protokoll `mmasset`, Abspielen in WKWebView, „Sichern unter“ mit Dialog): nicht ausprobiert; im Browser-Modus über den Dev-Server geprüft.
+- Drag-and-drop aus dem Finder in die echte App: nur mit synthetischem Ereignis im Browser geprüft.
 - Notiz-Editor ist reiner Text mit Vorschau, kein WYSIWYG.
 - Linienbrücken gibt es nur für rechtwinklig geführte Querverbindungen, nicht für gerade/gebogene Linien.
 - Während des Tippens in einem Thema wird nicht neu angeordnet, erst beim Bestätigen; ein wachsendes Thema kann bis dahin Nachbarn überdecken.

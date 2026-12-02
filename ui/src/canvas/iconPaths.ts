@@ -23,6 +23,8 @@ export const ICON_PATHS = {
   frame: 'M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3M8 9h8',
   outline: 'M4 6h2M9 6h11M6 12h2M11 12h9M6 18h2M11 18h9',
   map: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM15 12h4M5 12h4M17 7l2-2M17 17l2 2M7 7L5 5M7 17l-2 2',
+  sidebar: 'M4 5h16v14H4zM15 5v14',
+  check: 'M5 12l4 4 10-10',
   brush: 'M14.5 4.5l5 5L10 19H5v-5zM12 7l5 5',
 } as const
 

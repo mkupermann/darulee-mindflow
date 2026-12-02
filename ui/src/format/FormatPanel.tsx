@@ -385,7 +385,7 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
   return (
     <aside className="format-panel" aria-label={t('format.topics')}>
       <h2>
-        {t('format.topics')} <small>{targets.length > 1 ? `${targets.length} ${t('format.selectionCount')}` : ''}</small>
+        {targets.length > 1 ? t('format.topics') : t('format.topic')} <small>{targets.length > 1 ? `${targets.length} ${t('format.selectionCount')}` : ''}</small>
       </h2>
       {header}
 

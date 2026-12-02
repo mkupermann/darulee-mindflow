@@ -38,7 +38,7 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
                                               | { "type": "node", "sheet", "node" }
                                               | { "type": "sheet", "sheet" } } ],
           "attachments": [ { "id", "kind": "image|audio|video|file", "asset": "<sha256>.<ext>",
-                             "file_name", "mime_type", "size", "duration_ms" } ]
+                             "file_name", "mime_type", "size", "duration_ms", "width", "height" } ]
         } },
         "edges": { "edge-uuid": { "id", "source", "target", "label" } }
       }

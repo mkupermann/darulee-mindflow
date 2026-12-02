@@ -1,8 +1,9 @@
 use std::sync::Mutex;
 
-use mindmap_session::{ApiError, Session, dispatch};
+use mindmap_session::{ApiError, Session, dispatch, media, mime_for};
 use serde::Serialize;
 use serde_json::Value;
+use tauri::Manager;
 
 #[derive(Serialize)]
 struct AppInfo {
@@ -41,6 +42,40 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Media of the open document: mmasset://localhost/<asset name>
+        .register_uri_scheme_protocol("mmasset", |ctx, request| {
+            let name = request.uri().path().trim_start_matches('/').to_owned();
+            let range = request
+                .headers()
+                .get("range")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned);
+            let state = ctx.app_handle().state::<Mutex<Session>>();
+            let session = state.lock().unwrap_or_else(|p| p.into_inner());
+            let builder = tauri::http::Response::builder()
+                .header("Access-Control-Allow-Origin", "*")
+                .header(
+                    "Access-Control-Expose-Headers",
+                    "Content-Range, Accept-Ranges",
+                )
+                .header("Accept-Ranges", "bytes");
+            match session.asset(&name) {
+                Some(bytes) => {
+                    let served = media::serve(bytes, range.as_deref());
+                    let mut b = builder
+                        .status(served.status)
+                        .header("Content-Type", mime_for(&name));
+                    if let Some(cr) = served.content_range {
+                        b = b.header("Content-Range", cr);
+                    }
+                    b.body(served.body).expect("valid response")
+                }
+                None => builder
+                    .status(404)
+                    .body(Vec::new())
+                    .expect("valid response"),
+            }
+        })
         .manage(Mutex::new(Session::new_document("", "", "")))
         .setup(|app| {
             if cfg!(debug_assertions) {

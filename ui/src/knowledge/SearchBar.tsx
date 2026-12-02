@@ -69,6 +69,16 @@ export const SearchBar = forwardRef<HTMLInputElement, Props>(function SearchBar(
         <option value="dim">{t('search.mode.dim')}</option>
         <option value="hide">{t('search.mode.hide')}</option>
       </select>
+      {open && !query && (
+        <div className="search-help" role="note">
+          <strong>{t('search.helpTitle')}</strong>
+          {(['words', 'tag', 'person', 'task', 'due', 'combine'] as const).map((k) => (
+            <button key={k} tabIndex={-1} onMouseDown={(e) => e.preventDefault()} onClick={() => onQuery(t(`search.example.${k}`).split(' — ')[0])}>
+              {t(`search.example.${k}`)}
+            </button>
+          ))}
+        </div>
+      )}
       {open && query && hits.length > 0 && (
         <ul className="search-results" role="listbox">
           {hits.slice(0, 30).map((h, i) => (

@@ -120,7 +120,7 @@ Arbeite die Meilensteine der Reihe nach ab. Am Ende jedes Meilensteins startet d
 | 3 | Formatierung | Stilkaskade, Formatierungsleiste für alle Objektarten, Farbschemata, Formenbibliothek, Schablonen |
 | 4 | Layout | Alle automatischen Layouts, rechtwinklige Kantenführung mit Hindernisumgehung |
 | 5 | Wissen | Notizen, Schlagworte, Aufgaben, Personenverzeichnis, Links, Suche, Filter, Aufgabenliste, Gliederungsansicht, mehrere Blätter, Querverweise |
-| 6 | Medien | Bilder, Dateien, Ton- und Videoaufnahme, Wiedergabe am Knoten |
+| 6 | Medien | Bilder, Dateien, Ton- und Videoaufnahme, Wiedergabe am Knoten (Anhängen, Bilder im Thema und Wiedergabe sind bereits umgesetzt; offen ist die Aufnahme) |
 | 7 | Notationen | BPMN und ArchiMate mit Palette, Regelhinweisen, Import und Export |
 | 8 | Austausch | Alle übrigen Export- und Importformate |
 | 9 | Feinschliff | Leistung mit 5.000 Knoten, Tastaturzugänglichkeit, Wiederherstellung nach Absturz, Installationspakete |
@@ -134,7 +134,9 @@ Prüfe nach jeder Änderung mit `cargo fmt --check`, `cargo clippy --all-targets
 
 Wenn ein Test fehlschlägt, behebe die Ursache im Code. Einen Test abzuschwächen oder zu entfernen, damit er durchläuft, ist keine Lösung; wenn ein Test selbst falsch ist, begründe die Änderung im Commit.
 
-Sieh dir die Oberfläche an, wenn dir ein Browser- oder Bildschirmfoto-Werkzeug zur Verfügung steht, und beurteile Abstände, Ausrichtung und Lesbarkeit kritisch. Wenn du etwas nicht ausführen oder ansehen konntest (zum Beispiel die Kameraaufnahme oder ein anderes Betriebssystem), schreibe das ausdrücklich in `docs/PROGRESS.md`. Eine ehrliche Angabe „umgesetzt, aber nicht geprüft" ist wertvoller als eine Erfolgsmeldung, die sich später als falsch herausstellt.
+Sieh dir die Oberfläche an, wenn dir ein Browser- oder Bildschirmfoto-Werkzeug zur Verfügung steht, und beurteile Abstände, Ausrichtung und Lesbarkeit kritisch.
+
+**Usability gehört zu jedem Meilenstein.** Dass eine Funktion funktioniert, heißt nicht, dass man sie findet. Prüfe jede neue Funktion aus Sicht eines Nutzers, der keine Tastenkürzel kennt: Gibt es auf der Map oder in der Werkzeugleiste einen sichtbaren Weg dorthin? Ist sie über ⌘K und über das Kontextmenü erreichbar, wo das passt? Bewerte nach den 10 Heuristiken von Nielsen, behebe Befunde ab Schweregrad 2 sofort und führe alle Befunde in `docs/USABILITY.md`. Wenn du etwas nicht ausführen oder ansehen konntest (zum Beispiel die Kameraaufnahme oder ein anderes Betriebssystem), schreibe das ausdrücklich in `docs/PROGRESS.md`. Eine ehrliche Angabe „umgesetzt, aber nicht geprüft" ist wertvoller als eine Erfolgsmeldung, die sich später als falsch herausstellt.
 
 Wenn du Teilaufgaben an Unteragenten abgibst, gib ihnen den nötigen Zusammenhang vollständig mit: das Ziel, die betroffenen Dateien, die geltenden Architekturregeln aus Abschnitt 3 und woran du das Ergebnis misst. Prüfe ihr Ergebnis selbst, bevor du es übernimmst.
 

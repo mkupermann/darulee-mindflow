@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { api, isTauri, newId, RpcError } from './api'
+import { api, assetUrl, isTauri, newId, RpcError } from './api'
 import { Canvas } from './canvas/Canvas'
 import { EMPTY_SELECTION, type Selection } from './canvas/selection'
 import { crossEdge } from './canvas/geometry'
@@ -20,7 +20,11 @@ import {
 } from './canvas/viewport'
 import { FormatPanel } from './format/FormatPanel'
 import type { KnowledgeCtx } from './knowledge/context'
-import { DetailsPanel } from './knowledge/DetailsPanel'
+import { CommandPalette, ContextMenu, type MenuItem } from './commands/CommandPalette'
+import type { Action } from './commands/palette'
+import type { Attachment } from './generated/Attachment'
+import { DetailsPanel, type DetailsFocus } from './knowledge/DetailsPanel'
+import { prepareAttachment } from './media/attach'
 import { Outline } from './knowledge/Outline'
 import { PeoplePanel } from './knowledge/PeoplePanel'
 import { isEmpty, parseQuery, search, withAncestors, type Hit } from './knowledge/query'
@@ -48,6 +52,8 @@ interface Toast {
   id: number
   message: string
   detail?: string
+  /** Informational toasts (not errors) may offer one action, e.g. undo. */
+  info?: { action: string; run: () => void }
 }
 
 const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey
@@ -69,7 +75,17 @@ export default function App() {
   const stageRef = useRef<HTMLDivElement>(null)
   const [fitPending, setFitPending] = useState(true)
   const [catalog, setCatalog] = useState<AppCatalog | null>(null)
-  const [panelOpen, setPanelOpen] = useState(true)
+  // The sidebar remembers whether it was open.
+  const [panelOpen, setPanelOpenState] = useState(() => localStorage.getItem('sidebar') !== 'closed')
+  const setPanelOpen = (next: boolean | ((o: boolean) => boolean)) =>
+    setPanelOpenState((o) => {
+      const v = typeof next === 'function' ? next(o) : next
+      localStorage.setItem('sidebar', v ? 'open' : 'closed')
+      return v
+    })
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  const [detailsFocus, setDetailsFocus] = useState<DetailsFocus | null>(null)
   const [copied, setCopied] = useState<CopiedFormat | null>(null)
   const [newMenu, setNewMenu] = useState(false)
   const [routes, setRoutes] = useState<Record<string, Point[]>>({})
@@ -109,10 +125,10 @@ export default function App() {
       : { nodes, edges, frames }
   }, [sheet, rawSelection])
 
-  const toast = useCallback((message: string, detail?: string) => {
+  const toast = useCallback((message: string, detail?: string, info?: Toast['info']) => {
     const id = Date.now() + Math.random()
-    setToasts((ts) => [...ts, { id, message, detail }])
-    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), 7000)
+    setToasts((ts) => [...ts, { id, message, detail, info }])
+    setTimeout(() => setToasts((ts) => ts.filter((x) => x.id !== id)), info ? 6000 : 7000)
   }, [])
 
   const report = useCallback(
@@ -368,8 +384,12 @@ export default function App() {
     const commands = [...frames, ...(nodeEdge?.type === 'batch' ? nodeEdge.commands : [])]
     if (!commands.length) return
     const next = selectionAfterDelete(sheet, selection.nodes)
-    if (await exec({ type: 'batch', commands })) setSelection({ nodes: next ? [next] : [], edges: [], frames: [] })
-  }, [sheet, selection, exec])
+    if (await exec({ type: 'batch', commands })) {
+      setSelection({ nodes: next ? [next] : [], edges: [], frames: [] })
+      const count = topmost(sheet, selection.nodes).length + selection.edges.length + selection.frames.length
+      toast(`${count} ${count === 1 ? t('toast.deletedOne') : t('toast.deletedMany')}`, undefined, { action: t('toast.undo'), run: () => apply(api.undo) })
+    }
+  }, [sheet, selection, exec, toast, apply])
 
   const connect = useCallback(() => {
     if (!sheet || selection.nodes.length !== 2) return
@@ -595,11 +615,119 @@ export default function App() {
     exec({ type: 'remove_sheet', sheet: id })
   }
 
+  // ----- notes, attachments, menus -----
+
+  /** Opens the sidebar on the topic tab at one section (note, attachments, …). */
+  const openDetails = (node: string, section: string) => {
+    setSelection({ nodes: [node], edges: [], frames: [] })
+    setPanelOpen(true)
+    setSideTab('details')
+    setDetailsFocus({ section, nonce: Date.now() })
+  }
+
+  const MAX_FILE = 512 * 1024 * 1024
+
+  /** Stores files in the document and attaches them to a topic (one undo step per file). */
+  const attachFiles = async (sheetId: string, node: string, files: File[]) => {
+    for (const file of files) {
+      if (file.size > MAX_FILE) {
+        toast(t('media.tooLarge'), `${file.name}: ${Math.round(file.size / 1024 / 1024)} MB`)
+        continue
+      }
+      try {
+        const attachment = await prepareAttachment(file)
+        await update((d) => {
+          const n = d.sheets.find((x) => x.id === sheetId)?.nodes[node]
+          return n ? { type: 'add_attachment', sheet: sheetId, node, index: n.attachments.length, attachment } : null
+        })
+      } catch (error) {
+        report(error)
+      }
+    }
+  }
+
+  /** Files dropped or pasted without a target topic get a new floating topic. */
+  const attachToNewTopic = async (files: File[], world: Vec) => {
+    if (!sheet || !files.length) return
+    const id = newId()
+    const text = files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '') : `${files.length} ${t('media.files')}`
+    const command: Command = { type: 'add_node', sheet: sheet.id, node: id, parent: null, index: sheet.roots.length, text, position: world }
+    if (await exec(command)) {
+      setSelection({ nodes: [id], edges: [], frames: [] })
+      await attachFiles(sheet.id, id, files)
+    }
+  }
+
+  const saveAsset = async (a: Attachment) => {
+    if (isTauri) {
+      const { save } = await import('@tauri-apps/plugin-dialog')
+      const path = await save({ defaultPath: a.file_name })
+      if (path) api.saveAsset(a.asset, path).catch(report)
+    } else {
+      const link = document.createElement('a')
+      link.href = assetUrl(a.asset)
+      link.download = a.file_name
+      link.click()
+    }
+  }
+
+  const nodeMenu = (node: string): MenuItem[] => {
+    const n = sheet?.nodes[node]
+    return [
+      { label: n?.note ? t('menu.editNote') : t('menu.addNote'), run: () => openDetails(node, 'note') },
+      { label: t('menu.attach'), run: () => openDetails(node, 'attach') },
+      { label: t('menu.addLink'), run: () => openDetails(node, 'links') },
+      { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), run: () => {
+        if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } })
+        openDetails(node, 'task')
+      } },
+      { label: t('menu.tags'), run: () => openDetails(node, 'tags') },
+      { label: '', separator: true, run: () => {} },
+      { label: t('toolbar.addChild').replace(/ \(.*\)$/, ''), shortcut: 'Tab', run: () => addChild(node) },
+      { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), shortcut: '↵', run: () => addSibling(node) },
+      { label: t('menu.edit'), shortcut: 'F2', run: () => startEdit(node) },
+      { label: t('menu.frame'), shortcut: '⌘G', run: addFrame },
+      { label: t('menu.format'), run: () => (setPanelOpen(true), setSideTab('format')) },
+      { label: '', separator: true, run: () => {} },
+      { label: t('menu.delete'), shortcut: '⌫', run: removeSelected },
+    ]
+  }
+
+  const canvasMenu = (world: Vec): MenuItem[] => [
+    { label: t('menu.newTopicHere'), run: () => createAt(world) },
+    { label: t('menu.attachHere'), run: () => {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.multiple = true
+      input.onchange = () => input.files && attachToNewTopic([...input.files], world)
+      input.click()
+    } },
+    { label: '', separator: true, run: () => {} },
+    { label: t('toolbar.fit').replace(/ \(.*\)$/, ''), shortcut: '⇧1', run: fit },
+    { label: t('menu.sheetFormat'), run: () => (setSelection(EMPTY_SELECTION), setPanelOpen(true), setSideTab('format')) },
+  ]
+
   const createAt = (world: Vec) => {
     if (!sheet) return
     const central = sheet.roots.length === 0
     addTopic(null, sheet.roots.length, world, central ? t('node.centralTopic') : t('node.floatingTopic'))
   }
+
+  // Pasting files or images attaches them to the selected topic (or a new one).
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      const target = e.target as HTMLElement
+      if (target.closest?.('input, textarea, [contenteditable]')) return
+      const files = [...(e.clipboardData?.files ?? [])]
+      if (!files.length || !sheet) return
+      e.preventDefault()
+      const named = files.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `${t('media.pasted')} ${new Date().toLocaleString().replace(/[/:]/g, '-')}${i ? `-${i}` : ''}.${f.type.split('/')[1] ?? 'bin'}`, { type: f.type })))
+      if (focused) attachFiles(sheet.id, focused, named)
+      else attachToNewTopic(named, { x: viewport.cx, y: viewport.cy })
+    }
+    window.addEventListener('paste', onPaste)
+    return () => window.removeEventListener('paste', onPaste)
+  })
 
   // ----- keyboard -----
 
@@ -611,6 +739,16 @@ export default function App() {
         e.preventDefault()
         target.blur()
         apply(e.key.toLowerCase() === 'y' || e.shiftKey ? api.redo : api.undo)
+        return
+      }
+      if (isMod(e) && e.key.toLowerCase() === 'k') {
+        e.preventDefault()
+        setPaletteOpen((o) => !o)
+        return
+      }
+      if (isMod(e) && e.key === '\\') {
+        e.preventDefault()
+        setPanelOpen((o) => !o)
         return
       }
       if (isMod(e) && e.key.toLowerCase() === 'f' && !e.shiftKey) {
@@ -674,6 +812,17 @@ export default function App() {
       }
 
       if (e.shiftKey && (e.code === 'Digit1' || e.key === '!')) return e.preventDefault(), fit()
+      // Context menu from the keyboard, at the focused topic.
+      if ((e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) && focused) {
+        e.preventDefault()
+        const n = scene.nodes.get(focused)
+        if (n) {
+          const p = toScreen(viewport, { x: n.node.position.x + n.w / 2, y: n.node.position.y })
+          const r = stageRef.current?.getBoundingClientRect()
+          setMenu({ x: (r?.left ?? 0) + p.x, y: (r?.top ?? 0) + p.y, items: nodeMenu(focused) })
+        }
+        return
+      }
 
       switch (e.key) {
         case 'Tab':
@@ -742,6 +891,43 @@ export default function App() {
   }
 
   const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl }
+
+  const plain = (key: MessageKey) => t(key).replace(/ \(.*\)$/, '').replace(/ …$/, '')
+  const actions: Action[] = [
+    { id: 'new', label: plain('toolbar.new'), shortcut: '⌘N', run: () => setNewMenu(true) },
+    ...catalog?.document_templates.map((d) => ({ id: `new-${d.id}`, label: `${t('newDoc.title')}: ${locale === 'de' ? d.name_de : d.name_en}`, run: () => newDocument(d.id) })) ?? [],
+    { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
+    { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
+    { id: 'save-as', label: t('palette.saveAs'), shortcut: '⇧⌘S', run: () => saveDocument(true) },
+    { id: 'undo', label: plain('toolbar.undo'), shortcut: '⌘Z', disabled: !doc.can_undo, run: () => apply(api.undo) },
+    { id: 'redo', label: plain('toolbar.redo'), shortcut: '⇧⌘Z', disabled: !doc.can_redo, run: () => apply(api.redo) },
+    { id: 'child', label: plain('toolbar.addChild'), shortcut: 'Tab', disabled: !focused, run: () => addChild() },
+    { id: 'sibling', label: plain('toolbar.addSibling'), shortcut: '↵', disabled: !focused, run: () => addSibling() },
+    { id: 'note', label: t('menu.addNote'), keywords: 'notiz note', disabled: !focused, run: () => focused && openDetails(focused, 'note') },
+    { id: 'attach', label: t('menu.attach'), keywords: 'datei bild anhang file image', disabled: !focused, run: () => focused && openDetails(focused, 'attach') },
+    { id: 'link', label: t('menu.addLink'), disabled: !focused, run: () => focused && openDetails(focused, 'links') },
+    { id: 'task', label: t('menu.makeTask'), disabled: !focused, run: () => focused && openDetails(focused, 'task') },
+    { id: 'connect', label: plain('toolbar.connect'), shortcut: '⌘L', disabled: selection.nodes.length !== 2, run: connect },
+    { id: 'frame', label: plain('toolbar.frame'), shortcut: '⌘G', disabled: !selection.nodes.length, run: addFrame },
+    { id: 'delete', label: plain('toolbar.delete'), shortcut: '⌫', disabled: !selection.nodes.length && !selection.edges.length && !selection.frames.length, run: removeSelected },
+    { id: 'search', label: t('search.label'), shortcut: '⌘F', run: () => searchRef.current?.focus() },
+    { id: 'outline', label: plain('toolbar.outline'), shortcut: '⇧⌘O', run: () => setView((v) => (v === 'map' ? 'outline' : 'map')) },
+    { id: 'sidebar', label: plain('toolbar.sidebar'), shortcut: '⌘\\', run: () => setPanelOpen((o) => !o) },
+    ...(['format', 'details', 'tasks', 'people'] as const).map((tab) => ({ id: `tab-${tab}`, label: `${t('palette.show')}: ${t(`side.${tab}`)}`, run: () => (setPanelOpen(true), setSideTab(tab)) })),
+    { id: 'fit', label: plain('toolbar.fit'), shortcut: '⇧1', run: fit },
+    { id: 'zoom100', label: plain('toolbar.zoomReset'), shortcut: '⌘0', run: () => setViewport((vp) => ({ ...vp, zoom: 1 })) },
+    { id: 'sheet', label: t('sheet.add'), run: addSheet },
+    ...(['mindmap', 'radial', 'tree_right', 'tree_down', 'org_chart', 'fishbone', 'timeline', 'free'] as const).map((k) => ({
+      id: `layout-${k}`,
+      label: `${t('layout.label')}: ${t(`layout.${k}`)}`,
+      run: () => exec({ type: 'set_layout', sheet: sheet.id, layout: k }),
+    })),
+    ...(catalog?.styles.themes ?? []).map((th) => ({
+      id: `theme-${th.id}`,
+      label: `${t('format.theme')}: ${locale === 'de' ? th.name_de : th.name_en}`,
+      run: () => exec({ type: 'set_theme', theme: th.id }),
+    })),
+  ]
   const editingNode = editing?.kind === 'node' ? scene.nodes.get(editing.id) : undefined
   const editingEdge = editing?.kind === 'edge' ? sheet.edges[editing.id] : undefined
   const anyVisible = scene.order.some((n) => !n.hidden && intersects(nodeRect(n), visibleWorld(viewport)))
@@ -820,12 +1006,12 @@ export default function App() {
         </select>
         <button
           className={`tool format-toggle ${panelOpen ? 'on' : ''}`}
-          title={t('toolbar.format')}
-          aria-label={t('toolbar.format')}
+          title={t('toolbar.sidebar')}
+          aria-label={t('toolbar.sidebar')}
           aria-pressed={panelOpen}
           onClick={() => setPanelOpen((o) => !o)}
         >
-          <Icon name="brush" />
+          <Icon name="sidebar" />
         </button>
         <input
           className="doc-title"
@@ -873,6 +1059,12 @@ export default function App() {
           onToggleCollapse={toggleCollapse}
           onCreateAt={createAt}
           frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
+          onOpenDetails={openDetails}
+          onContextMenu={({ x, y, node, world }) => {
+            if (node && !selection.nodes.includes(node)) setSelection({ nodes: [node], edges: [], frames: [] })
+            setMenu({ x, y, items: node ? nodeMenu(node) : canvasMenu(world) })
+          }}
+          onDropFiles={(files, node, world) => (node ? attachFiles(sheet.id, node, files) : attachToNewTopic(files, world))}
           filter={canvasFilter}
           editingFrame={editingFrame}
           onEditFrame={setEditingFrame}
@@ -933,8 +1125,21 @@ export default function App() {
 
         <div className="toasts" role="status">
           {toasts.map((x) => (
-            <div key={x.id} className="toast">
-              <div>{x.message}</div>
+            <div key={x.id} className={`toast ${x.info ? 'info' : ''}`}>
+              <div className="toast-row">
+                <span>{x.message}</span>
+                {x.info && (
+                  <button
+                    className="mini"
+                    onClick={() => {
+                      setToasts((ts) => ts.filter((y) => y.id !== x.id))
+                      x.info!.run()
+                    }}
+                  >
+                    {x.info.action}
+                  </button>
+                )}
+              </div>
               {x.detail && (
                 <details>
                   <summary>{t('error.details')}</summary>
@@ -953,6 +1158,9 @@ export default function App() {
                 {t(`side.${tab}`)}
               </button>
             ))}
+            <button className="side-collapse" title={t('toolbar.sidebar')} aria-label={t('side.collapse')} onClick={() => setPanelOpen(false)}>
+              »
+            </button>
           </div>
           <div className="side-body" role="tabpanel">
             {sideTab === 'format' && (
@@ -970,7 +1178,16 @@ export default function App() {
                 canPaste={!!copied && formatTargets().some((x) => x.type === copied.kind)}
               />
             )}
-            {sideTab === 'details' && <DetailsPanel ctx={knowledge} nodeId={focused} frameId={selection.frames[0] ?? null} />}
+            {sideTab === 'details' && (
+              <DetailsPanel
+                ctx={knowledge}
+                nodeId={focused}
+                frameId={selection.frames[0] ?? null}
+                focus={detailsFocus}
+                onAttach={(files) => focused && attachFiles(sheet.id, focused, files)}
+                onSaveAsset={saveAsset}
+              />
+            )}
             {sideTab === 'tasks' && (
               <TasksPanel ctx={knowledge} query={taskQuery} onQuery={setTaskQuery} scope={taskScope} onScope={setTaskScope} branch={focused} />
             )}
@@ -986,6 +1203,26 @@ export default function App() {
             )}
           </div>
         </div>
+      )}
+      {(!panelOpen || !catalog) && (
+        <nav className="side-rail" aria-label={t('toolbar.sidebar')}>
+          <button title={t('side.expand')} aria-label={t('side.expand')} onClick={() => setPanelOpen(true)}>
+            «
+          </button>
+          {(['format', 'details', 'tasks', 'people'] as const).map((tab) => (
+            <button
+              key={tab}
+              title={t(`side.${tab}`)}
+              aria-label={t(`side.${tab}`)}
+              onClick={() => {
+                setSideTab(tab)
+                setPanelOpen(true)
+              }}
+            >
+              <Icon name={({ format: 'brush', details: 'note', tasks: 'check', people: 'person' } as const)[tab]} size={17} />
+            </button>
+          ))}
+        </nav>
       )}
       </div>
 
@@ -1043,8 +1280,12 @@ export default function App() {
         <button className="sheet-tab add" title={t('sheet.add')} aria-label={t('sheet.add')} onClick={addSheet}>
           <Icon name="plus" size={14} />
         </button>
-        <span className="hint">{t('canvas.hint')}</span>
+        <button className="hint" onClick={() => setPaletteOpen(true)}>
+          {t('canvas.hint')} · <kbd>⌘K</kbd> {t('palette.title')}
+        </button>
       </footer>
+      {paletteOpen && <CommandPalette actions={actions} onClose={() => setPaletteOpen(false)} />}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
     </div>
   )
 }

@@ -103,10 +103,32 @@ export const api = {
   layout: (sheet: string, sizes: Record<string, NodeSize>, opts: { kind?: LayoutKind; amend?: boolean } = {}) =>
     rpc('layout', { sheet, sizes, kind: opts.kind ?? null, amend: opts.amend ?? false }),
   routes: (sheet: string, sizes: Record<string, NodeSize>) => rpc<Record<string, Point[]>>('routes', { sheet, sizes }),
+  /** Stores file bytes in the document and returns the asset name. */
+  addAsset: async (file: Blob, extension: string) => {
+    const data = await toBase64(file)
+    return (await rpc<{ asset: string }>('add_asset', { data, extension })).asset
+  },
+  saveAsset: (asset: string, path: string) => rpc<null>('save_asset', { asset, path }),
   open: (path: string) => rpc('open', { path }),
   save: (path?: string) => rpc('save', { path: path ?? null }),
 }
 
 export function newId(): string {
   return crypto.randomUUID()
+}
+
+function toBase64(file: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsDataURL(file)
+  })
+}
+
+/** URL under which the web view can load an asset of the open document. */
+export function assetUrl(asset: string): string {
+  if (!isTauri) return DEV_SERVER.replace(/\/rpc$/, `/asset/${asset}`)
+  // Tauri serves custom protocols as http://<scheme>.localhost on Windows.
+  return navigator.userAgent.includes('Windows') ? `http://mmasset.localhost/${asset}` : `mmasset://localhost/${asset}`
 }
