@@ -14,7 +14,11 @@ use serde_json::{Value, json};
 pub const INSTRUCTIONS: &str = "D'arulee MindMap: the document open in the app, with sheets of topics in a tree \
 (mind maps). Call get_map first to see topics and their ids; get_selection tells what the user has selected. \
 Every change is one undo step the user can take back with Cmd+Z, and appears in the app immediately. \
-Prefer add_topics with nested children to build several levels in one call.";
+Prefer add_topics with nested children to build several levels in one call. \
+Besides mind maps a document can hold BPMN 2.0 and ArchiMate sheets (add_sheet with kind, list_element_types, \
+add_elements, check_diagram), and their elements can also be used inside a mind map. Topics can carry tables \
+(add_table, set_table), tasks (set_task_status keeps the tasks above in step) and people who are responsible \
+for a topic and its branch (set_owners).";
 
 pub struct Tool {
     pub name: &'static str,
@@ -27,20 +31,24 @@ pub struct Tool {
 pub fn list(read_only: bool) -> Vec<Value> {
     TOOLS
         .iter()
+        .chain(crate::more::MORE_TOOLS)
         .filter(|t| t.read_only || !read_only)
         .map(|t| {
             json!({
                 "name": t.name,
                 "description": t.description,
                 "inputSchema": (t.schema)(),
-                "annotations": { "readOnlyHint": t.read_only, "destructiveHint": t.name == "delete_topics" },
+                "annotations": { "readOnlyHint": t.read_only, "destructiveHint": t.name == "delete_topics" || t.name == "delete_sheet" },
             })
         })
         .collect()
 }
 
 pub fn find(name: &str) -> Option<&'static Tool> {
-    TOOLS.iter().find(|t| t.name == name)
+    TOOLS
+        .iter()
+        .chain(crate::more::MORE_TOOLS)
+        .find(|t| t.name == name)
 }
 
 static TOOLS: &[Tool] = &[
@@ -259,10 +267,10 @@ static TOOLS: &[Tool] = &[
     Tool {
         name: "connect_topics",
         read_only: false,
-        description: "Draw a connection line (cross-link) between two topics on the same sheet.",
+        description: "Draw a connection line between two topics or elements on the same sheet. Between BPMN or ArchiMate elements give the relationship 'type' (see list_element_types); without it a sequence flow or an association is used.",
         schema: || {
             obj(
-                json!({ "from": { "type": "string" }, "to": { "type": "string" }, "label": { "type": "string" } }),
+                json!({ "from": { "type": "string" }, "to": { "type": "string" }, "label": { "type": "string" }, "type": { "type": "string" } }),
                 &["from", "to"],
             )
         },
@@ -286,11 +294,11 @@ static TOOLS: &[Tool] = &[
     Tool {
         name: "add_sheet",
         read_only: false,
-        description: "A new mind map sheet with a central topic. Returns the ids.",
+        description: "A new sheet: a mind map with a central topic, or an empty BPMN or ArchiMate sheet (kind). Returns the ids.",
         schema: || {
             obj(
-                json!({ "name": { "type": "string" }, "central_topic": { "type": "string" } }),
-                &["name", "central_topic"],
+                json!({ "name": { "type": "string" }, "central_topic": { "type": "string", "description": "Mind maps only; the sheet name when omitted." }, "kind": { "type": "string", "enum": ["mindmap", "bpmn", "archimate"] } }),
+                &["name"],
             )
         },
         run: add_sheet,
@@ -306,17 +314,17 @@ static TOOLS: &[Tool] = &[
 
 const STATUSES: [&str; 5] = ["open", "in_progress", "blocked", "done", "cancelled"];
 
-fn obj(properties: Value, required: &[&str]) -> Value {
+pub(crate) fn obj(properties: Value, required: &[&str]) -> Value {
     json!({ "type": "object", "properties": properties, "required": required, "additionalProperties": false })
 }
 
 // ---------- helpers ----------
 
-fn arg_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+pub(crate) fn arg_str<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
 }
 
-fn need_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
+pub(crate) fn need_str<'a>(args: &'a Value, key: &str) -> Result<&'a str, String> {
     arg_str(args, key).ok_or_else(|| format!("missing argument '{key}'"))
 }
 
@@ -325,7 +333,7 @@ fn parse_uuid(s: &str) -> Option<Uuid> {
 }
 
 /// Sheet and node for a topic id, on any sheet.
-fn locate(doc: &Document, id: &str) -> Result<(SheetId, NodeId), String> {
+pub(crate) fn locate(doc: &Document, id: &str) -> Result<(SheetId, NodeId), String> {
     let uuid = parse_uuid(id)
         .ok_or_else(|| format!("'{id}' is not a topic id (use the ids from get_map)"))?;
     let node = NodeId(uuid);
@@ -336,7 +344,7 @@ fn locate(doc: &Document, id: &str) -> Result<(SheetId, NodeId), String> {
         .ok_or_else(|| format!("no topic with id {id}"))
 }
 
-fn sheet_by<'a>(doc: &'a Document, key: &str) -> Result<&'a Sheet, String> {
+pub(crate) fn sheet_by<'a>(doc: &'a Document, key: &str) -> Result<&'a Sheet, String> {
     let k = key.trim();
     doc.sheets
         .iter()
@@ -354,7 +362,10 @@ fn sheet_by<'a>(doc: &'a Document, key: &str) -> Result<&'a Sheet, String> {
 }
 
 /// The named sheet, else the one the user looks at, else the first.
-fn sheet_or_current<'a>(session: &'a Session, args: &Value) -> Result<&'a Sheet, String> {
+pub(crate) fn sheet_or_current<'a>(
+    session: &'a Session,
+    args: &Value,
+) -> Result<&'a Sheet, String> {
     let doc = session.document();
     match arg_str(args, "sheet") {
         Some(k) => sheet_by(doc, k),
@@ -366,7 +377,7 @@ fn sheet_or_current<'a>(session: &'a Session, args: &Value) -> Result<&'a Sheet,
     }
 }
 
-fn run(session: &mut Session, command: Command) -> Result<(), String> {
+pub(crate) fn run(session: &mut Session, command: Command) -> Result<(), String> {
     session.execute(command, None).map_err(|e| e.message)
 }
 
@@ -382,7 +393,7 @@ fn names(doc: &Document, ids: &[PersonId]) -> String {
         .join(", ")
 }
 
-fn status_name(s: TaskStatus) -> &'static str {
+pub(crate) fn status_name(s: TaskStatus) -> &'static str {
     STATUSES[s as usize]
 }
 
@@ -399,6 +410,9 @@ fn task_line(doc: &Document, t: &Task) -> String {
     }
     if let Some(p) = t.progress {
         parts.push(format!("{p}% done"));
+    }
+    if let Some(d) = &t.completed {
+        parts.push(format!("completed {d}"));
     }
     if !t.assignees.is_empty() {
         parts.push(format!("assignees {}", names(doc, &t.assignees)));
@@ -442,9 +456,14 @@ fn write_topic(
     let pad = "  ".repeat(depth);
     let _ = writeln!(
         out,
-        "{pad}- {} [id: {}]{}",
+        "{pad}- {} [id: {}{}]{}",
         one_line(&n.text),
         n.id.0,
+        // BPMN and ArchiMate elements say what they are.
+        n.kind
+            .as_deref()
+            .map(|k| format!(", type: {k}"))
+            .unwrap_or_default(),
         if n.collapsed { " (collapsed)" } else { "" }
     );
     if details {
@@ -511,9 +530,14 @@ fn write_topic(
 }
 
 fn write_sheet(out: &mut String, doc: &Document, sheet: &Sheet, details: bool) {
+    let kind = match sheet.kind {
+        SheetKind::Mindmap => "mind map",
+        SheetKind::Bpmn => "BPMN",
+        SheetKind::Archimate => "ArchiMate",
+    };
     let _ = writeln!(
         out,
-        "## Sheet \"{}\" [id: {}, layout: {}]",
+        "## Sheet \"{}\" [id: {}, kind: {kind}, layout: {}]",
         sheet.name,
         sheet.id.0,
         layout_name(sheet.layout)
@@ -536,7 +560,17 @@ fn write_sheet(out: &mut String, doc: &Document, sheet: &Sheet, details: bool) {
             } else {
                 format!(" ({})", e.label)
             };
-            let _ = writeln!(out, "- {} → {}{label}", name(e.source), name(e.target));
+            let kind = e
+                .kind
+                .as_deref()
+                .map(|k| format!(" [{k}]"))
+                .unwrap_or_default();
+            let _ = writeln!(
+                out,
+                "- {} → {}{label}{kind}",
+                name(e.source),
+                name(e.target)
+            );
         }
     }
     out.push('\n');
@@ -849,7 +883,12 @@ fn set_study(session: &mut Session, args: &Value) -> Result<String, String> {
 
 /// Where a new child goes on the canvas: beside its parent, below its last
 /// sibling. Automatic layouts re-arrange it anyway; this matters for free sheets.
-fn place(sheet: &Sheet, parent: NodeId, extra: &[(NodeId, Point)], index_hint: usize) -> Point {
+pub(crate) fn place(
+    sheet: &Sheet,
+    parent: NodeId,
+    extra: &[(NodeId, Point)],
+    index_hint: usize,
+) -> Point {
     let p = &sheet.nodes[&parent];
     let side = match p.parent.and_then(|g| sheet.nodes.get(&g)) {
         Some(g) if p.position.x < g.position.x => -1.0,
@@ -1004,7 +1043,7 @@ fn add_topics(session: &mut Session, args: &Value) -> Result<String, String> {
 }
 
 /// Ids for the given names; people that do not exist yet are created (commands added).
-fn people_ids(
+pub(crate) fn people_ids(
     doc: &Document,
     names: &[&str],
     commands: &mut Vec<Command>,
@@ -1043,7 +1082,7 @@ fn people_ids(
         })
 }
 
-fn strings(v: &Value) -> Vec<&str> {
+pub(crate) fn strings(v: &Value) -> Vec<&str> {
     v.as_array()
         .map(|a| a.iter().filter_map(Value::as_str).collect())
         .unwrap_or_default()
@@ -1138,11 +1177,8 @@ fn update_topic(session: &mut Session, args: &Value) -> Result<String, String> {
             if let Some(a) = t.get("assignees") {
                 task.assignees = people_ids(doc, &strings(a), &mut commands, &mut created);
             }
-            commands.push(Command::SetTask {
-                sheet: sid,
-                node,
-                task: Some(task),
-            });
+            // A changed status follows the completion rules (day of completion, tasks above).
+            commands.extend(crate::more::status_change(doc, sid, node, task));
             changed.push("task");
         }
         _ => {}
@@ -1250,14 +1286,32 @@ fn connect_topics(session: &mut Session, args: &Value) -> Result<String, String>
     if from == to {
         return Err("a topic cannot be connected to itself".into());
     }
-    let edge = Edge::new(
+    let mut edge = Edge::new(
         EdgeId::new(),
         from,
         to,
         arg_str(args, "label").unwrap_or_default(),
     );
+    // Between two elements of one notation the line is a relationship of that notation.
+    let nodes = &doc
+        .sheets
+        .iter()
+        .find(|s| s.id == sid)
+        .expect("located")
+        .nodes;
+    edge.kind = match arg_str(args, "type") {
+        Some(kind) => {
+            crate::more::check_relation(kind)?;
+            Some(kind.to_string())
+        }
+        None => crate::more::relation_for(nodes[&from].kind.as_deref(), nodes[&to].kind.as_deref()),
+    };
+    let kind = edge.kind.clone();
     run(session, Command::AddEdge { sheet: sid, edge })?;
-    Ok("Connected.".into())
+    Ok(match kind {
+        Some(k) => format!("Connected ({k})."),
+        None => "Connected.".into(),
+    })
 }
 
 fn set_layout(session: &mut Session, args: &Value) -> Result<String, String> {
@@ -1270,16 +1324,40 @@ fn set_layout(session: &mut Session, args: &Value) -> Result<String, String> {
 
 fn add_sheet(session: &mut Session, args: &Value) -> Result<String, String> {
     let name = need_str(args, "name")?;
-    let central = need_str(args, "central_topic")?;
+    let kind = match arg_str(args, "kind").unwrap_or("mindmap") {
+        "mindmap" => SheetKind::Mindmap,
+        "bpmn" => SheetKind::Bpmn,
+        "archimate" => SheetKind::Archimate,
+        _ => return Err("kind must be mindmap, bpmn or archimate".into()),
+    };
     let sid = SheetId::new();
-    let mut sheet = Sheet::new(sid, name, SheetKind::Mindmap);
+    let mut sheet = Sheet::new(sid, name, kind);
+    let index = session.document().sheets.len();
+    if kind != SheetKind::Mindmap {
+        // Diagram sheets are plain white with a dot grid and are arranged by hand.
+        sheet.style = mindmap_core::Style {
+            fill: Some(mindmap_core::Fill::Solid {
+                color: mindmap_core::Color::hex("#ffffffff"),
+            }),
+            grid: Some(mindmap_core::GridKind::Dots),
+            grid_spacing: Some(10.0),
+            snap_to_grid: Some(true),
+            ..mindmap_core::Style::default()
+        };
+        run(session, Command::AddSheet { sheet, index })?;
+        return Ok(format!(
+            "Added the empty {} sheet \"{name}\" [id: {}]. Fill it with add_elements.",
+            arg_str(args, "kind").unwrap_or_default(),
+            sid.0
+        ));
+    }
+    let central = arg_str(args, "central_topic").unwrap_or(name);
     sheet.layout = LayoutKind::Mindmap;
     let root = NodeId::new();
     sheet.roots.push(root);
     sheet
         .nodes
         .insert(root, Node::new(root, None, central, Point::default()));
-    let index = session.document().sheets.len();
     run(session, Command::AddSheet { sheet, index })?;
     Ok(format!(
         "Added sheet \"{name}\" [id: {}] with central topic [id: {}].",

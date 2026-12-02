@@ -292,3 +292,15 @@ Anzeige: am Knoten der grüne Haken (ein Klick darauf hakt ab oder öffnet wiede
 - Zuletzt geöffnete Dateien (höchstens acht) im Menü unter dem Knopf „Öffnen“, in der Menüleiste unter „Ablage“ und in ⌘K. Die Liste liegt im Speicher der Oberfläche; eine Datei, die sich nicht mehr öffnen lässt, fliegt heraus.
 - Symbole für Themen als Raster zum Anklicken, das freie Feld bleibt. Nicht geprüft: ob die mitgelieferten Schriften jedes dieser Zeichen im PNG- und PDF-Export darstellen.
 
+## 2026-12-02 – Assistenten-Schnittstelle (MCP) auf den Stand der App gebracht
+Die Schnittstelle kannte nur Mindmap-Grundfunktionen. Neu sind 21 Werkzeuge (`crates/mcp/src/more.rs`), zusammen 40:
+- Aufgaben: `set_task_status` mit derselben Abschlussregel wie in der Oberfläche (Abschlusstag, Fortschritt, Aufgaben darüber folgen). Die Regel steht dafür ein zweites Mal in Rust; beide Fassungen haben dieselben Testfälle. `update_topic` nutzt sie ebenfalls, wenn sich der Status ändert. Damit entfällt die Einschränkung, dass über MCP gesetzte Aufgaben die Regel nicht auslösen.
+- Personen: `list_people`, `upsert_person`, `set_owners` (Verantwortliche für Thema und Zweig).
+- Tabellen: `add_table`, `set_table`.
+- BPMN und ArchiMate: `list_element_types`, `add_sheet` mit Art, `add_elements` (ein ganzes Diagramm mit Verbindungen in einem Rückgängig-Schritt, auch als Unterthemen in einer Mindmap), `set_element_type`, `connect_topics` mit Beziehungstyp, `check_diagram` (Regelhinweise), `move_elements`.
+- Übriges: `update_sheet`, `delete_sheet`, `add_frame`, `add_link`, `set_collapsed`, `list_themes`, `set_theme`, `format_topics`, `redo`, `export_text` (OPML, Text, FreeMind, HTML, BPMN-XML, ArchiMate-XML als Text).
+
+Bewusst nicht über MCP: Dateien schreiben oder öffnen (Sichern, Export in Dateien, Projekte) und Aufnahmen. Ein Assistent soll das Dokument bearbeiten, aber nicht ins Dateisystem schreiben; Exporte kommen als Text zurück. PDF und PNG entstehen in der Oberfläche und stehen deshalb nicht zur Verfügung. Anhänge lassen sich über MCP nicht hinzufügen.
+
+Geprüft: Tests im Crate und drei lesende Aufrufe gegen die laufende App (40 Werkzeuge gemeldet). Schreibende Werkzeuge wurden nicht an der laufenden App ausprobiert.
+

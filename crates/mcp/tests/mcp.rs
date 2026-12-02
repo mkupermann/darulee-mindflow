@@ -373,3 +373,473 @@ fn assistant_prepares_learning_material() {
         .0
     );
 }
+
+#[test]
+fn a_bpmn_process_is_built_checked_and_exported() {
+    let mut s = Session::new_document("", "Blatt", "Projekt");
+    let server = Server::default();
+    let (err, types) = call(
+        &server,
+        &mut s,
+        "list_element_types",
+        json!({ "notation": "bpmn", "query": "gateway" }),
+    );
+    assert!(!err && types.contains("bpmn.gateway.exclusive"), "{types}");
+    assert!(
+        call(
+            &server,
+            &mut s,
+            "list_element_types",
+            json!({ "notation": "uml" })
+        )
+        .0
+    );
+
+    let (err, added) = call(
+        &server,
+        &mut s,
+        "add_sheet",
+        json!({ "name": "Bestellung", "kind": "bpmn" }),
+    );
+    assert!(!err, "{added}");
+    let (err, built) = call(
+        &server,
+        &mut s,
+        "add_elements",
+        json!({
+            "sheet": "Bestellung",
+            "elements": [
+                { "key": "start", "type": "bpmn.start", "text": "Eingang", "x": 0, "y": 0 },
+                { "key": "check", "type": "bpmn.task.user", "text": "Prüfen", "x": 140, "y": 0 },
+                { "key": "end", "type": "bpmn.end", "text": "Erledigt", "x": 280, "y": 0 }
+            ],
+            "connections": [ { "from": "start", "to": "check" }, { "from": "check", "to": "end", "label": "ok" } ]
+        }),
+    );
+    assert!(!err, "{built}");
+    let sheet = &s.document().sheets[1];
+    assert_eq!(sheet.nodes.len(), 3);
+    assert_eq!(sheet.edges.len(), 2);
+    assert!(
+        sheet
+            .edges
+            .values()
+            .all(|e| e.kind.as_deref() == Some("bpmn.sequence_flow"))
+    );
+    assert!(
+        sheet
+            .nodes
+            .values()
+            .all(|n| n.kind.is_some() && n.size.is_some())
+    );
+
+    let (_, clean) = call(
+        &server,
+        &mut s,
+        "check_diagram",
+        json!({ "sheet": "Bestellung" }),
+    );
+    assert!(clean.starts_with("No rule hints"), "{clean}");
+    // A flow into the start event is against the rules: a hint, not a refusal.
+    let built_ids = ids(&built);
+    let (err, _) = call(
+        &server,
+        &mut s,
+        "connect_topics",
+        json!({ "from": built_ids[1], "to": built_ids[0] }),
+    );
+    assert!(!err);
+    let (_, hints) = call(
+        &server,
+        &mut s,
+        "check_diagram",
+        json!({ "sheet": "Bestellung" }),
+    );
+    assert!(
+        hints.contains("hint(s)") && hints.contains(&built_ids[0]),
+        "{hints}"
+    );
+
+    let (err, xml) = call(
+        &server,
+        &mut s,
+        "export_text",
+        json!({ "format": "bpmn", "sheet": "Bestellung" }),
+    );
+    assert!(
+        !err && xml.contains("<bpmn:definitions") || xml.contains("definitions"),
+        "{xml}"
+    );
+    assert!(xml.contains("Prüfen"));
+    let (_, map) = call(&server, &mut s, "get_map", json!({ "sheet": "Bestellung" }));
+    assert!(
+        map.contains("kind: BPMN")
+            && map.contains("type: bpmn.task.user")
+            && map.contains("[bpmn.sequence_flow]"),
+        "{map}"
+    );
+
+    // The whole diagram was one step; unknown types are explained.
+    assert!(
+        call(
+            &server,
+            &mut s,
+            "add_elements",
+            json!({ "elements": [{ "type": "bpmn.nope" }] })
+        )
+        .0
+    );
+    let (err, bad) = call(
+        &server,
+        &mut s,
+        "connect_topics",
+        json!({ "from": built_ids[0], "to": built_ids[2], "type": "bpmn.nope" }),
+    );
+    assert!(err && bad.contains("list_element_types"), "{bad}");
+}
+
+#[test]
+fn archimate_elements_inside_a_mind_map() {
+    let mut s = Session::new_document("", "Blatt", "Projekt");
+    let server = Server::default();
+    let (_, map) = call(&server, &mut s, "get_map", json!({}));
+    let root = ids(&map)[1].clone();
+    let (err, built) = call(
+        &server,
+        &mut s,
+        "add_elements",
+        json!({ "elements": [
+            { "key": "a", "type": "archimate.BusinessActor", "text": "Kunde", "parent": root },
+            { "key": "p", "type": "archimate.BusinessProcess", "text": "Bestellen", "parent": root }
+        ], "connections": [ { "from": "a", "to": "p", "type": "archimate.Assignment" } ] }),
+    );
+    assert!(!err, "{built}");
+    let sheet = &s.document().sheets[0];
+    let central = &sheet.nodes[&sheet.roots[0]];
+    assert_eq!(central.children.len(), 2);
+    assert_eq!(
+        sheet.edges.values().next().unwrap().kind.as_deref(),
+        Some("archimate.Assignment")
+    );
+
+    // A topic becomes an element and a plain topic again.
+    let actor = ids(&built)[0].clone();
+    let (err, _) = call(&server, &mut s, "set_element_type", json!({ "id": actor }));
+    assert!(!err);
+    let node = s.document().sheets[0]
+        .nodes
+        .values()
+        .find(|n| n.text == "Kunde")
+        .unwrap();
+    assert!(node.kind.is_none() && node.size.is_none());
+    let (err, _) = call(
+        &server,
+        &mut s,
+        "set_element_type",
+        json!({ "id": actor, "type": "archimate.BusinessRole" }),
+    );
+    assert!(!err);
+}
+
+#[test]
+fn tasks_follow_their_subtasks_and_people_are_responsible() {
+    let mut s = Session::new_document("", "Blatt", "Projekt");
+    let server = Server::default();
+    let (_, map) = call(&server, &mut s, "get_map", json!({}));
+    let root = ids(&map)[1].clone();
+    let (_, added) = call(
+        &server,
+        &mut s,
+        "add_topics",
+        json!({ "parent": root, "topics": [{ "text": "Meilensteine", "children": [{ "text": "Konzept" }, { "text": "Abnahme" }] }] }),
+    );
+    let got = ids(&added);
+    let (plan, a, b) = (got[0].clone(), got[1].clone(), got[2].clone());
+    for id in [&plan, &a, &b] {
+        assert!(
+            !call(
+                &server,
+                &mut s,
+                "set_task_status",
+                json!({ "id": id, "status": "open" })
+            )
+            .0
+        );
+    }
+    let status = |s: &Session, text: &str| {
+        s.document().sheets[0]
+            .nodes
+            .values()
+            .find(|n| n.text == text)
+            .and_then(|n| n.task.clone())
+            .unwrap()
+    };
+    call(
+        &server,
+        &mut s,
+        "set_task_status",
+        json!({ "id": a, "status": "done" }),
+    );
+    assert_eq!(
+        serde_json::to_value(status(&s, "Meilensteine").status).unwrap(),
+        "open"
+    );
+    let (_, said) = call(
+        &server,
+        &mut s,
+        "set_task_status",
+        json!({ "id": b, "status": "done" }),
+    );
+    assert!(said.contains("above followed"), "{said}");
+    let plan_task = status(&s, "Meilensteine");
+    assert_eq!(serde_json::to_value(plan_task.status).unwrap(), "done");
+    assert_eq!(plan_task.progress, Some(100));
+    assert!(plan_task.completed.is_some());
+    // Both changes are one undo step.
+    call(&server, &mut s, "undo", json!({}));
+    assert_eq!(
+        serde_json::to_value(status(&s, "Abnahme").status).unwrap(),
+        "open"
+    );
+    assert_eq!(
+        serde_json::to_value(status(&s, "Meilensteine").status).unwrap(),
+        "open"
+    );
+    call(&server, &mut s, "redo", json!({}));
+    // Reopening through update_topic follows the same rule.
+    let (err, _) = call(
+        &server,
+        &mut s,
+        "update_topic",
+        json!({ "id": a, "task": { "status": "open", "priority": 2 } }),
+    );
+    assert!(!err);
+    let konzept = status(&s, "Konzept");
+    assert!(konzept.completed.is_none() && konzept.priority == Some(2));
+    assert_eq!(
+        serde_json::to_value(status(&s, "Meilensteine").status).unwrap(),
+        "in_progress"
+    );
+    let (_, tasks) = call(&server, &mut s, "list_tasks", json!({}));
+    assert!(tasks.contains("completed "), "{tasks}");
+
+    // Responsibility: people by name, created when missing.
+    let (err, said) = call(
+        &server,
+        &mut s,
+        "set_owners",
+        json!({ "id": plan, "owners": ["Anna Berg"] }),
+    );
+    assert!(!err, "{said}");
+    call(
+        &server,
+        &mut s,
+        "upsert_person",
+        json!({ "name": "anna berg", "role": "Leitung", "email": "anna@example.org" }),
+    );
+    let (_, people) = call(&server, &mut s, "list_people", json!({}));
+    assert!(
+        people.contains("Anna Berg (Leitung) <anna@example.org> — responsible for 1 topic(s)"),
+        "{people}"
+    );
+    let (_, map) = call(&server, &mut s, "get_map", json!({}));
+    assert!(map.contains("responsible: Anna Berg"), "{map}");
+}
+
+#[test]
+fn tables_frames_links_formatting_and_sheets() {
+    let mut s = Session::new_document("", "Blatt", "Projekt");
+    let server = Server::default();
+    let (_, map) = call(&server, &mut s, "get_map", json!({}));
+    let root = ids(&map)[1].clone();
+    let (err, added) = call(
+        &server,
+        &mut s,
+        "add_table",
+        json!({ "parent": root, "title": "Budget", "rows": [["Posten", "Betrag"], ["Personal", "120.000"], ["Reisen"]] }),
+    );
+    assert!(!err, "{added}");
+    let table_id = ids(&added)[0].clone();
+    let node = |s: &Session, text: &str| {
+        s.document().sheets[0]
+            .nodes
+            .values()
+            .find(|n| n.text == text)
+            .cloned()
+            .unwrap()
+    };
+    let t = node(&s, "Budget").table.unwrap();
+    assert!(
+        t.header && t.rows.len() == 3 && t.rows[2] == ["Reisen", ""],
+        "short rows are filled up"
+    );
+    let (_, map) = call(&server, &mut s, "get_map", json!({}));
+    assert!(
+        map.contains("table (3 x 2)") && map.contains("| Personal | 120.000 |"),
+        "{map}"
+    );
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "set_table",
+            json!({ "id": table_id, "header": false, "rows": [["a"]] })
+        )
+        .0
+    );
+    assert!(!call(&server, &mut s, "set_table", json!({ "id": table_id })).0);
+    assert!(node(&s, "Budget").table.is_none());
+    // Too large: explained, nothing changes.
+    let big: Vec<Vec<&str>> = vec![vec!["x"; 21]];
+    assert!(
+        call(
+            &server,
+            &mut s,
+            "set_table",
+            json!({ "id": table_id, "rows": big })
+        )
+        .0
+    );
+
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "add_frame",
+            json!({ "ids": [table_id], "title": "Zahlen" })
+        )
+        .0
+    );
+    assert_eq!(s.document().sheets[0].frames.len(), 1);
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "add_link",
+            json!({ "id": table_id, "url": "https://example.org/budget", "title": "Quelle" })
+        )
+        .0
+    );
+    assert!(
+        call(
+            &server,
+            &mut s,
+            "add_link",
+            json!({ "id": table_id, "url": "keine adresse" })
+        )
+        .0
+    );
+    assert!(call(&server, &mut s, "add_link", json!({ "id": table_id })).0);
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "add_link",
+            json!({ "id": table_id, "topic": root })
+        )
+        .0
+    );
+    assert_eq!(node(&s, "Budget").links.len(), 2);
+
+    // Formatting changes only what is given and can be taken back.
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "format_topics",
+            json!({ "ids": [table_id], "style": { "italic": true } })
+        )
+        .0
+    );
+    assert!(!call(&server, &mut s, "format_topics", json!({ "ids": [table_id], "style": { "font_size": 18, "fill": { "type": "solid", "color": "#ffcc00ff" } } })).0);
+    let style = serde_json::to_value(node(&s, "Budget").style).unwrap();
+    assert_eq!(style["italic"], true);
+    assert_eq!(style["font_size"], 18.0);
+    let (err, bad) = call(
+        &server,
+        &mut s,
+        "format_topics",
+        json!({ "ids": [table_id], "style": { "fill": "gelb" } }),
+    );
+    assert!(err && bad.contains("#rrggbbaa"), "{bad}");
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "format_topics",
+            json!({ "ids": [table_id], "reset": true })
+        )
+        .0
+    );
+    assert_eq!(
+        serde_json::to_value(node(&s, "Budget").style).unwrap(),
+        json!({})
+    );
+
+    let (_, themes) = call(&server, &mut s, "list_themes", json!({}));
+    assert!(
+        themes.contains("Shapes") && themes.lines().count() > 9,
+        "{themes}"
+    );
+    let theme = themes
+        .lines()
+        .nth(2)
+        .unwrap()
+        .trim_start_matches("- ")
+        .split(' ')
+        .next()
+        .unwrap()
+        .to_string();
+    assert!(!call(&server, &mut s, "set_theme", json!({ "theme": theme })).0);
+    assert!(
+        call(
+            &server,
+            &mut s,
+            "set_theme",
+            json!({ "theme": "gibt-es-nicht" })
+        )
+        .0
+    );
+
+    assert!(!call(&server, &mut s, "add_sheet", json!({ "name": "Zweites" })).0);
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "update_sheet",
+            json!({ "sheet": "Zweites", "name": "Anhang", "index": 0 })
+        )
+        .0
+    );
+    assert_eq!(s.document().sheets[0].name, "Anhang");
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "delete_sheet",
+            json!({ "sheet": "Anhang" })
+        )
+        .0
+    );
+    assert_eq!(s.document().sheets.len(), 1);
+    assert!(
+        call(&server, &mut s, "delete_sheet", json!({ "sheet": "Blatt" })).0,
+        "the last sheet stays"
+    );
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "set_collapsed",
+            json!({ "id": root, "collapsed": true })
+        )
+        .0
+    );
+    let (err, opml) = call(&server, &mut s, "export_text", json!({ "format": "opml" }));
+    assert!(!err && opml.contains("<opml"), "{opml}");
+
+    // A read-only server offers none of the changing tools.
+    let ro = Server { read_only: true };
+    assert!(call(&ro, &mut s, "set_table", json!({ "id": table_id })).0);
+    assert!(!call(&ro, &mut s, "list_people", json!({})).0);
+}

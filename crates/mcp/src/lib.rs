@@ -6,6 +6,7 @@
 //! (HTTP inside the app, stdio bridge, dev server) live elsewhere.
 
 pub mod http;
+mod more;
 pub mod stdio;
 mod tools;
 
