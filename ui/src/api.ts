@@ -117,6 +117,7 @@ export const api = {
   exportFile: (params: Record<string, unknown>) => rpc<{ files: string[] }>('export', params),
   /** Tells the core what the user looks at, for assistants. */
   setUiContext: (sheet: string | null, selection: string[]) => rpc<null>('set_ui_context', { sheet, selection }),
+  importFile: (path: string, sheetName: string) => rpc('import', { path, sheet_name: sheetName }),
   autosave: () => rpc<{ written: boolean }>('autosave'),
   recoveryList: () => rpc<RecoveryEntry[]>('recovery_list'),
   recover: (file: string) => rpc('recover', { file }),

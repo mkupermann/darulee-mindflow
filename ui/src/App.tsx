@@ -547,12 +547,23 @@ export default function App() {
     let path: string | null
     if (isTauri) {
       const { open } = await import('@tauri-apps/plugin-dialog')
-      const picked = await open({ multiple: false, filters: [{ name: t('file.filterName'), extensions: ['mindmap'] }] })
+      const picked = await open({
+        multiple: false,
+        filters: [
+          { name: t('file.filterAll'), extensions: ['mindmap', 'md', 'markdown', 'opml', 'mm', 'txt'] },
+          { name: t('file.filterName'), extensions: ['mindmap'] },
+        ],
+      })
       path = typeof picked === 'string' ? picked : null
     } else {
       path = window.prompt(t('file.pathPrompt'))
     }
-    if (path) showDocument(await apply(() => api.open(path)))
+    if (!path) return
+    if (/\.mindmap$/i.test(path)) return showDocument(await apply(() => api.open(path)))
+    // Other formats are imported into a new, unsaved document and arranged.
+    const imported = await apply(() => api.importFile(path, `${t('sheet.default')} 1`))
+    showDocument(imported)
+    await relayout(imported, imported?.document.sheets[0]?.id ?? null)
   }
 
   const saveDocument = async (saveAs = false) => {

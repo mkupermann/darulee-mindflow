@@ -2071,3 +2071,7 @@ label.inline {
 .recovery-list .spacer {
   flex: 1;
 }
+
+.export-form .segmented + .segmented {
+  margin-top: 4px;
+}

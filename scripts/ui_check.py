@@ -921,6 +921,31 @@ def export_scenario(page, errors):
     check(page.locator(".export-dialog").get_by_role("radio", name="Markdown", exact=True).get_attribute("aria-checked") == "true" and not page.get_by_label("Schlagworte").is_checked(), "export settings are remembered")
     page.keyboard.press("Escape")
 
+    html = run("HTML", "karte.html").read_text()
+    check("<svg" in html and "<summary" in html and "Mehr <strong>Umsatz</strong>" in html, "HTML page with map and outline")
+    opml = run("OPML", "karte.opml").read_text()
+    check('<outline text="Ziele" _note="Mehr **Umsatz**"' in opml, "OPML written")
+    mm = run("FreeMind", "karte.mm").read_text()
+    check(mm.startswith('<map version="1.0.1">') and 'TEXT="Ziele"' in mm, "FreeMind written")
+    check(run("Text", "karte.txt").read_text().startswith("Zentrales Thema\n\tZiele\n"), "text outline written")
+
+    # Import: a Markdown file becomes a new, arranged map.
+    src = out / "import.md"
+    src.write_text("# Reise\n\n## Anreise\n- Bahn\n- Auto\n\n## Unterkunft\nHotel am See\n")
+    # First "discard changes?", then the path prompt of the browser mode.
+    answer = lambda d: d.accept(str(src)) if d.type == "prompt" else d.accept()
+    page.on("dialog", answer)
+    page.locator("body").click(position={"x": 700, "y": 500})
+    page.keyboard.press(f"{MOD}+o")
+    page.wait_for_function("[...document.querySelectorAll('[data-node]')].some(n => n.textContent.includes('Unterkunft'))", timeout=8000)
+    page.wait_for_timeout(600)
+    nodes = core_state(page)["document"]["sheets"][0]["nodes"].values()
+    by = {n["text"]: n for n in nodes}
+    check(len(by) == 5 and by["Unterkunft"]["note"] == "Hotel am See", f"Markdown imported: {sorted(by)}")
+    check(not overlaps(node_boxes(page)), "imported map is arranged")
+    page.remove_listener("dialog", answer)
+    page.screenshot(path=str(OUT / "export-02-imported.png"))
+
 
 def mcp_scenario(page, errors):
     import json as _json

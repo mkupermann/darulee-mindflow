@@ -149,6 +149,54 @@ impl Session {
         Ok(Self::from_package(package, Some(path.to_owned())))
     }
 
+    /// A new, unsaved document from a Markdown, OPML or FreeMind file
+    /// (chosen by the file extension). Topics still need arranging.
+    pub fn import(path: &Path, sheet_name: &str) -> Result<Self, ApiError> {
+        use mindmap_export::interchange as x;
+        let fail = |e: &dyn std::fmt::Display| ApiError::new("import_failed", e);
+        let bytes = std::fs::read(path).map_err(|e| fail(&e))?;
+        let text = String::from_utf8_lossy(&bytes);
+        let text = text.trim_start_matches('\u{feff}');
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default()
+            .to_string();
+        let ext = path
+            .extension()
+            .and_then(|e| e.to_str())
+            .unwrap_or_default()
+            .to_ascii_lowercase();
+        let (title, tops) = match ext.as_str() {
+            "opml" => {
+                let (t, tops) = x::import_opml(text).map_err(|e| fail(&e))?;
+                (if t.is_empty() { stem } else { t }, tops)
+            }
+            "mm" => (stem, x::import_freemind(text).map_err(|e| fail(&e))?),
+            "md" | "markdown" | "txt" => (stem, x::import_markdown(text)),
+            _ => {
+                return Err(ApiError::new(
+                    "import_failed",
+                    format!("unsupported file type .{ext}"),
+                ));
+            }
+        };
+        if tops.is_empty() {
+            return Err(ApiError::new(
+                "import_failed",
+                "the file contains no topics",
+            ));
+        }
+        let name = if sheet_name.is_empty() {
+            "Sheet 1"
+        } else {
+            sheet_name
+        };
+        let mut s = Self::from_document(x::document_from(&title, name, tops));
+        s.saved_revision = u64::MAX;
+        Ok(s)
+    }
+
     pub fn save(&mut self, path: Option<&Path>) -> Result<(), ApiError> {
         let path = path
             .map(Path::to_owned)
@@ -495,6 +543,10 @@ enum ExportFormat {
     Pdf,
     Svg,
     Markdown,
+    Opml,
+    Text,
+    Html,
+    Freemind,
 }
 
 #[derive(Deserialize)]
@@ -529,6 +581,14 @@ fn one() -> f32 {
 
 fn jpeg_quality() -> u8 {
     90
+}
+
+#[derive(Deserialize)]
+struct ImportParams {
+    path: String,
+    /// Name for the sheet of the new document.
+    #[serde(default)]
+    sheet_name: String,
 }
 
 #[derive(Deserialize)]
@@ -600,6 +660,7 @@ pub fn catalog() -> AppCatalog {
 /// | `export` | `{ format, path, svg?, pages?, scale?, quality?, sheets?, branch?, content?, locale? }` – returns `{ files }` |
 /// | `autosave` | crash-recovery snapshot if there are unsaved changes – `{ written }` |
 /// | `recovery_list` | snapshots left by sessions that did not end normally |
+/// | `import` | `{ path, sheet_name }` – new document from .md, .opml or .mm |
 /// | `recover` | `{ file }` – opens a snapshot as unsaved document |
 /// | `discard_recovery` | `{ file }` |
 /// | `set_ui_context` | `{ sheet, selection }` – what the user looks at (for assistants) |
@@ -735,6 +796,12 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
             session.drop_snapshot();
             *session = opened;
         }
+        "import" => {
+            let p: ImportParams = params(p)?;
+            let imported = Session::import(Path::new(&p.path), &p.sheet_name)?;
+            session.drop_snapshot();
+            *session = imported;
+        }
         "recover" => {
             let p: RecoverParams = params(p)?;
             let recovered = Session::recover(&p.file)?;
@@ -779,6 +846,27 @@ fn export(session: &Session, p: ExportParams) -> Result<Vec<PathBuf>, ApiError> 
             write(&p.path, &bytes)?;
         }
         ExportFormat::Svg => write(&p.path, inline_assets(&p.svg, &assets).as_bytes())?,
+        ExportFormat::Opml | ExportFormat::Text | ExportFormat::Freemind | ExportFormat::Html => {
+            use mindmap_export::interchange as x;
+            let doc = session.editor.document();
+            let first = p.sheets.first().copied().unwrap_or(doc.sheets[0].id);
+            let out = match p.format {
+                ExportFormat::Opml => x::opml(doc, &p.sheets, p.branch, &p.content),
+                ExportFormat::Text => x::text(doc, &p.sheets, p.branch, &p.content),
+                ExportFormat::Freemind => x::freemind(doc, first, p.branch, &p.content),
+                _ => {
+                    let maps: Vec<String> = p
+                        .pages
+                        .iter()
+                        .map(|svg| inline_assets(svg, &assets))
+                        .collect();
+                    x::html(
+                        doc, &p.sheets, p.branch, &p.content, &maps, &assets, &p.locale,
+                    )
+                }
+            };
+            write(&p.path, out.as_bytes())?;
+        }
         ExportFormat::Markdown => {
             let stem = p
                 .path

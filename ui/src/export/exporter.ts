@@ -9,7 +9,10 @@ import { locale } from '../i18n'
 import { detailPages, finishPages, mapPages, type Page, type PageSetup } from './pages'
 import { drawSheet } from './render'
 
-export type ExportFormat = 'pdf' | 'png' | 'jpg' | 'svg' | 'markdown'
+export type ExportFormat = 'pdf' | 'png' | 'jpg' | 'svg' | 'markdown' | 'html' | 'opml' | 'freemind' | 'text'
+
+/** Formats written from the outline, not from the drawing. */
+export const isOutlineFormat = (f: ExportFormat) => f === 'markdown' || f === 'html' || f === 'opml' || f === 'freemind' || f === 'text'
 export type ExportScope = 'sheet' | 'all' | 'branch'
 
 export interface ExportSettings {
@@ -41,7 +44,7 @@ export const DEFAULT_SETTINGS: ExportSettings = {
   transparent: false,
 }
 
-export const EXTENSIONS: Record<ExportFormat, string> = { pdf: 'pdf', png: 'png', jpg: 'jpg', svg: 'svg', markdown: 'md' }
+export const EXTENSIONS: Record<ExportFormat, string> = { pdf: 'pdf', png: 'png', jpg: 'jpg', svg: 'svg', markdown: 'md', html: 'html', opml: 'opml', freemind: 'mm', text: 'txt' }
 
 export interface ExportContext {
   doc: DocState
@@ -53,7 +56,7 @@ export interface ExportContext {
 }
 
 export function sheetsFor(s: ExportSettings, ctx: ExportContext): Sheet[] {
-  return s.scope === 'all' && s.format !== 'png' && s.format !== 'jpg' && s.format !== 'svg' ? ctx.doc.document.sheets : [ctx.sheet]
+  return s.scope === 'all' && !['png', 'jpg', 'svg', 'freemind'].includes(s.format) ? ctx.doc.document.sheets : [ctx.sheet]
 }
 
 async function drawing(sheet: Sheet, s: ExportSettings, ctx: ExportContext) {
@@ -101,11 +104,17 @@ export async function buildPages(s: ExportSettings, ctx: ExportContext): Promise
 /** Writes the export to `path`; returns the files written. */
 export async function runExport(s: ExportSettings, ctx: ExportContext, path: string): Promise<string[]> {
   const sheets = sheetsFor(s, ctx)
-  if (s.format === 'markdown') {
+  if (isOutlineFormat(s.format)) {
+    // The HTML page shows each sheet's map above its outline.
+    const pages: string[] = []
+    if (s.format === 'html' && s.map) {
+      for (const sheet of sheets) pages.push((await drawing(sheet, s, ctx))?.svg ?? '')
+    }
     return (
       await api.exportFile({
-        format: 'markdown',
+        format: s.format,
         path,
+        pages,
         sheets: sheets.map((x) => x.id),
         branch: s.scope === 'branch' ? ctx.focused : null,
         content: s.content,

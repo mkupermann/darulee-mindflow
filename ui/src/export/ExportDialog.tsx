@@ -3,7 +3,7 @@ import { assetUrl } from '../api'
 import { Segmented, Select, Toggle } from '../format/controls'
 import type { ExportContent } from '../generated/ExportContent'
 import { t } from '../i18n'
-import { buildPages, DEFAULT_SETTINGS, EXPORT_STORAGE, loadSettings, type ExportContext, type ExportFormat, type ExportScope, type ExportSettings } from './exporter'
+import { buildPages, isOutlineFormat, DEFAULT_SETTINGS, EXPORT_STORAGE, loadSettings, type ExportContext, type ExportFormat, type ExportScope, type ExportSettings } from './exporter'
 import type { MapMode, Orientation, Paper } from './pages'
 
 const CONTENT_KEYS: (keyof ExportContent)[] = ['notes', 'attachments', 'tasks', 'people', 'links', 'tags', 'collapsed']
@@ -28,14 +28,15 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
 
   const isImage = s.format === 'png' || s.format === 'jpg'
   const paged = s.format === 'pdf' || isImage
-  const hasContent = s.format === 'markdown' || (s.format === 'pdf' && s.details)
-  const singleSheet = isImage || s.format === 'svg'
+  const outline = isOutlineFormat(s.format)
+  const hasContent = outline || (s.format === 'pdf' && s.details)
+  const singleSheet = isImage || s.format === 'svg' || s.format === 'freemind'
 
   // Preview of the first page (or the drawing), rebuilt when settings change.
   const [preview, setPreview] = useState<{ url: string; count: number; w: number; h: number } | null>(null)
   const key = JSON.stringify([s, ctx.sheet.id, ctx.focused])
   useEffect(() => {
-    if (s.format === 'markdown') return
+    if (outline) return
     let cancelled = false
     const timer = setTimeout(async () => {
       const pages = await buildPages(s.format === 'svg' ? { ...s, setup: { ...s.setup, paper: 'fit' } } : isImage ? { ...s, setup: { ...s.setup, mapMode: 'fit' } } : s, ctx).catch(() => [])
@@ -55,8 +56,8 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
 
   const pixels = preview && isImage ? (s.setup.paper === 'fit' ? { w: (preview.w / 0.75) * s.scale, h: (preview.h / 0.75) * s.scale } : { w: (preview.w * s.dpi) / 72, h: (preview.h * s.dpi) / 72 }) : null
   const summary =
-    s.format === 'markdown'
-      ? t('export.mdSummary')
+    outline
+      ? t(`export.summary.${s.format}`)
       : !preview
         ? t('export.empty')
         : pixels
@@ -87,6 +88,12 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
               label={t('export.format')}
               value={s.format}
               options={(['pdf', 'png', 'jpg', 'svg', 'markdown'] as const).map((v) => ({ value: v, label: t(`export.fmt.${v}`) }))}
+              onChange={(v) => set({ format: v })}
+            />
+            <Segmented<ExportFormat>
+              label={t('export.formatMore')}
+              value={s.format}
+              options={(['html', 'opml', 'freemind', 'text'] as const).map((v) => ({ value: v, label: t(`export.fmt.${v}`) }))}
               onChange={(v) => set({ format: v })}
             />
 
@@ -173,9 +180,10 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
               </>
             )}
 
-            {(s.format === 'pdf' || s.format === 'markdown') && (
+            {(s.format === 'pdf' || outline) && (
               <>
                 <h3>{t('export.contents')}</h3>
+                {s.format === 'html' && row(t('export.withMap'), <Toggle label={t('export.withMap')} value={s.map} onChange={(v) => set({ map: v })} />)}
                 {s.format === 'pdf' && (
                   <>
                     {row(t('export.withMap'), <Toggle label={t('export.withMap')} value={s.map} onChange={(v) => set({ map: v || !s.details, details: v ? s.details : true })} />)}
@@ -196,9 +204,9 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
           </div>
 
           <div className="export-preview">
-            {s.format === 'markdown' ? (
+            {outline ? (
               <div className="export-md-hint">
-                <p>{t('export.mdHint')}</p>
+                <p>{t(`export.hint.${s.format}`)}</p>
               </div>
             ) : preview ? (
               <img src={preview.url} alt={t('export.preview')} />
@@ -216,7 +224,7 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
           <button className="mini" onClick={onClose}>
             {t('export.cancel')}
           </button>
-          <button className="mini primary" autoFocus disabled={s.format !== 'markdown' && !preview} onClick={() => onExport(s)}>
+          <button className="mini primary" autoFocus disabled={!outline && !preview} onClick={() => onExport(s)}>
             {t('export.run')}
           </button>
         </footer>

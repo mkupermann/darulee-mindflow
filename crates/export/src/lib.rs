@@ -6,6 +6,7 @@
 //! bundled families are embedded here; system fonts are only a fallback for
 //! characters they lack.
 
+pub mod interchange;
 mod markdown;
 
 use std::sync::Arc;
