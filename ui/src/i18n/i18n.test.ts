@@ -14,6 +14,6 @@ describe('i18n', () => {
   })
 
   it('translates a key', () => {
-    expect(translate('de', 'app.emptyCanvas')).toBe('Leere Zeichenfläche')
+    expect(translate('de', 'sheet.default')).toBe('Blatt')
   })
 })

@@ -1,0 +1,129 @@
+use mindmap_core::{NodeId, Point};
+use mindmap_session::*;
+use serde_json::json;
+
+fn session() -> Session {
+    Session::new_document("Doc", "Blatt 1", "Zentrales Thema")
+}
+
+fn add_child(s: &mut Session) -> NodeId {
+    let st = dispatch(s, "state", json!(null)).unwrap();
+    let sheet = &st.document.sheets[0];
+    let node = NodeId::new();
+    let cmd = json!({
+        "type": "add_node", "sheet": sheet.id, "node": node, "parent": sheet.roots[0],
+        "index": 0, "text": "Ast", "position": Point::new(200.0, 0.0),
+    });
+    dispatch(s, "execute", json!({ "command": cmd })).unwrap();
+    node
+}
+
+#[test]
+fn new_document_has_a_central_topic() {
+    let st = session().state();
+    let sheet = &st.document.sheets[0];
+    assert_eq!(sheet.roots.len(), 1);
+    assert_eq!(sheet.nodes[&sheet.roots[0]].text, "Zentrales Thema");
+    assert!(!st.dirty && !st.can_undo && st.path.is_none());
+}
+
+#[test]
+fn execute_undo_redo_and_dirty_flag() {
+    let mut s = session();
+    let node = add_child(&mut s);
+    let st = s.state();
+    assert!(st.dirty && st.can_undo);
+    assert!(st.document.sheets[0].nodes.contains_key(&node));
+
+    let st = dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert!(!st.document.sheets[0].nodes.contains_key(&node));
+    assert!(st.can_redo);
+    let st = dispatch(&mut s, "redo", json!(null)).unwrap();
+    assert!(st.document.sheets[0].nodes.contains_key(&node));
+}
+
+#[test]
+fn merging_groups_until_seal() {
+    let mut s = session();
+    let st = s.state();
+    let sheet = st.document.sheets[0].id;
+    let root = st.document.sheets[0].roots[0];
+    for text in ["Z", "Ze", "Zen"] {
+        let cmd = json!({ "type": "set_node_text", "sheet": sheet, "node": root, "text": text });
+        dispatch(
+            &mut s,
+            "execute",
+            json!({ "command": cmd, "merge_key": "typing" }),
+        )
+        .unwrap();
+    }
+    dispatch(&mut s, "seal", json!(null)).unwrap();
+    let st = dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert_eq!(st.document.sheets[0].nodes[&root].text, "Zentrales Thema");
+    assert!(!st.can_undo);
+}
+
+#[test]
+fn save_and_open() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.mindmap");
+    let mut s = session();
+    add_child(&mut s);
+
+    let err = dispatch(&mut s, "save", json!({})).unwrap_err();
+    assert_eq!(err.code, "no_path");
+
+    let st = dispatch(&mut s, "save", json!({ "path": path })).unwrap();
+    assert!(!st.dirty);
+    assert_eq!(st.path.as_deref(), Some(path.to_str().unwrap()));
+    let saved = st.document.clone();
+
+    let st = dispatch(
+        &mut s,
+        "new_document",
+        json!({ "title": "x", "sheet_name": "s", "root_text": "r" }),
+    )
+    .unwrap();
+    assert_ne!(st.document, saved);
+
+    let st = dispatch(&mut s, "open", json!({ "path": path })).unwrap();
+    assert_eq!(st.document, saved);
+    assert!(!st.dirty && !st.can_undo);
+
+    add_child(&mut s);
+    assert!(s.state().dirty);
+    let st = dispatch(&mut s, "save", json!({})).unwrap();
+    assert!(!st.dirty, "saving to the known path");
+}
+
+#[test]
+fn errors_are_reported_not_panicked() {
+    let mut s = session();
+    assert_eq!(
+        dispatch(&mut s, "nope", json!(null)).unwrap_err().code,
+        "unknown_method"
+    );
+    assert_eq!(
+        dispatch(&mut s, "execute", json!({ "command": { "type": "bogus" } }))
+            .unwrap_err()
+            .code,
+        "bad_request"
+    );
+    let cmd = json!({ "type": "remove_sheet", "sheet": s.state().document.sheets[0].id });
+    assert_eq!(
+        dispatch(&mut s, "execute", json!({ "command": cmd }))
+            .unwrap_err()
+            .code,
+        "command_rejected"
+    );
+    assert_eq!(
+        dispatch(&mut s, "open", json!({ "path": "/does/not/exist.mindmap" }))
+            .unwrap_err()
+            .code,
+        "open_failed"
+    );
+    assert!(
+        dispatch(&mut s, "undo", json!(null)).is_ok(),
+        "undo with empty history is a no-op"
+    );
+}

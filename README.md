@@ -9,3 +9,29 @@ npm --prefix ui install
 npm --prefix ui run tauri dev   # App starten
 ./scripts/check.sh              # alle Prüfungen
 ```
+
+Oberfläche im Browser gegen den echten Kern (für Ansichtsprüfungen):
+
+```sh
+cargo run -p mindmap-session --features devserver --bin devserver   # Terminal 1
+npm --prefix ui run dev                                              # Terminal 2
+python3 scripts/ui_check.py /tmp/ui-check                            # Terminal 3: Prüfung + Bildschirmfotos
+```
+
+## Bedienung
+
+| Aktion | Taste / Geste |
+|---|---|
+| Unterthema / Thema darunter | Tab / Enter |
+| Text bearbeiten | F2, Doppelklick oder einfach lostippen |
+| Navigieren | Pfeiltasten |
+| Löschen | ⌫ / Entf |
+| Einklappen | / |
+| Verbinden (zwei ausgewählt) | ⌘L |
+| Rückgängig / Wiederholen | ⌘Z / ⇧⌘Z |
+| Verschieben der Fläche | Mausrad, Leertaste+Ziehen, mittlere Maustaste |
+| Zoomen | ⌘+Mausrad, Zwei-Finger-Zoom, ⌘+ / ⌘− / ⌘0 |
+| Alles einpassen | ⇧1 |
+| Freies Thema | Doppelklick auf leere Fläche |
+| Umhängen | Thema auf anderes Thema ziehen |
+| Neu / Öffnen / Sichern | ⌘N / ⌘O / ⌘S (⇧⌘S Sichern unter) |

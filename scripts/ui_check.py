@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Drives the UI in a headless browser against the real Rust core via the dev
+server, takes screenshots and reports console errors.
+
+ENGINE=webkit is closest to Tauri on macOS, but needs the WebKit build that
+matches the installed Python Playwright; the default is chromium.
+
+Prerequisites (two terminals):
+  cargo run -p mindmap-session --features devserver --bin devserver
+  npm --prefix ui run dev
+
+Usage: scripts/ui_check.py [output-dir]
+"""
+
+import os
+import sys
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+URL = "http://localhost:5173/"
+OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/mindmap-ui-check")
+OUT.mkdir(parents=True, exist_ok=True)
+ENGINE = os.environ.get("ENGINE", "chromium")
+MOD = "Meta" if sys.platform == "darwin" else "Control"
+
+
+def main() -> int:
+    errors: list[str] = []
+    with sync_playwright() as p:
+        for scheme in ("light", "dark"):
+            browser = getattr(p, ENGINE).launch()
+            page = browser.new_page(viewport={"width": 1280, "height": 800}, color_scheme=scheme, locale="de-DE")
+            page.on("console", lambda m: m.type == "error" and errors.append(f"[{scheme}] {m.text}"))
+            page.on("pageerror", lambda e: errors.append(f"[{scheme}] {e}"))
+            page.goto(URL)
+            page.wait_for_selector("[data-node]")
+            page.wait_for_timeout(300)
+            shot = lambda name: page.screenshot(path=str(OUT / f"{scheme}-{name}.png"))
+            shot("01-start")
+
+            # Build a small map with the keyboard only.
+            page.locator("[data-node]").first.click()
+            for key, text in [
+                ("Tab", "Ziele 2027"),
+                ("Tab", "Umsatz +10 %"),
+                ("Enter", "Neue Märkte in Europa und Asien erschließen, mit Partnern vor Ort"),
+            ]:
+                page.keyboard.press(key)
+                page.keyboard.type(text)
+                page.keyboard.press("Enter")
+            page.keyboard.press("ArrowLeft")
+            page.keyboard.press("ArrowLeft")
+            for text in ["Risiken", "Team"]:
+                page.keyboard.press("Tab")
+                page.keyboard.type(text)
+                page.keyboard.press("Enter")
+                page.keyboard.press("ArrowLeft") if text == "Risiken" else None
+            page.wait_for_timeout(300)
+            count = page.locator("[data-node]").count()
+            texts = sorted(t.replace("\u00a0", "") for t in page.locator("[data-node] text").all_text_contents() if t.strip())
+            expected = sorted(["Zentrales Thema", "Ziele 2027", "Umsatz +10 %",
+                               "Neue Märkte in Europa und Asien erschließen, mit Partnern vor Ort", "Risiken", "Team"])
+            joined = [t for t in texts]
+            for want in expected:
+                if not any(want.replace(" ", "") == t.replace(" ", "") for t in joined):
+                    errors.append(f"[{scheme}] missing topic text: {want!r}; found {joined!r}")
+            shot("02-built")
+
+            page.keyboard.press(f"{MOD}+z")
+            page.wait_for_timeout(200)
+            after_undo = page.locator("[data-node]").count()
+            page.keyboard.press(f"{MOD}+Shift+z")
+            page.wait_for_timeout(200)
+            after_redo = page.locator("[data-node]").count()
+
+            # Zoom out with Ctrl+wheel (pinch) around the centre.
+            page.mouse.move(640, 400)
+            page.keyboard.down("Control")
+            for _ in range(6):
+                page.mouse.wheel(0, 40)
+            page.keyboard.up("Control")
+            page.wait_for_timeout(200)
+            shot("03-zoomed-out")
+
+            # Pan far away: the content disappears and "back to content" appears.
+            for _ in range(30):
+                page.mouse.wheel(4000, 4000)
+            page.wait_for_timeout(200)
+            back = page.get_by_text("Zurück zum Inhalt").count()
+            shot("04-far-away")
+            if back:
+                page.get_by_text("Zurück zum Inhalt").click()
+                page.wait_for_timeout(200)
+            shot("05-back")
+
+            print(f"{scheme}: nodes after build={count}, undo={after_undo}, redo={after_redo}, back-button={back}")
+            if not (count == 6 and after_undo == 5 and after_redo == 6 and back == 1):
+                errors.append(f"[{scheme}] unexpected counts")
+            browser.close()
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 800}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[mouse] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[mouse] {e}"))
+        mouse_scenario(page, errors)
+        browser.close()
+
+    for e in errors:
+        print("CONSOLE ERROR:", e)
+    print("screenshots in", OUT)
+    return 1 if errors else 0
+
+
+def core_state(page):
+    """Reads the document straight from the Rust core via the dev server."""
+    return page.evaluate(
+        """() => fetch('http://127.0.0.1:5174/rpc', {method: 'POST', body: JSON.stringify({method: 'state'})}).then(r => r.json())"""
+    )
+
+
+def node_by_text(page, text):
+    return page.locator("[data-node]", has=page.locator(f"text={text}")).first
+
+
+def drag(page, src, dst):
+    a, b = src.bounding_box(), dst.bounding_box()
+    page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+    page.mouse.down()
+    steps = [(a["x"] + (b["x"] - a["x"]) * t / 10 + a["width"] / 2, a["y"] + (b["y"] - a["y"]) * t / 10 + a["height"] / 2) for t in range(1, 11)]
+    for x, y in steps:
+        page.mouse.move(x, y)
+    page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    page.mouse.up()
+
+
+def mouse_scenario(page, errors):
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[mouse] {what}")
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.locator("[data-node]").first.click()
+    for key, text in [("Tab", "Alpha"), ("ArrowLeft", None), ("Tab", "Beta"), ("ArrowRight", None), ("ArrowRight", None), ("Tab", "Alpha eins")]:
+        page.keyboard.press(key)
+        if text:
+            page.keyboard.type(text)
+            page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    names = lambda: {n["text"]: n for n in core_state(page)["document"]["sheets"][0]["nodes"].values()}
+    nodes = names()
+    check(set(nodes) == {"Zentrales Thema", "Alpha", "Beta", "Alpha eins"}, f"keyboard built tree {sorted(nodes)}")
+    check(nodes["Alpha eins"]["parent"] == nodes["Alpha"]["id"], "Alpha eins is child of Alpha")
+
+    # Connect two topics with shift-click + Cmd+L.
+    node_by_text(page, "Alpha eins").click()
+    node_by_text(page, "Beta").click(modifiers=["Shift"])
+    page.keyboard.press(f"{MOD}+l")
+    page.wait_for_timeout(200)
+    check(page.locator("[data-edge]").count() == 1, "cross-link created")
+
+    # Collapse Alpha: its child and the cross-link disappear.
+    node_by_text(page, "Alpha").click()
+    page.keyboard.press("/")
+    page.wait_for_timeout(200)
+    check(page.locator("[data-node]").count() == 3 and page.locator("[data-edge]").count() == 0, "collapse hides subtree and its links")
+    page.screenshot(path=str(OUT / "mouse-01-collapsed.png"))
+    page.keyboard.press("/")
+    page.wait_for_timeout(200)
+    check(page.locator("[data-node]").count() == 4, "expand shows subtree again")
+
+    # Drag Beta onto Alpha: becomes its child.
+    page.mouse.click(5, 300)
+    drag(page, node_by_text(page, "Beta"), node_by_text(page, "Alpha"))
+    page.wait_for_timeout(300)
+    nodes = names()
+    check(nodes["Beta"]["parent"] == nodes["Alpha"]["id"], "drag onto topic reparents")
+    page.screenshot(path=str(OUT / "mouse-02-reparented.png"))
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(200)
+    nodes = names()
+    check(nodes["Beta"]["parent"] == nodes["Zentrales Thema"]["id"], "undo restores parent and position in one step")
+
+    # Plain drag moves a topic with its subtree.
+    before = names()
+    alpha = node_by_text(page, "Alpha").bounding_box()
+    page.mouse.move(alpha["x"] + 10, alpha["y"] + 10)
+    page.mouse.down()
+    page.mouse.move(alpha["x"] + 60, alpha["y"] + 130, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(200)
+    after = names()
+    da = after["Alpha"]["position"]["y"] - before["Alpha"]["position"]["y"]
+    db = after["Alpha eins"]["position"]["y"] - before["Alpha eins"]["position"]["y"]
+    check(abs(da - 120) < 1 and abs(db - 120) < 1, f"drag moves subtree (dy={da:.1f}, child dy={db:.1f})")
+
+    # Rubber-band select everything, delete, undo.
+    page.mouse.move(20, 60)
+    page.mouse.down()
+    page.mouse.move(1260, 740, steps=6)
+    page.mouse.up()
+    check(page.locator(".selection-ring").count() == 4, "rubber band selects all topics")
+    page.keyboard.press("Backspace")
+    page.wait_for_timeout(200)
+    check(page.locator("[data-node]").count() == 0, "delete removes selection")
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(200)
+    check(page.locator("[data-node]").count() == 4 and page.locator("[data-edge]").count() == 1, "undo restores topics and link")
+
+    # Double-click empty canvas creates a floating topic.
+    page.mouse.dblclick(200, 650)
+    page.keyboard.type("Frei")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(200)
+    nodes = names()
+    check("Frei" in nodes and nodes["Frei"]["parent"] is None, "double-click creates floating topic")
+
+    # New sheet.
+    page.get_by_role("button", name="Blatt hinzufügen").click()
+    page.wait_for_timeout(200)
+    check(page.locator(".sheet-tab").count() == 3 and page.get_by_text("Doppelklick irgendwo").count() == 1, "new empty sheet")
+    page.screenshot(path=str(OUT / "mouse-03-new-sheet.png"))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

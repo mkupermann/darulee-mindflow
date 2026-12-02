@@ -56,5 +56,29 @@ Jeder Knoten hat `task: Option<Task>`, `people`, `links`, `attachments`. Ein „
 ## 2026-12-02 – Unendliche Fläche
 Das Modell kennt keine Blattgröße; Positionen sind beliebige endliche `f64` (NaN/∞ werden abgelehnt). `f64` reicht bei ±10¹² noch für etwa 10⁻⁴ Einheiten Genauigkeit. Die Oberfläche muss relativ zum sichtbaren Ausschnitt rechnen, weil Browser SVG-Koordinaten teils mit 32-Bit-Genauigkeit verarbeiten und es weit vom Ursprung sonst zittert.
 
+## 2026-12-02 – Sitzung als eigenes Crate, ein RPC-Einstieg, Dev-Server
+`crates/session` (Tauri-frei) hält Editor, Assets, Dateipfad und Speicherstand und bietet `dispatch(method, params)`. Die Tauri-Schicht hat genau ein Kommando `rpc`. Ein kleiner HTTP-Server (`--features devserver`) stellt dieselbe Funktion bereit, damit die Oberfläche im normalen Browser gegen den echten Rust-Kern läuft. Grund: Das Tauri-Fenster lässt sich hier weder fotografieren noch fernsteuern; so sind Ansichtsprüfungen und Ende-zu-Ende-Tests (`scripts/ui_check.py`) möglich, ohne Fachlogik in TypeScript nachzubauen. WebAssembly wäre die Alternative, hätte aber eine Werkzeuginstallation außerhalb des Projekts erfordert.
+
+## 2026-12-02 – Jede Antwort liefert das ganze Dokument
+`DocState` enthält nach jedem Aufruf das vollständige Dokument. Einfach und fehlerarm; die Oberfläche hält keinen eigenen Dokumentzustand. Bei 5.000 Knoten (Meilenstein 9) messen und bei Bedarf auf Änderungsmeldungen je Knoten umstellen.
+
+## 2026-12-02 – Kernaufrufe strikt nacheinander, lokale Vorschau neuer Themen
+Tauri kann Kommandos parallel abarbeiten. `api.ts` reiht alle Aufrufe in eine Warteschlange, sonst könnte „Text setzen“ vor „Thema anlegen“ ankommen. Neue Themen erscheinen sofort als lokale Vorschau (`previewAddNode`), die über jede Antwort gelegt wird, bis der Kern sie bestätigt. Ohne das gingen bei schnellem Tippen Zeichen verloren; die Ende-zu-Ende-Prüfung hat das aufgedeckt. Der Bearbeitungszustand liegt in einem kleinen externen Speicher (`store.ts`), damit Tastatur-Handler den neuesten Stand ohne Warten auf React lesen.
+
+## 2026-12-02 – Kein explizites „seal“ nach dem Bearbeiten
+Jedes neue Thema bekommt einen eigenen Zusammenfassungsschlüssel (`new:<id>`); ein anderer Schlüssel beginnt ohnehin einen neuen Undo-Schritt. Ein zusätzlicher `seal`-Aufruf konnte nach dem Anlegen des nächsten Themas eintreffen und es in zwei Schritte zerlegen. `seal` bleibt für spätere Gesten mit wiederverwendetem Schlüssel.
+
+## 2026-12-02 – Darstellung der Zeichenfläche
+- `node.position` ist die Mitte des Themas. Größen misst die Oberfläche mit Canvas-`measureText` und der mitgelieferten Schrift Inter (OFL, `@fontsource-variable/inter`). Für den PNG/PDF-Export (Meilenstein 8) muss Rust dieselbe Schriftdatei laden.
+- Bildschirmkoordinaten werden in JavaScript (double) relativ zur Ansichtsmitte berechnet; jedes Thema ist eine Gruppe `translate(...) scale(zoom)` mit kleinen Zahlen. So bleibt die Darstellung auch bei 10¹² Einheiten vom Ursprung exakt (getestet).
+- Ebenenstile: Zentralthema gefüllt, Hauptäste getönt mit Rahmen, tiefere Ebenen mit Unterstrich in Astfarbe (wie XMind). Astfarben aus einer festen Palette, bis Meilenstein 3 Farbschemata bringt.
+- Detailstufen: Unter 4 px Schriftgröße am Bildschirm werden Texte als Balken angedeutet; das Einklapp-Symbol erscheint erst ab 40 % Zoom.
+- Mausrad verschiebt, Strg/Cmd+Mausrad und Zwei-Finger-Zoom (auch Safari-`gesture`-Ereignisse) zoomen um den Zeiger. Leertaste+Ziehen und mittlere Maustaste verschieben; Linksziehen auf leerer Fläche wählt per Rahmen aus (wie Miro).
+- Ziehen auf ein anderes Thema hängt um und platziert den Ast als letztes Kind; Undo stellt Eltern und Position in einem Schritt wieder her.
+- Neue Themen werden mit einfachen Regeln platziert (Zentralthema ausgeglichen links/rechts, Kinder unter dem untersten Geschwister). Überschneidungen sind bis zu den automatischen Layouts (Meilenstein 4) möglich.
+
+## 2026-12-02 – Ansichtsprüfung mit Chromium statt WebKit
+Python-Playwright erwartet WebKit 2287, installiert ist 2336; ein Nachladen hätte außerhalb des Projekts installiert. Geprüft wird daher mit Chromium. Unterschiede zu WKWebView (Tauri unter macOS) sind möglich, deshalb wird zusätzlich die echte App per Tastendruck-Fernsteuerung und Protokoll geprüft.
+
 ## 2026-12-02 – Einfache eigene i18n-Lösung
 Zwei JSON-Kataloge und eine typisierte `translate`-Funktion genügen vorerst. Wechsel zu einer Bibliothek (z. B. für Pluralformen) bei Bedarf.

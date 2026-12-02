@@ -2,7 +2,7 @@
 
 ## Stand
 
-**Aktueller Meilenstein:** 2 – Zeichenfläche (noch nicht begonnen)
+**Aktueller Meilenstein:** 3 – Formatierung (noch nicht begonnen)
 
 ### Meilenstein 0 – Gerüst: fertig (2026-12-02)
 - Cargo-Workspace (Edition 2024): `crates/{core,layout,notation,io}` (Pakete `mindmap-*`), `src-tauri` (Paket `mindmap-app`).
@@ -30,13 +30,21 @@
 - AGENTS.md um Aufgaben/Personen/Links/Anhänge und die unendliche Fläche ergänzt; Formatentscheidung JSON festgehalten.
 - Fehler behoben: `npm --prefix ui run tauri dev` startete nicht (CLI lief in `ui/`). Skript lautet jetzt `cd .. && tauri`.
 
-## Als Nächstes (Meilenstein 2 – Zeichenfläche)
-0. Unendliche Fläche gemäß AGENTS.md (Zoom 2–4000 %, Verschieben per Leertaste/Mitteltaste/Trackpad, adaptives Raster, Rechnen relativ zum Ausschnitt, „zum Inhalt zurück“).
-1. Tauri-Schicht: `Editor` im App-State (`Mutex`), Kommandos `new_document`, `get_document`, `execute(cmd, merge_key?)`, `seal`, `undo`, `redo`, `open`, `save` (mit Dialog-Plugin). Fehler als lesbare Meldungen an die UI.
-2. UI: SVG-Zeichenfläche (Knoten, Baumverbindungen, Querkanten), Auswahl/Mehrfachauswahl, Zoom und Verschieben, Ziehen mit lokaler Vorschau → `MoveNodes` beim Loslassen.
-3. Tastatur: Tab = Kind, Enter = Geschwister, F2/Tippen = Bearbeiten, Entf, Pfeile = Navigation, Strg/Cmd+Z / Umschalt+Strg/Cmd+Z.
-4. Texte bearbeiten inline; Tippen als zusammengefasster Undo-Schritt.
-5. Knotengröße: bis Meilenstein 4 misst die UI Text selbst; das Modell hat noch keine Größe (bewusst offen, siehe unten).
+### Meilenstein 2 – Zeichenfläche: fertig (2026-12-02)
+- `crates/session`: Sitzung (Editor, Assets, Pfad, Speicherstand) mit `dispatch`; Tauri-Kommando `rpc`; Dev-Server `--features devserver` für den Browser. 5 Tests.
+- Dateidialoge über `tauri-plugin-dialog`; Fenstertitel mit „•“ bei ungesicherten Änderungen; Nachfrage vor Verwerfen.
+- Unendliche Fläche (`ui/src/canvas/`): Zoom 2–4000 % um den Zeiger (⌘+Mausrad, Pinch, Safari-Gesten, ⌘+/−/0), Verschieben per Mausrad/Leertaste/mittlerer Taste, Punktraster passt Dichte an, Culling außerhalb des Ausschnitts, Detailstufe beim Herauszoomen, „Zurück zum Inhalt“, Einpassen (⇧1).
+- Themen: drei Ebenenstile, Astfarben, Abzeichen für Aufgabe/Priorität/Personen/Links/Anhänge, Ein-/Ausklappen mit Zähler, Querverbindungen mit Pfeil und Beschriftung.
+- Bedienung: Tab/Enter/F2/Tippen, Pfeiltasten, ⌫, /, ⌘L, ⌘A, ⌘Z/⇧⌘Z, ⌘N/O/S; Klick/Umschalt-Klick, Rahmenauswahl, Ziehen mit lokaler Vorschau (Teilbaum zieht mit), Ziehen auf Thema = umhängen, Doppelklick = freies Thema bzw. Bearbeiten; Blatt-Reiter mit „+“.
+- Tests: 27 Vitest-Tests (Ansichtsmathematik inkl. 10¹² vom Ursprung, Umbruch, Szene, Navigation, Platzierung, Befehlsbau); `scripts/ui_check.py` (Playwright/Chromium gegen echten Kern): Tastatur-Szenario hell+dunkel, 13 Maus-Prüfungen. In 6 Folgeläufen stabil.
+- Echte Tauri-App unter macOS geprüft per Fernsteuerung + Protokoll: Tab, Tippen, Enter, ⌘Z, ⇧⌘Z kommen korrekt an; ⌘Z nimmt neues Thema samt Text in einem Schritt zurück; Fenstertitel stimmt.
+- Behobene Fehler aus der Ansichtsprüfung: verlorene Zeichen nach Tab/Enter, Rückgängig nur halb wirksam, Absturz beim Anlegen unter einem gerade erst angelegten Thema, umgehängte Themen lagen deckungsgleich auf dem Ziel, Einklapp-Symbol bei kleinem Zoom zu groß.
+
+## Als Nächstes (Meilenstein 3 – Formatierung)
+1. Stilmodell in `crates/core`: Eigenschaften für Form, Füllung, Rahmen, Text, Kante, Blatt-Hintergrund, alle optional; Kaskade Farbschema → Schablone → Objekt; Befehle `SetStyle`/`ResetStyle`; Formatversion bleibt 1 bis zur ersten Veröffentlichung.
+2. Die festen Ebenenstile und Astfarben aus `ui/src/canvas/scene.ts` werden zum Standard-Farbschema; CSS-Variablen in der Zeichnung durch aufgelöste Farben ersetzen (Voraussetzung für identischen Export).
+3. Formenbibliothek (13 Formen, siehe AGENTS.md) als SVG-Pfadgeneratoren, Schablonen je Form, Farbschemata (≥ 8).
+4. Formatierungsleiste mit Anzeige gemischter Werte bei Mehrfachauswahl; Format übertragen.
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -46,6 +54,11 @@
 - keine
 
 ## Nicht geprüft
+- Ansichtsprüfung lief in Chromium, nicht in WebKit (passende WebKit-Version fehlt). In der echten App sind nur Tastatur und Titel per Protokoll geprüft, nicht das Aussehen.
+- Zwei-Finger-Zoom und Trackpad-Wischen in WKWebView: Code vorhanden (Safari-`gesture`-Ereignisse), aber nicht mit echtem Trackpad getestet.
+- Dateidialoge „Öffnen“/„Sichern“ der echten App: nicht durchgeklickt (Speichern/Öffnen selbst ist im Kern getestet).
+- Im Entwicklungsmodus ruft React (StrictMode) `new_document` beim Start zweimal auf; harmlos, im Release-Build nicht vorhanden.
+- Leistung mit vielen Knoten: nicht gemessen (Meilenstein 9). Jede Antwort überträgt das ganze Dokument.
 - Aussehen des Fensters (Meilenstein 0): kein Bildschirmfoto möglich, fehlende Berechtigung zur Bildschirmaufnahme.
 - `save`: Verzeichnis wird nach `rename` nicht per fsync synchronisiert; bei Stromausfall unter Linux theoretisch relevant.
 - Windows und Linux: nicht gebaut. Installationspaket: nicht gebaut. App-Symbole sind Platzhalter.
