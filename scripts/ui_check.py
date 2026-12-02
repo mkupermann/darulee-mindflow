@@ -137,6 +137,14 @@ def main() -> int:
         media_scenario(page, errors)
         browser.close()
 
+        # Fake camera/microphone, permission prompts accepted automatically.
+        browser = getattr(p, ENGINE).launch(args=["--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream"])
+        page = browser.new_page(viewport={"width": 1440, "height": 880}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[record] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[record] {e}"))
+        record_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -764,6 +772,68 @@ def media_scenario(page, errors):
     asset = root()["attachments"][0]["asset"]
     status = page.evaluate("a => fetch('http://127.0.0.1:5174/asset/' + a).then(r => r.status)", asset)
     check(status == 200, "media survive save and reopen")
+
+
+def record_scenario(page, errors):
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[record] {what}")
+
+    def root():
+        sh = core_state(page)["document"]["sheets"][0]
+        return sh["nodes"][sh["roots"][0]]
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    node_by_text(page, "Zentrales Thema").click()
+
+    # Sound from the context menu: bar with timer, stop attaches it.
+    node_by_text(page, "Zentrales Thema").click(button="right")
+    page.get_by_role("menuitem", name="Ton aufnehmen").click()
+    page.wait_for_selector(".recording-bar", timeout=15000)
+    page.wait_for_timeout(2300)
+    check("00:02" in page.locator(".rec-clock").inner_text(), "recording bar counts the time")
+    page.screenshot(path=str(OUT / "record-01-bar.png"))
+    page.get_by_role("button", name="Aufnahme beenden").click()
+    page.wait_for_function("document.querySelector('.recording-bar') === null", timeout=10000)
+    page.wait_for_timeout(500)
+    atts = root()["attachments"]
+    check(len(atts) == 1 and atts[0]["kind"] == "audio" and atts[0]["size"] > 1000 and atts[0]["duration_ms"] >= 2000, f"sound recording attached: {atts}")
+    status = page.evaluate("a => fetch('http://127.0.0.1:5174/asset/' + a).then(r => r.status)", atts[0]["asset"])
+    check(status == 200, "recording is served for playback")
+
+    # Video from the topic tab, with live preview; discarding attaches nothing.
+    page.get_by_role("tab", name="Thema").click()
+    page.locator(".record-buttons").get_by_role("button", name="Video").click()
+    page.wait_for_selector(".recording-preview", timeout=15000)
+    page.wait_for_timeout(1500)
+    page.screenshot(path=str(OUT / "record-02-video.png"))
+    page.get_by_role("button", name="Verwerfen").click()
+    page.wait_for_timeout(500)
+    check(len(root()["attachments"]) == 1, "discarded recording is not attached")
+    page.locator(".record-buttons").get_by_role("button", name="Video").click()
+    page.wait_for_selector(".recording-preview", timeout=15000)
+    page.wait_for_timeout(1500)
+    page.get_by_role("button", name="Aufnahme beenden").click()
+    page.wait_for_function("document.querySelectorAll('.attachment video').length === 1", timeout=10000)
+    atts = root()["attachments"]
+    check(atts[-1]["kind"] == "video" and atts[-1]["width"], f"video recording attached with size: {atts[-1]}")
+    page.screenshot(path=str(OUT / "record-03-attached.png"))
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(300)
+    check(len(root()["attachments"]) == 1, "undo removes the recording")
+
+    # Image as fill of a topic.
+    page.get_by_role("tab", name="Format").click()
+    with page.expect_file_chooser() as fc:
+        page.get_by_label("Füllung", exact=True).first.select_option("image")
+    fc.value.set_files(str(FIXTURES / "skizze.png"))
+    page.wait_for_timeout(600)
+    fill = root()["style"].get("fill", {})
+    check(fill.get("type") == "image" and fill.get("fit") == "cover", f"image fill set: {fill}")
+    check(page.locator("[data-node] pattern image").count() >= 1, "image fill is drawn")
+    page.screenshot(path=str(OUT / "record-04-image-fill.png"))
 
 
 if __name__ == "__main__":

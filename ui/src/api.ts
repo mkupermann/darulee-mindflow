@@ -108,6 +108,10 @@ export const api = {
     const data = await toBase64(file)
     return (await rpc<{ asset: string }>('add_asset', { data, extension })).asset
   },
+  beginRecording: async (extension: string) => (await rpc<{ id: string }>('begin_recording', { extension })).id,
+  appendRecording: async (id: string, chunk: Blob) => rpc<null>('append_recording', { id, data: await toBase64(chunk) }),
+  finishRecording: (id: string) => rpc<{ asset: string; size: number }>('finish_recording', { id }),
+  cancelRecording: (id: string) => rpc<null>('cancel_recording', { id }),
   saveAsset: (asset: string, path: string) => rpc<null>('save_asset', { asset, path }),
   open: (path: string) => rpc('open', { path }),
   save: (path?: string) => rpc('save', { path: path ?? null }),
@@ -120,7 +124,11 @@ export function newId(): string {
 function toBase64(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
-    reader.onload = () => resolve(String(reader.result).replace(/^data:[^,]*,/, ''))
+    // The MIME type may itself contain commas (`video/webm;codecs=vp9,opus`).
+    reader.onload = () => {
+      const url = String(reader.result)
+      resolve(url.slice(url.indexOf(';base64,') + ';base64,'.length))
+    }
     reader.onerror = () => reject(reader.error)
     reader.readAsDataURL(file)
   })

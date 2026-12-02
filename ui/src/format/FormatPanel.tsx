@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { newId } from '../api'
+import { prepareAttachment } from '../media/attach'
 import { css } from '../canvas/color'
 import type { Selection } from '../canvas/selection'
 import { shapePath } from '../canvas/shapes'
@@ -8,6 +9,7 @@ import type { Command } from '../generated/Command'
 import type { Document } from '../generated/Document'
 import type { Fill } from '../generated/Fill'
 import type { GridKind } from '../generated/GridKind'
+import type { ImageFit } from '../generated/ImageFit'
 import type { TextAlign } from '../generated/TextAlign'
 import type { ResolvedSheet } from '../generated/ResolvedSheet'
 import type { ShapeKind } from '../generated/ShapeKind'
@@ -160,6 +162,18 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
           return { type: 'none' }
       }
     }
+    const pickImage = (fit: ImageFit) => {
+      const input = document.createElement('input')
+      input.type = 'file'
+      input.accept = 'image/*'
+      input.onchange = async () => {
+        const file = input.files?.[0]
+        if (!file) return
+        const a = await prepareAttachment(file)
+        setFill({ type: 'image', asset: a.asset, fit })
+      }
+      input.click()
+    }
     const setFill = (next: Fill, key?: string) => set({ fill: next }, key)
     return (
       <>
@@ -169,8 +183,8 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
           <Select<Fill['type']>
             label={t('format.fill')}
             value={type}
-            options={(['none', 'solid', 'linear', 'radial', 'pattern'] as const).map((v) => ({ value: v, label: t(`fill.${v}`) }))}
-            onChange={(v) => setFill(make(v))}
+            options={(['none', 'solid', 'linear', 'radial', 'pattern', 'image'] as const).map((v) => ({ value: v, label: t(`fill.${v}`) }))}
+            onChange={(v) => (v === 'image' ? pickImage(kind === 'sheet' ? 'tile' : 'cover') : setFill(make(v)))}
           />,
         )}
         {f?.type === 'solid' && (
@@ -198,6 +212,23 @@ export function FormatPanel({ doc, sheet, resolved, catalog, selection, exec, up
             </Row>
             <Row label={t('format.color2')}>
               <ColorInput label={t('format.color2')} value={f.outer} branch={kind === 'node'} onChange={(c) => setFill({ ...f, outer: c }, 'fill')} />
+            </Row>
+          </>
+        )}
+        {f?.type === 'image' && (
+          <>
+            <Row label={t('format.imageFit')}>
+              <Select<ImageFit>
+                label={t('format.imageFit')}
+                value={f.fit}
+                options={(['cover', 'contain', 'tile'] as const).map((v) => ({ value: v, label: t(`imageFit.${v}`) }))}
+                onChange={(v) => setFill({ ...f, fit: v })}
+              />
+            </Row>
+            <Row label="">
+              <button className="mini" onClick={() => pickImage(f.fit)}>
+                {t('format.imageReplace')}
+              </button>
             </Row>
           </>
         )}

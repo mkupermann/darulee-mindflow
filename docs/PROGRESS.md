@@ -88,11 +88,17 @@
 - Behoben: Linienführung fand keinen Weg zu einer abgewandten Seite (fehlender Außenrahmen im Suchraster).
 - Tests: Kern +1, Layout +3 (Anheften, Anker-Routing, Kompaktheit), Vitest +7 (Anker, Einrasten), Ende-zu-Ende +9 (insgesamt 91).
 
-## Als Nächstes (Meilenstein 6 – Medien, Rest)
-1. Bild als Füllung (`fill: image`) für Themen und Blatt-Hintergrund darstellen.
-2. Offene Usability-Befunde mit Grad 2 aus `docs/USABILITY.md` (Werkzeugleisten-Beschriftung, „⋯“ am Blattreiter, Willkommenskarte).
-3. Ton-, Video- und Bildschirmaufnahme (`MediaRecorder`, Formate zur Laufzeit prüfen), in Abschnitten an Rust streamen; Berechtigungen je Betriebssystem (macOS Info.plist: NSMicrophoneUsageDescription, NSCameraUsageDescription).
-4. Wiedergabe am Thema bzw. in der Seitenleiste.
+### Meilenstein 6 – Medien (abgeschlossen 2026-12-02)
+- Bild als Füllung für Themen, Rahmen und Blatthintergrund (Ausfüllen, Ganz zeigen, Kacheln).
+- Ton-, Video- und Bildschirmaufnahme (Kontextmenü, ⌘K, Reiter „Thema“): Format wird zur Laufzeit gewählt (`MediaRecorder.isTypeSupported`), Abschnitte jede Sekunde an Rust (`begin/append/finish/cancel_recording`, temporäre Datei), Aufnahmeleiste mit Zeit, Vorschau, Beenden/Verwerfen; Ergebnis als Anhang, rückgängig machbar.
+- macOS: `src-tauri/Info.plist` mit Mikrofon-/Kamera-Begründung.
+- Behoben: Base64 für Blobs, deren MIME-Typ ein Komma enthält (`video/webm;codecs=vp9,opus`).
+- Tests: Sitzung +1, Ende-zu-Ende +8 (insgesamt 99, mit simulierter Kamera/Mikrofon in Chromium).
+
+## Als Nächstes
+1. Export: Markdown, PDF, JPG/PNG mit Seitenformat und Auswahl der Inhalte (Notizen, Anhänge, Personen, Aufgaben, Links, Schlagworte).
+2. Umbenennung in „D'arulee MindMap“.
+3. MCP-Server in der App.
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -102,6 +108,8 @@
 - keine
 
 ## Nicht geprüft
+- Aufnahme in der echten App (WKWebView): Bildschirmaufnahme per `getDisplayMedia` braucht neuere macOS-Versionen; die App meldet dann „wird hier nicht unterstützt“. Nur in Chromium mit simulierten Geräten geprüft; Bildschirmaufnahme gar nicht automatisch.
+- Anhänge liegen im Kern im Arbeitsspeicher; die Aufnahme selbst wird beim Aufnehmen auf die Platte gestreamt, erst beim Beenden geladen.
 - Bildfüllungen (`fill: image`) für Themen und Hintergrund: im Modell vorhanden, Darstellung folgt mit den Medien (Meilenstein 6).
 - Rahmen verschieben (mit Inhalt) per Ziehen gibt es nicht; Rahmen folgen ihren Themen.
 - Weblinks öffnen in der echten App (opener-Plugin): nicht ausprobiert, im Browser-Modus geprüft.

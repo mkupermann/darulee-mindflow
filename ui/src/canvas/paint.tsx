@@ -1,13 +1,34 @@
 import type { ReactNode } from 'react'
 import type { Fill } from '../generated/Fill'
+import { assetUrl } from '../api'
 import { css } from './color'
+
+/** Edge length of one tile of a tiled image fill. */
+const IMAGE_TILE = 120
 
 /** Paint for a fill; gradients and patterns get a definition in `defs`. */
 export function paint(fill: Fill, id: string, defs: ReactNode[]): string {
   switch (fill.type) {
     case 'none':
-    case 'image':
       return 'none'
+    case 'image': {
+      const href = assetUrl(fill.asset)
+      if (fill.fit === 'tile') {
+        defs.push(
+          <pattern key={id} id={id} width={IMAGE_TILE} height={IMAGE_TILE} patternUnits="userSpaceOnUse">
+            <image href={href} width={IMAGE_TILE} height={IMAGE_TILE} preserveAspectRatio="xMidYMid slice" />
+          </pattern>,
+        )
+      } else {
+        // Scaled to the shape's box: cropped (cover) or letterboxed (contain).
+        defs.push(
+          <pattern key={id} id={id} width={1} height={1} patternContentUnits="objectBoundingBox">
+            <image href={href} width={1} height={1} preserveAspectRatio={fill.fit === 'cover' ? 'xMidYMid slice' : 'xMidYMid meet'} />
+          </pattern>,
+        )
+      }
+      return `url(#${id})`
+    }
     case 'solid':
       return css(fill.color)
     case 'linear': {

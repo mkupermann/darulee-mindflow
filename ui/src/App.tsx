@@ -25,6 +25,8 @@ import type { Action } from './commands/palette'
 import type { Attachment } from './generated/Attachment'
 import { DetailsPanel, type DetailsFocus } from './knowledge/DetailsPanel'
 import { prepareAttachment } from './media/attach'
+import { canRecord, startRecording, type Recorder, type RecordKind } from './media/record'
+import { RecordingBar } from './media/RecordingBar'
 import { Outline } from './knowledge/Outline'
 import { PeoplePanel } from './knowledge/PeoplePanel'
 import { isEmpty, parseQuery, search, withAncestors, type Hit } from './knowledge/query'
@@ -71,6 +73,7 @@ export default function App() {
   const setEditing = editingStore.set
   const [panMode, setPanMode] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [recording, setRecording] = useState<{ recorder: Recorder; sheet: string; node: string } | null>(null)
   const [fontsReady, setFontsReady] = useState(0)
   const stageRef = useRef<HTMLDivElement>(null)
   const [fitPending, setFitPending] = useState(true)
@@ -646,6 +649,40 @@ export default function App() {
     }
   }
 
+  /** Records sound, camera or screen and attaches it to `node` when stopped. */
+  const record = async (kind: RecordKind, node: string) => {
+    if (!sheet || recording) return
+    if (!canRecord(kind)) return toast(t('record.unavailable'))
+    try {
+      const recorder = await startRecording(kind)
+      const entry = { recorder, sheet: sheet.id, node }
+      recorder.onEnded = () => finishRecording(entry)
+      setRecording(entry)
+    } catch (error) {
+      const name = (error as DOMException)?.name
+      if (name === 'NotAllowedError' || name === 'SecurityError') toast(t('record.denied'), t(`record.deniedHint.${kind}`))
+      else if (name === 'NotFoundError') toast(t('record.noDevice'))
+      else if (String((error as Error)?.message) === 'unsupported') toast(t('record.unavailable'))
+      else report(error)
+    }
+  }
+
+  const finishRecording = async (entry: { recorder: Recorder; sheet: string; node: string }, keep = true) => {
+    setRecording((r) => (r === entry ? null : r))
+    try {
+      if (!keep) return await entry.recorder.cancel()
+      const attachment = await entry.recorder.stop()
+      const done = await update((d) => {
+        const n = d.sheets.find((x) => x.id === entry.sheet)?.nodes[entry.node]
+        return n ? { type: 'add_attachment', sheet: entry.sheet, node: entry.node, index: n.attachments.length, attachment } : null
+      })
+      if (done) toast(t('record.saved'))
+      else toast(t('record.topicGone'))
+    } catch (error) {
+      report(error)
+    }
+  }
+
   /** Files dropped or pasted without a target topic get a new floating topic. */
   const attachToNewTopic = async (files: File[], world: Vec) => {
     if (!sheet || !files.length) return
@@ -677,6 +714,9 @@ export default function App() {
       { label: n?.note ? t('menu.editNote') : t('menu.addNote'), run: () => openDetails(node, 'note') },
       { label: t('menu.attach'), run: () => openDetails(node, 'attach') },
       { label: t('menu.addLink'), run: () => openDetails(node, 'links') },
+      { label: t('record.menuAudio'), disabled: !!recording, run: () => record('audio', node) },
+      { label: t('record.menuVideo'), disabled: !!recording, run: () => record('video', node) },
+      { label: t('record.menuScreen'), disabled: !!recording, run: () => record('screen', node) },
       { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), run: () => {
         if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: { status: 'open', priority: null, progress: null, start: null, due: null, assignees: [] } })
         openDetails(node, 'task')
@@ -907,6 +947,10 @@ export default function App() {
     { id: 'child', label: plain('toolbar.addChild'), shortcut: 'Tab', disabled: !focused, run: () => addChild() },
     { id: 'sibling', label: plain('toolbar.addSibling'), shortcut: '↵', disabled: !focused, run: () => addSibling() },
     { id: 'note', label: t('menu.addNote'), keywords: 'notiz note', disabled: !focused, run: () => focused && openDetails(focused, 'note') },
+    { id: 'rec-audio', label: t('record.menuAudio'), keywords: 'aufnahme ton mikrofon audio record', disabled: !focused || !!recording, run: () => focused && record('audio', focused) },
+    { id: 'rec-video', label: t('record.menuVideo'), keywords: 'aufnahme video kamera record camera', disabled: !focused || !!recording, run: () => focused && record('video', focused) },
+    { id: 'rec-screen', label: t('record.menuScreen'), keywords: 'aufnahme bildschirm screen record', disabled: !focused || !!recording, run: () => focused && record('screen', focused) },
+    ...(recording ? [{ id: 'rec-stop', label: t('record.stop'), run: () => finishRecording(recording) }] : []),
     { id: 'attach', label: t('menu.attach'), keywords: 'datei bild anhang file image', disabled: !focused, run: () => focused && openDetails(focused, 'attach') },
     { id: 'link', label: t('menu.addLink'), disabled: !focused, run: () => focused && openDetails(focused, 'links') },
     { id: 'task', label: t('menu.makeTask'), disabled: !focused, run: () => focused && openDetails(focused, 'task') },
@@ -1177,6 +1221,14 @@ export default function App() {
         </>
         )}
 
+        {recording && (
+          <RecordingBar
+            recorder={recording.recorder}
+            target={doc?.document.sheets.find((x) => x.id === recording.sheet)?.nodes[recording.node]?.text.split('\n')[0] ?? ''}
+            onStop={() => finishRecording(recording)}
+            onCancel={() => finishRecording(recording, false)}
+          />
+        )}
         <div className="toasts" role="status">
           {toasts.map((x) => (
             <div key={x.id} className={`toast ${x.info ? 'info' : ''}`}>
@@ -1239,6 +1291,8 @@ export default function App() {
                 frameId={selection.frames[0] ?? null}
                 focus={detailsFocus}
                 onAttach={(files) => focused && attachFiles(sheet.id, focused, files)}
+                onRecord={(kind) => focused && record(kind, focused)}
+                recording={!!recording}
                 onSaveAsset={saveAsset}
               />
             )}

@@ -277,3 +277,35 @@ fn assets_are_stored_served_saved_and_kept_with_the_file() {
         .is_err()
     );
 }
+
+#[test]
+fn recordings_stream_to_disk_and_become_assets() {
+    let mut s = session();
+    let r = mindmap_session::dispatch(&mut s, "begin_recording", json!({ "extension": "webm" }))
+        .unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    // "hel" + "lo" in two chunks
+    for chunk in ["aGVs", "bG8="] {
+        mindmap_session::dispatch(
+            &mut s,
+            "append_recording",
+            json!({ "id": id, "data": chunk }),
+        )
+        .unwrap();
+    }
+    let r = mindmap_session::dispatch(&mut s, "finish_recording", json!({ "id": id })).unwrap();
+    let asset = r["asset"].as_str().unwrap();
+    assert!(asset.ends_with(".webm"));
+    assert_eq!(r["size"], 5);
+    assert_eq!(s.asset(asset), Some(&b"hello"[..]));
+    // Finished or cancelled recordings are gone.
+    assert!(
+        mindmap_session::dispatch(&mut s, "append_recording", json!({ "id": id, "data": "" }))
+            .is_err()
+    );
+    let r = mindmap_session::dispatch(&mut s, "begin_recording", json!({ "extension": "ogg" }))
+        .unwrap();
+    let id = r["id"].as_str().unwrap().to_string();
+    mindmap_session::dispatch(&mut s, "cancel_recording", json!({ "id": id })).unwrap();
+    assert!(mindmap_session::dispatch(&mut s, "finish_recording", json!({ "id": id })).is_err());
+}

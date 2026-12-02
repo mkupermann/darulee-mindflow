@@ -67,6 +67,21 @@ pub struct Session {
     package: Package,
     path: Option<PathBuf>,
     saved_revision: u64,
+    /// Recordings in progress: chunks go straight to a temporary file, so a
+    /// long recording does not pile up in memory on the UI side.
+    recordings: HashMap<String, Recording>,
+}
+
+struct Recording {
+    file: std::fs::File,
+    path: PathBuf,
+    extension: String,
+}
+
+impl Drop for Recording {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.path);
+    }
 }
 
 impl Session {
@@ -88,6 +103,7 @@ impl Session {
             package,
             path,
             saved_revision: 0,
+            recordings: HashMap::new(),
         }
     }
 
@@ -146,6 +162,52 @@ impl Session {
     /// Assets are not part of the undo history; unreferenced ones are dropped on save.
     pub fn add_asset(&mut self, bytes: Vec<u8>, extension: &str) -> String {
         self.package.add_asset(bytes, extension)
+    }
+
+    /// Starts a recording; returns its id for [`Self::append_recording`].
+    pub fn begin_recording(&mut self, extension: &str) -> Result<String, ApiError> {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let id = format!("rec-{}-{n}", std::process::id());
+        let path = std::env::temp_dir().join(format!("mindmap-{id}.part"));
+        let file = std::fs::File::create(&path).map_err(|e| ApiError::new("record_failed", e))?;
+        let extension = extension.trim_start_matches('.').to_ascii_lowercase();
+        self.recordings.insert(
+            id.clone(),
+            Recording {
+                file,
+                path,
+                extension,
+            },
+        );
+        Ok(id)
+    }
+
+    pub fn append_recording(&mut self, id: &str, bytes: &[u8]) -> Result<(), ApiError> {
+        use std::io::Write;
+        let r = self
+            .recordings
+            .get_mut(id)
+            .ok_or_else(|| ApiError::new("bad_request", "unknown recording"))?;
+        r.file
+            .write_all(bytes)
+            .map_err(|e| ApiError::new("record_failed", e))
+    }
+
+    /// Ends a recording and stores it as an asset; returns the asset name and size.
+    pub fn finish_recording(&mut self, id: &str) -> Result<(String, u64), ApiError> {
+        let r = self
+            .recordings
+            .remove(id)
+            .ok_or_else(|| ApiError::new("bad_request", "unknown recording"))?;
+        let bytes = std::fs::read(&r.path).map_err(|e| ApiError::new("record_failed", e))?;
+        let size = bytes.len() as u64;
+        Ok((self.add_asset(bytes, &r.extension), size))
+    }
+
+    /// Drops a recording and its temporary file.
+    pub fn cancel_recording(&mut self, id: &str) {
+        self.recordings.remove(id);
     }
 
     pub fn asset(&self, name: &str) -> Option<&[u8]> {
@@ -264,6 +326,19 @@ struct AddAssetParams {
 }
 
 #[derive(Deserialize)]
+struct RecordingParams {
+    id: String,
+    /// Chunk content, base64-encoded (only for `append_recording`).
+    #[serde(default)]
+    data: String,
+}
+
+#[derive(Deserialize)]
+struct BeginRecordingParams {
+    extension: String,
+}
+
+#[derive(Deserialize)]
 struct SaveAssetParams {
     asset: String,
     path: String,
@@ -319,6 +394,10 @@ pub fn catalog() -> AppCatalog {
 /// | `routes` | `{ sheet, sizes }` – returns `{ edge id: [points] }` for orthogonal cross-links |
 /// | `add_asset` | `{ data (base64), extension }` – returns `{ asset }` |
 /// | `save_asset` | `{ asset, path }` – writes the bytes to a file |
+/// | `begin_recording` | `{ extension }` – returns `{ id }` |
+/// | `append_recording` | `{ id, data (base64) }` |
+/// | `finish_recording` | `{ id }` – returns `{ asset, size }` |
+/// | `cancel_recording` | `{ id }` |
 /// | `open` | `{ path }` |
 /// | `save` | `{ path? }` (uses the current path if omitted) |
 pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, ApiError> {
@@ -331,6 +410,29 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
                 .decode(p.data.as_bytes())
                 .map_err(|e| ApiError::new("bad_request", e))?;
             Ok(serde_json::json!({ "asset": session.add_asset(bytes, &p.extension) }))
+        }
+        "begin_recording" => {
+            let p: BeginRecordingParams = params(p)?;
+            Ok(serde_json::json!({ "id": session.begin_recording(&p.extension)? }))
+        }
+        "append_recording" => {
+            let p: RecordingParams = params(p)?;
+            use base64::Engine;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(p.data.as_bytes())
+                .map_err(|e| ApiError::new("bad_request", e))?;
+            session.append_recording(&p.id, &bytes)?;
+            Ok(Value::Null)
+        }
+        "finish_recording" => {
+            let p: RecordingParams = params(p)?;
+            let (asset, size) = session.finish_recording(&p.id)?;
+            Ok(serde_json::json!({ "asset": asset, "size": size }))
+        }
+        "cancel_recording" => {
+            let p: RecordingParams = params(p)?;
+            session.cancel_recording(&p.id);
+            Ok(Value::Null)
         }
         "save_asset" => {
             let p: SaveAssetParams = params(p)?;

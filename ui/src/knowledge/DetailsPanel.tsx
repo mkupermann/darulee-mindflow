@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assetUrl } from '../api'
+import type { RecordKind } from '../media/record'
 import type { Attachment } from '../generated/Attachment'
 import { newId } from '../api'
 import type { Command } from '../generated/Command'
@@ -24,6 +25,9 @@ interface MediaProps {
   focus: DetailsFocus | null
   onAttach: (files: File[]) => void
   onSaveAsset: (attachment: Attachment) => void
+  onRecord: (kind: RecordKind) => void
+  /** A recording is running (only one at a time). */
+  recording: boolean
 }
 
 /** Details of the focused topic, or of the selected frame. */
@@ -61,7 +65,7 @@ function FrameDetails({ ctx, frameId }: { ctx: KnowledgeCtx; frameId: string }) 
   )
 }
 
-function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset }: { ctx: KnowledgeCtx; node: Node } & MediaProps) {
+function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, recording }: { ctx: KnowledgeCtx; node: Node } & MediaProps) {
   const { doc, sheet, exec, update } = ctx
   const s = sheet.id
   /** Edits the node's newest state, so quick successive changes all survive. */
@@ -388,6 +392,13 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset }: { ctx: Knowled
             {t('details.attach')}
           </button>
         </header>
+        <div className="record-buttons">
+          {(['audio', 'video', 'screen'] as const).map((k) => (
+            <button key={k} className="mini" disabled={recording} onClick={() => onRecord(k)} title={t(`record.menu${k[0].toUpperCase()}${k.slice(1)}` as 'record.menuAudio')}>
+              <span className="rec-dot small" aria-hidden /> {t(`record.button.${k}`)}
+            </button>
+          ))}
+        </div>
         <input
           ref={filePicker}
           type="file"
