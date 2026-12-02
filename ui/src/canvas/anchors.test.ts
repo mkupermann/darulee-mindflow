@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { anchoredEdge, anchorPoint, facingSides, nearestAnchor, snapBox } from './geometry'
+import { anchoredEdge, anchorPoint, dropTargetAt, facingSides, nearestAnchor, snapBox } from './geometry'
 
 const a = { x: 0, y: 0, w: 100, h: 40 }
 const b = { x: 300, y: 0, w: 100, h: 40 }
@@ -48,5 +48,32 @@ describe('snapping', () => {
   })
   it('leaves far boxes alone', () => {
     expect(snapBox({ x: 500, y: 500, w: 10, h: 10 }, [a], 6)).toEqual({ dx: 0, dy: 0, guides: [] })
+  })
+})
+
+describe('where a dragged topic is dropped', () => {
+  const a = { id: 'a', x: 0, y: 0, w: 100, h: 30 }
+  const b = { id: 'b', x: 0, y: 100, w: 100, h: 30 }
+  const top = { id: 'top', x: 50, y: 0, w: 100, h: 30 }
+
+  it('takes the topic under the pointer, the one drawn last when two overlap', () => {
+    expect(dropTargetAt([a, b], { x: 10, y: 110 }, null, 0)).toBe('b')
+    expect(dropTargetAt([a, top], { x: 60, y: 10 }, null, 0)).toBe('top')
+  })
+
+  it('needs a direct hit when near misses do not count', () => {
+    expect(dropTargetAt([a, b], { x: 50, y: 45 }, null, 0)).toBeNull()
+  })
+
+  it('accepts a near miss and prefers the closer topic', () => {
+    expect(dropTargetAt([a, b], { x: 50, y: 45 }, null, 26)).toBe('a')
+    expect(dropTargetAt([a, b], { x: 50, y: 80 }, null, 26)).toBe('b')
+    expect(dropTargetAt([a, b], { x: 50, y: 65 }, null, 10)).toBeNull()
+  })
+
+  it('accepts a topic clearly covered by the dragged box although the pointer is elsewhere', () => {
+    const dragged = { x: 40, y: 95, w: 120, h: 30 }
+    expect(dropTargetAt([a, b], { x: 175, y: 110 }, dragged, 26)).toBe('b')
+    expect(dropTargetAt([a, b], { x: 400, y: 400 }, { x: 340, y: 385, w: 120, h: 30 }, 26)).toBeNull()
   })
 })

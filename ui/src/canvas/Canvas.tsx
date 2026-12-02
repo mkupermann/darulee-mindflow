@@ -8,7 +8,7 @@ import type { Sheet } from '../generated/Sheet'
 import type { Style } from '../generated/Style'
 import { css, dashArray } from './color'
 import { cssFont, fontStack } from './fonts'
-import { ANCHORS, anchoredEdge, anchorPoint, attachPoints, boneX, center, fishBone, linePath, nearestAnchor, radialLine, routePath, segments, snapBox, taperedPath, type AnchorKind, type Guide } from './geometry'
+import { ANCHORS, anchoredEdge, anchorPoint, attachPoints, boneX, center, dropTargetAt, fishBone, linePath, nearestAnchor, radialLine, routePath, segments, snapBox, taperedPath, type AnchorKind, type Guide } from './geometry'
 import { NodeView } from './NodeView'
 import { paint } from './paint'
 import { measureWithCanvas } from './text'
@@ -411,7 +411,14 @@ export function Canvas(props: Props) {
       }
       setDragOffset({ ids: it.moving, dx: wx, dy: wy })
       // Dropping onto a topic re-parents in mind maps only; diagram elements stay flat.
-      setDropTarget(sheet.kind === 'mindmap' ? nodeAt(toWorld(vp, p), it.moving) : null)
+      // In automatic layouts a near miss counts too; on free sheets topics are placed
+      // next to each other on purpose, so only a direct hit re-parents there.
+      if (sheet.kind !== 'mindmap') setDropTarget(null)
+      else {
+        const candidates = scene.order.filter((n) => !isHidden(n) && !it.moving.has(n.id)).map((n) => ({ id: n.id, ...nodeBounds(n) }))
+        const r = lead ? nodeRect(lead) : null
+        setDropTarget(dropTargetAt(candidates, toWorld(vp, p), r && { ...r, x: r.x + wx, y: r.y + wy }, props.layout === 'free' ? 0 : 26 / vp.zoom))
+      }
     } else {
       const r: Rect = {
         x: Math.min(it.start.x, p.x),

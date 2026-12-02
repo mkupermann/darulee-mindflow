@@ -274,6 +274,45 @@ export function anchoredEdge(
 }
 
 /** The anchor of `r` nearest to `p`, if within `radius`. */
+/**
+ * The topic a dragged topic is dropped onto. Directly under the pointer wins.
+ * With `near` (screen-independent world distance) a topic close to the pointer
+ * or clearly covered by the dragged box counts too: nobody aims at a 25 px
+ * line of text exactly, and a miss must not silently leave the topic where it hangs.
+ */
+export function dropTargetAt<T extends { id: string } & Rect>(candidates: T[], point: Vec, dragged: Rect | null, near: number): string | null {
+  const inside = (r: Rect, m = 0) => point.x >= r.x - m && point.x <= r.x + r.w + m && point.y >= r.y - m && point.y <= r.y + r.h + m
+  // Later topics are drawn on top.
+  for (let i = candidates.length - 1; i >= 0; i--) if (inside(candidates[i])) return candidates[i].id
+  if (near <= 0) return null
+  let best: string | null = null
+  let bestDistance = Infinity
+  for (const c of candidates) {
+    if (!inside(c, near)) continue
+    const dx = Math.max(c.x - point.x, 0, point.x - (c.x + c.w))
+    const dy = Math.max(c.y - point.y, 0, point.y - (c.y + c.h))
+    const d = Math.hypot(dx, dy)
+    if (d < bestDistance) {
+      bestDistance = d
+      best = c.id
+    }
+  }
+  if (best || !dragged) return best
+  let bestCover = 0
+  for (const c of candidates) {
+    const w = Math.min(c.x + c.w, dragged.x + dragged.w) - Math.max(c.x, dragged.x)
+    const h = Math.min(c.y + c.h, dragged.y + dragged.h) - Math.max(c.y, dragged.y)
+    if (w <= 0 || h <= 0) continue
+    // Share of the smaller of the two boxes that is covered.
+    const cover = (w * h) / Math.min(c.w * c.h, dragged.w * dragged.h)
+    if (cover >= 0.35 && cover > bestCover) {
+      bestCover = cover
+      best = c.id
+    }
+  }
+  return best
+}
+
 export function nearestAnchor(r: Rect, p: Vec, radius: number): AnchorKind | null {
   let best: AnchorKind | null = null
   let dist = radius
