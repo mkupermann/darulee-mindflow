@@ -1686,6 +1686,28 @@ export default function App() {
     showSheet(all[(at + step + all.length) % all.length].id)
   }
 
+  // The menus below "New" and "Open" close on a press anywhere else and on Escape. Not on
+  // blur: in WebKit (the app's engine) a click does not focus a button, so a blur
+  // handler closed the menu before the click on one of its entries arrived.
+  const toolbarMenu = newMenu || openMenu
+  useEffect(() => {
+    if (!toolbarMenu) return
+    const close = () => {
+      setNewMenu(false)
+      setOpenMenu(false)
+    }
+    const onDown = (e: PointerEvent) => {
+      if (!(e.target as HTMLElement).closest?.('.new-group')) close()
+    }
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && close()
+    window.addEventListener('pointerdown', onDown, true)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onDown, true)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [toolbarMenu])
+
   // A click with the mouse does not leave the focus on the button (as in Safari and
   // the app's own web view), so the keys of the map keep working after a click.
   useEffect(() => {
@@ -2081,7 +2103,6 @@ export default function App() {
               role="menu"
               aria-label={t('newDoc.title')}
               onPointerLeave={() => setNewMenu(false)}
-              onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setNewMenu(false)}
               onKeyDown={(e) => {
                 const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')]
                 const at = items.indexOf(document.activeElement as HTMLElement)
@@ -2105,7 +2126,20 @@ export default function App() {
           )}
           {button('open', 'toolbar.open', () => (recent.length ? setOpenMenu((o) => !o) : openDocument()))}
           {openMenu && (
-            <div className="menu open-menu" role="menu" aria-label={t('recent.title')} onPointerLeave={() => setOpenMenu(false)} onBlur={(e) => !e.currentTarget.contains(e.relatedTarget) && setOpenMenu(false)}>
+            <div className="menu open-menu" role="menu" aria-label={t('recent.title')} onPointerLeave={() => setOpenMenu(false)}
+              onKeyDown={(e) => {
+                const items = [...e.currentTarget.querySelectorAll<HTMLElement>('[role=menuitem]')]
+                const at = items.indexOf(document.activeElement as HTMLElement)
+                if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                  e.preventDefault()
+                  items[(at + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length]?.focus()
+                } else if (e.key === 'Escape') {
+                  e.stopPropagation()
+                  setOpenMenu(false)
+                  focusMap()
+                }
+              }}
+            >
               <button role="menuitem" autoFocus onClick={() => (setOpenMenu(false), openDocument())}>
                 {t('toolbar.open').replace(/ \(.*\)$/, '')}
               </button>
