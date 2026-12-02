@@ -24,6 +24,11 @@ pinned: boolean,
  */
 kind: string | null, 
 /**
+ * Name of the note file in the note folder that is this topic's note
+ * (`Projekte/Angebot`); the text then lives in that file, not in `note`.
+ */
+note_ref: string | null, 
+/**
  * Fixed outer size (width, height) for diagram elements and containers;
  * `None` sizes the node by its content.
  */

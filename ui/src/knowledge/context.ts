@@ -12,6 +12,10 @@ export interface KnowledgeCtx {
   /** Shows a topic: switches sheet, selects and centres it. */
   goTo: (sheet: string, node: string) => void
   openUrl: (url: string) => void
+  /** Makes the topic's note a file in the note folder. */
+  linkNote?: (node: string) => void
+  /** A note folder is open. */
+  hasVault?: boolean
 }
 
 /** Where a node lives, across all sheets. */

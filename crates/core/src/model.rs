@@ -288,6 +288,10 @@ pub struct Node {
     /// kept apart from the appearance. `None` for ordinary topics.
     #[serde(default)]
     pub kind: Option<String>,
+    /// Name of the note file in the note folder that is this topic's note
+    /// (`Projekte/Angebot`); the text then lives in that file, not in `note`.
+    #[serde(default)]
+    pub note_ref: Option<String>,
     /// Fixed outer size (width, height) for diagram elements and containers;
     /// `None` sizes the node by its content.
     #[serde(default)]
@@ -331,6 +335,7 @@ impl Node {
             collapsed: false,
             pinned: false,
             kind: None,
+            note_ref: None,
             size: None,
             task: None,
             people: Vec::new(),

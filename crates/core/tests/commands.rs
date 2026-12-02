@@ -1040,6 +1040,16 @@ fn notation_kind_and_size() {
         size: Some(Point::new(0.0, 80.0)),
     });
 
+    let d = roundtrip(Command::SetNoteRef {
+        sheet: sid(S),
+        node: nid(2),
+        note_ref: Some("Projekte/Angebot".into()),
+    });
+    assert_eq!(
+        sheet(&d).nodes[&nid(2)].note_ref.as_deref(),
+        Some("Projekte/Angebot")
+    );
+
     // The notation's standard look replaces the mind map role; own style still wins.
     let mut doc = d;
     let node = nid(2);

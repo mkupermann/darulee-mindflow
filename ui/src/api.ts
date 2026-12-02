@@ -120,6 +120,9 @@ export const api = {
   setUiContext: (sheet: string | null, selection: string[]) => rpc<null>('set_ui_context', { sheet, selection }),
   importFile: (path: string, sheetName: string) => rpc('import', { path, sheet_name: sheetName }),
   problems: (sheet: string, sizes: Record<string, NodeSize>) => rpc<Problem[]>('problems', { sheet, sizes }),
+  /** Any call that answers with data instead of the document (note folder). */
+  call: <T>(method: string, params: unknown = null) => rpc<T>(method, params),
+  saveBundled: (path: string) => rpc<null>('save_bundled', { path }),
   autosave: () => rpc<{ written: boolean }>('autosave'),
   recoveryList: () => rpc<RecoveryEntry[]>('recovery_list'),
   recover: (file: string) => rpc('recover', { file }),

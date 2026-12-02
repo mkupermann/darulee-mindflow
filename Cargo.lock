@@ -2597,6 +2597,7 @@ dependencies = [
  "mindmap-export",
  "mindmap-session",
  "serde_json",
+ "tempfile",
  "tiny_http",
 ]
 
@@ -2624,6 +2625,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "thiserror 2.0.21",
  "ts-rs",
 ]
 

@@ -1,0 +1,188 @@
+use mindmap_session::vault::{Vault, retarget_links, wikilinks};
+use mindmap_session::{Session, dispatch};
+use serde_json::json;
+
+#[test]
+fn links_are_found_and_retargeted() {
+    assert_eq!(
+        wikilinks("a [[Ziel]] b [[Ordner/Plan|der Plan]] [[Ziel#Teil]] [[ ]] [[offen"),
+        ["Ziel", "Ordner/Plan", "Ziel"]
+    );
+    assert_eq!(
+        retarget_links(
+            "[[Ziel]] [[ziel|so]] [[Ziel#Teil]] [[Zielgruppe]] [[A/Ziel]]",
+            "A/Ziel",
+            "B/Vision"
+        ),
+        "[[Vision]] [[Vision|so]] [[Vision#Teil]] [[Zielgruppe]] [[B/Vision]]"
+    );
+}
+
+#[test]
+fn notes_are_files_with_backlinks_search_and_rename() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = Vault::open(dir.path()).unwrap();
+    v.create(
+        "Strategie",
+        "Unsere [[Ziele]] und [[Kunden/Mittelstand|der Mittelstand]].",
+    )
+    .unwrap();
+    v.create("Ziele", "- Umsatz\n- zurück zur [[Strategie]]")
+        .unwrap();
+    v.create("Kunden/Mittelstand", "Fertigung und Handel")
+        .unwrap();
+    std::fs::create_dir_all(dir.path().join(".obsidian")).unwrap();
+    std::fs::write(dir.path().join(".obsidian/intern.md"), "x").unwrap();
+    assert_eq!(
+        v.list().iter().map(|n| n.name.as_str()).collect::<Vec<_>>(),
+        ["Kunden/Mittelstand", "Strategie", "Ziele"]
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("Kunden/Mittelstand.md")).unwrap(),
+        "Fertigung und Handel"
+    );
+    assert_eq!(
+        v.resolve("mittelstand").as_deref(),
+        Some("Kunden/Mittelstand")
+    );
+    let back = v.backlinks("Kunden/Mittelstand");
+    assert_eq!((back.len(), back[0].note.as_str()), (1, "Strategie"));
+    assert_eq!(
+        v.search("umsatz")
+            .iter()
+            .map(|h| h.note.as_str())
+            .collect::<Vec<_>>(),
+        ["Ziele"]
+    );
+    assert!(v.create("Ziele", "").is_err());
+    for bad in ["../x", "/etc/x", "a/../b", ".versteckt", "a|b", ""] {
+        assert!(v.write(bad, "x").is_err(), "{bad}");
+    }
+
+    assert_eq!(
+        v.rename("Ziele", "Planung/Ziele 2027").unwrap(),
+        ["Strategie"]
+    );
+    assert!(
+        v.read("Strategie")
+            .unwrap()
+            .starts_with("Unsere [[Ziele 2027]] und")
+    );
+    assert!(v.read("Ziele").is_err() && v.read("Planung/Ziele 2027").is_ok());
+    assert!(v.rename("Strategie", "Kunden/Mittelstand").is_err());
+}
+
+#[test]
+fn topics_link_to_notes_and_maps_bundle_them() {
+    let dir = tempfile::tempdir().unwrap();
+    let vault = dir.path().join("vault");
+    let mut s = Session::new_document("", "Blatt", "Projekt");
+    let listed = dispatch(&mut s, "vault_open", json!({ "path": vault })).unwrap();
+    assert_eq!(listed["notes"], json!([]));
+    assert!(dispatch(&mut s, "vault_read", json!({ "name": "Neu" })).unwrap()["exists"] == false);
+    dispatch(
+        &mut s,
+        "vault_write",
+        json!({ "name": "Strategie", "content": "Siehe [[Ziele]] und [[Risiken]]." }),
+    )
+    .unwrap();
+    dispatch(
+        &mut s,
+        "vault_write",
+        json!({ "name": "Ziele", "content": "Mehr [[Umsatz]]" }),
+    )
+    .unwrap();
+    dispatch(
+        &mut s,
+        "vault_write",
+        json!({ "name": "Umsatz", "content": "1 Mio, siehe [[Strategie]]" }),
+    )
+    .unwrap();
+    let read = dispatch(&mut s, "vault_read", json!({ "name": "ziele" })).unwrap();
+    assert_eq!(read["name"], "Ziele");
+    assert_eq!(read["backlinks"][0]["note"], "Strategie");
+    assert_eq!(
+        read["links"][0],
+        json!({ "target": "Umsatz", "note": "Umsatz" })
+    );
+
+    // A map from a note: the note, what it links to, and their links; missing notes are left out.
+    let st = dispatch(&mut s, "vault_map", json!({ "name": "Strategie" })).unwrap();
+    let sheet = &st["document"]["sheets"][1];
+    assert_eq!(sheet["name"], "Strategie");
+    let texts: Vec<(String, String)> = sheet["nodes"]
+        .as_object()
+        .unwrap()
+        .values()
+        .map(|n| {
+            (
+                n["text"].as_str().unwrap().to_string(),
+                n["note_ref"].as_str().unwrap().to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(texts.len(), 3, "{texts:?}");
+    assert!(texts.contains(&("Umsatz".into(), "Umsatz".into())));
+
+    // Renaming follows into the open document, as one undo step.
+    let st = dispatch(
+        &mut s,
+        "vault_rename",
+        json!({ "name": "Umsatz", "to": "Zahlen/Umsatz" }),
+    )
+    .unwrap();
+    assert!(
+        st["document"]["sheets"][1]["nodes"]
+            .as_object()
+            .unwrap()
+            .values()
+            .any(|n| n["note_ref"] == "Zahlen/Umsatz")
+    );
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Ziele.md")).unwrap(),
+        "Mehr [[Umsatz]]",
+        "short links still resolve and stay"
+    );
+
+    // A branch becomes notes.
+    let sheet0 = st["document"]["sheets"][0]["id"].clone();
+    let root = st["document"]["sheets"][0]["roots"][0].clone();
+    let child = mindmap_core::NodeId::new();
+    dispatch(&mut s, "execute", json!({ "command": { "type": "batch", "commands": [
+        { "type": "add_node", "sheet": sheet0, "node": child, "parent": root, "index": 0, "text": "Phase 1: Start/Plan", "position": { "x": 0, "y": 0 } },
+        { "type": "set_note", "sheet": sheet0, "node": child, "note": "Kickoff im Januar" },
+    ] } })).unwrap();
+    let st = dispatch(
+        &mut s,
+        "vault_from_branch",
+        json!({ "sheet": sheet0, "node": root, "folder": "Projekt" }),
+    )
+    .unwrap();
+    let nodes = &st["document"]["sheets"][0]["nodes"];
+    assert_eq!(
+        nodes[child.0.to_string()]["note_ref"],
+        "Projekt/Phase 1 Start Plan"
+    );
+    assert_eq!(nodes[child.0.to_string()]["note"], "");
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Projekt/Phase 1 Start Plan.md")).unwrap(),
+        "Kickoff im Januar"
+    );
+    assert_eq!(
+        std::fs::read_to_string(vault.join("Projekt/Projekt.md")).unwrap(),
+        "- [[Projekt/Phase 1 Start Plan]]\n"
+    );
+
+    // One file to pass on: the note texts are inside, the references gone.
+    let single = dir.path().join("weitergeben.mindmap");
+    dispatch(&mut s, "save_bundled", json!({ "path": single })).unwrap();
+    let mut copy = Session::open(&single).unwrap();
+    let st = dispatch(&mut copy, "state", json!(null)).unwrap();
+    let n = &st["document"]["sheets"][0]["nodes"][child.0.to_string()];
+    assert_eq!(
+        (n["note"].as_str().unwrap(), n["note_ref"].is_null()),
+        ("Kickoff im Januar", true)
+    );
+    assert!(dispatch(&mut copy, "vault_list", json!(null)).unwrap()["path"].is_null());
+    assert!(dispatch(&mut copy, "vault_read", json!({ "name": "x" })).is_err());
+}

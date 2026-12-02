@@ -45,6 +45,7 @@ pub struct AppCatalog {
 
 pub mod media;
 pub mod templates;
+pub mod vault;
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
@@ -76,6 +77,8 @@ pub struct Session {
     /// Names this session's crash-recovery snapshot.
     instance: String,
     snapshot_revision: Option<u64>,
+    /// The open note folder; kept when another document is opened.
+    vault: Option<vault::Vault>,
 }
 
 /// Folder for crash-recovery snapshots, set once by the host (app or dev server).
@@ -143,6 +146,7 @@ impl Session {
             ui: UiContext::default(),
             instance: mindmap_core::uuid::Uuid::new_v4().simple().to_string(),
             snapshot_revision: None,
+            vault: None,
         }
     }
 
@@ -393,6 +397,247 @@ impl Session {
         }
     }
 
+    pub fn vault(&self) -> Option<&vault::Vault> {
+        self.vault.as_ref()
+    }
+
+    pub fn set_vault(&mut self, vault: Option<vault::Vault>) {
+        self.vault = vault;
+    }
+
+    fn need_vault(&self) -> Result<&vault::Vault, ApiError> {
+        self.vault
+            .as_ref()
+            .ok_or_else(|| ApiError::new("no_vault", "no note folder is open"))
+    }
+
+    /// Renames a note: the file, the links in other notes, and (as one undo
+    /// step) the references and links in the open document.
+    pub fn rename_note(&mut self, name: &str, to: &str) -> Result<(), ApiError> {
+        let v = self.need_vault()?.clone();
+        v.rename(name, to)
+            .map_err(|e| ApiError::new("vault_failed", e))?;
+        let same = |a: &str| a.to_lowercase() == name.to_lowercase();
+        let mut commands = Vec::new();
+        for sheet in &self.editor.document().sheets {
+            for n in sheet.nodes.values() {
+                if n.note_ref.as_deref().is_some_and(same) {
+                    commands.push(Command::SetNoteRef {
+                        sheet: sheet.id,
+                        node: n.id,
+                        note_ref: Some(to.to_string()),
+                    });
+                }
+                let next = vault::retarget_links(&n.note, name, to);
+                if next != n.note {
+                    commands.push(Command::SetNote {
+                        sheet: sheet.id,
+                        node: n.id,
+                        note: next,
+                    });
+                }
+            }
+        }
+        if !commands.is_empty() {
+            self.execute(Command::Batch { commands }, None)?;
+        }
+        Ok(())
+    }
+
+    /// A new sheet that shows a note and the notes it links to (two levels) as a mind map.
+    pub fn map_from_note(&mut self, name: &str) -> Result<SheetId, ApiError> {
+        let v = self.need_vault()?.clone();
+        let root_name = v.resolve(name).ok_or_else(|| {
+            ApiError::new("vault_failed", format!("there is no note named {name}"))
+        })?;
+        let leaf = |n: &str| n.rsplit('/').next().unwrap_or(n).to_string();
+        let mut sheet = mindmap_core::Sheet::new(
+            SheetId::new(),
+            leaf(&root_name),
+            mindmap_core::SheetKind::Mindmap,
+        );
+        sheet.layout = LayoutKind::Mindmap;
+        let mut seen = vec![root_name.to_lowercase()];
+        let add = |sheet: &mut mindmap_core::Sheet, note: &str, parent: Option<NodeId>| {
+            let id = NodeId::new();
+            let mut n = mindmap_core::Node::new(id, parent, leaf(note), Point::default());
+            n.note_ref = Some(note.to_string());
+            sheet.nodes.insert(id, n);
+            match parent {
+                Some(p) => sheet
+                    .nodes
+                    .get_mut(&p)
+                    .expect("parent exists")
+                    .children
+                    .push(id),
+                None => sheet.roots.push(id),
+            }
+            id
+        };
+        let root = add(&mut sheet, &root_name, None);
+        let mut level = vec![(root, root_name)];
+        for _ in 0..2 {
+            let mut next = Vec::new();
+            for (parent, note) in level {
+                let text = v.read(&note).unwrap_or_default();
+                for target in vault::wikilinks(&text) {
+                    let Some(linked) = v.resolve(&target) else {
+                        continue;
+                    };
+                    if seen.contains(&linked.to_lowercase()) {
+                        continue;
+                    }
+                    seen.push(linked.to_lowercase());
+                    next.push((add(&mut sheet, &linked, Some(parent)), linked));
+                }
+            }
+            level = next;
+        }
+        let id = sheet.id;
+        let index = self.editor.document().sheets.len();
+        self.execute(Command::AddSheet { sheet, index }, None)?;
+        Ok(id)
+    }
+
+    /// Turns a branch into notes: one file per topic without a note file,
+    /// holding the topic's note and links to its subtopics. One undo step
+    /// for the map; the files stay.
+    pub fn notes_from_branch(
+        &mut self,
+        sheet_id: SheetId,
+        node: NodeId,
+        folder: &str,
+    ) -> Result<usize, ApiError> {
+        let v = self.need_vault()?.clone();
+        let doc = self.editor.document();
+        let sheet = doc
+            .sheets
+            .iter()
+            .find(|s| s.id == sheet_id)
+            .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+        // Names first (children are linked by name), top-down.
+        let mut order = Vec::new();
+        let mut stack = vec![node];
+        while let Some(id) = stack.pop() {
+            let Some(n) = sheet.nodes.get(&id) else {
+                continue;
+            };
+            order.push(id);
+            stack.extend(n.children.iter().rev());
+        }
+        let clean = |text: &str| -> String {
+            let s: String = text
+                .chars()
+                .map(|c| {
+                    if c.is_control() || "[]|#^:/\\".contains(c) {
+                        ' '
+                    } else {
+                        c
+                    }
+                })
+                .collect();
+            let s = s.split_whitespace().collect::<Vec<_>>().join(" ");
+            let s = s.trim_matches('.').trim().to_string();
+            if s.is_empty() {
+                "Notiz".into()
+            } else {
+                s.chars().take(80).collect()
+            }
+        };
+        let existing: Vec<String> = v
+            .list()
+            .into_iter()
+            .map(|n| n.name.to_lowercase())
+            .collect();
+        let mut taken = existing.clone();
+        let mut names: HashMap<NodeId, String> = HashMap::new();
+        for id in &order {
+            let n = &sheet.nodes[id];
+            if let Some(r) = &n.note_ref {
+                names.insert(*id, r.clone());
+                continue;
+            }
+            let base = if folder.trim().is_empty() {
+                clean(&n.text)
+            } else {
+                format!("{}/{}", folder.trim().trim_matches('/'), clean(&n.text))
+            };
+            let mut name = base.clone();
+            let mut i = 2;
+            while taken.contains(&name.to_lowercase()) {
+                name = format!("{base} {i}");
+                i += 1;
+            }
+            taken.push(name.to_lowercase());
+            names.insert(*id, name);
+        }
+        let mut commands = Vec::new();
+        let mut created = 0;
+        for id in &order {
+            let n = &sheet.nodes[id];
+            if n.note_ref.is_some() {
+                continue;
+            }
+            let mut text = n.note.trim().to_string();
+            if !n.children.is_empty() {
+                if !text.is_empty() {
+                    text.push_str("\n\n");
+                }
+                for c in &n.children {
+                    if let Some(name) = names.get(c) {
+                        text.push_str(&format!("- [[{name}]]\n"));
+                    }
+                }
+            }
+            let name = &names[id];
+            v.create(name, &text)
+                .map_err(|e| ApiError::new("vault_failed", e))?;
+            created += 1;
+            commands.push(Command::SetNoteRef {
+                sheet: sheet_id,
+                node: *id,
+                note_ref: Some(name.clone()),
+            });
+            if !n.note.is_empty() {
+                commands.push(Command::SetNote {
+                    sheet: sheet_id,
+                    node: *id,
+                    note: String::new(),
+                });
+            }
+        }
+        if !commands.is_empty() {
+            self.execute(Command::Batch { commands }, None)?;
+        }
+        Ok(created)
+    }
+
+    /// Saves a copy that works without the note folder: the text of every
+    /// linked note file is put into the topic itself.
+    pub fn save_bundled(&self, path: &Path) -> Result<(), ApiError> {
+        let mut document = self.editor.document().clone();
+        if let Some(v) = &self.vault {
+            for sheet in &mut document.sheets {
+                for n in sheet.nodes.values_mut() {
+                    let Some(r) = n.note_ref.take() else { continue };
+                    let Ok(text) = v.read(&r) else { continue };
+                    n.note = match (n.note.trim().is_empty(), text.trim().is_empty()) {
+                        (true, _) => text,
+                        (false, true) => n.note.clone(),
+                        (false, false) => format!("{}\n\n{}", n.note.trim_end(), text),
+                    };
+                }
+            }
+        }
+        let package = Package {
+            document,
+            assets: self.package.assets.clone(),
+            preview: None,
+        }
+        .without_unused_assets();
+        mindmap_io::save(path, &package).map_err(|e| ApiError::new("save_failed", e))
+    }
+
     pub fn ui_context(&self) -> &UiContext {
         &self.ui
     }
@@ -640,6 +885,87 @@ struct ImportParams {
     sheet_name: String,
 }
 
+#[derive(Deserialize, Default)]
+struct VaultParams {
+    #[serde(default)]
+    path: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    to: String,
+    #[serde(default)]
+    content: String,
+    #[serde(default)]
+    query: String,
+    #[serde(default)]
+    folder: String,
+    #[serde(default)]
+    sheet: Option<SheetId>,
+    #[serde(default)]
+    node: Option<NodeId>,
+}
+
+/// Note folder calls that answer with data instead of the document.
+fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Value, ApiError> {
+    let fail = |e: vault::VaultError| ApiError::new("vault_failed", e);
+    let listing = |s: &Session| match s.vault() {
+        Some(v) => serde_json::json!({ "path": v.root().display().to_string(), "notes": v.list() }),
+        None => serde_json::json!({ "path": null, "notes": [] }),
+    };
+    match method {
+        "vault_open" => {
+            session.set_vault(Some(vault::Vault::open(Path::new(&p.path)).map_err(fail)?));
+            Ok(listing(session))
+        }
+        "vault_close" => {
+            session.set_vault(None);
+            Ok(listing(session))
+        }
+        "vault_list" => Ok(listing(session)),
+        "vault_read" => {
+            let v = session.need_vault()?;
+            // A link may use the short name; a note that does not exist yet reads as empty.
+            let name = v
+                .resolve(&p.name)
+                .unwrap_or_else(|| p.name.trim().to_string());
+            let (content, exists) = match v.read(&name) {
+                Ok(c) => (c, true),
+                Err(vault::VaultError::Missing(_)) => (String::new(), false),
+                Err(e) => return Err(fail(e)),
+            };
+            let links: Vec<serde_json::Value> = vault::wikilinks(&content)
+                .into_iter()
+                .map(|t| serde_json::json!({ "target": t, "note": v.resolve(&t) }))
+                .collect();
+            Ok(
+                serde_json::json!({ "name": name, "content": content, "exists": exists, "backlinks": v.backlinks(&name), "links": links }),
+            )
+        }
+        "vault_write" => {
+            session
+                .need_vault()?
+                .write(&p.name, &p.content)
+                .map_err(fail)?;
+            Ok(Value::Null)
+        }
+        "vault_create" => {
+            session
+                .need_vault()?
+                .create(&p.name, &p.content)
+                .map_err(fail)?;
+            Ok(Value::Null)
+        }
+        "vault_delete" => {
+            session.need_vault()?.delete(&p.name).map_err(fail)?;
+            Ok(Value::Null)
+        }
+        "vault_search" => {
+            Ok(serde_json::to_value(session.need_vault()?.search(&p.query)).expect("serializes"))
+        }
+        _ => Err(ApiError::new("unknown_method", method)),
+    }
+}
+
 #[derive(Deserialize)]
 struct RecoverParams {
     file: String,
@@ -714,6 +1040,13 @@ pub fn catalog() -> AppCatalog {
 /// | `recover` | `{ file }` – opens a snapshot as unsaved document |
 /// | `discard_recovery` | `{ file }` |
 /// | `problems` | `{ sheet, sizes }` – rule hints for BPMN/ArchiMate sheets |
+/// | `vault_open` `{ path }`, `vault_close`, `vault_list` | the note folder – `{ path, notes }` |
+/// | `vault_read` `{ name }` | `{ name, content, exists, backlinks, links }` |
+/// | `vault_write`/`vault_create` `{ name, content }`, `vault_delete` `{ name }`, `vault_search` `{ query }` | notes |
+/// | `vault_rename` `{ name, to }` | renames and re-targets links (notes and open document) |
+/// | `vault_map` `{ name }` | new sheet from a note and its links |
+/// | `vault_from_branch` `{ sheet, node, folder? }` | one note per topic of a branch |
+/// | `save_bundled` `{ path }` | copy with all linked notes embedded |
 /// | `set_ui_context` | `{ sheet, selection }` – what the user looks at (for assistants) |
 /// | `begin_recording` | `{ extension }` – returns `{ id }` |
 /// | `append_recording` | `{ id, data (base64) }` |
@@ -755,6 +1088,20 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             let sizes: mindmap_notation::Sizes =
                 p.sizes.iter().map(|(k, v)| (*k, (v.w, v.h))).collect();
             Ok(serde_json::to_value(mindmap_notation::check(sheet, &sizes)).expect("serializes"))
+        }
+        "vault_open" | "vault_close" | "vault_list" | "vault_read" | "vault_write"
+        | "vault_create" | "vault_delete" | "vault_search" => {
+            let p: VaultParams = if p.is_null() {
+                VaultParams::default()
+            } else {
+                params(p)?
+            };
+            vault_call(session, method, p)
+        }
+        "save_bundled" => {
+            let p: VaultParams = params(p)?;
+            session.save_bundled(Path::new(&p.path))?;
+            Ok(Value::Null)
         }
         "set_ui_context" => {
             session.ui = params(p)?;
@@ -819,7 +1166,9 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 ApiError::new("bad_request", format!("unknown template {}", p.template))
             })?;
             session.drop_snapshot();
+            let vault = session.vault.take();
             *session = Session::from_document(doc);
+            session.vault = vault;
         }
         "state" => {}
         "execute" => {
@@ -857,19 +1206,40 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 .ok_or_else(|| ApiError::new("bad_request", "path missing"))?;
             let opened = Session::open(Path::new(&path))?;
             session.drop_snapshot();
+            let vault = session.vault.take();
             *session = opened;
+            session.vault = vault;
         }
         "import" => {
             let p: ImportParams = params(p)?;
             let imported = Session::import(Path::new(&p.path), &p.sheet_name)?;
             session.drop_snapshot();
+            let vault = session.vault.take();
             *session = imported;
+            session.vault = vault;
+        }
+        "vault_rename" => {
+            let p: VaultParams = params(p)?;
+            session.rename_note(&p.name, &p.to)?;
+        }
+        "vault_map" => {
+            let p: VaultParams = params(p)?;
+            session.map_from_note(&p.name)?;
+        }
+        "vault_from_branch" => {
+            let p: VaultParams = params(p)?;
+            let (Some(sheet), Some(node)) = (p.sheet, p.node) else {
+                return Err(ApiError::new("bad_request", "sheet and node missing"));
+            };
+            session.notes_from_branch(sheet, node, &p.folder)?;
         }
         "recover" => {
             let p: RecoverParams = params(p)?;
             let recovered = Session::recover(&p.file)?;
             session.drop_snapshot();
+            let vault = session.vault.take();
             *session = recovered;
+            session.vault = vault;
         }
         "save" => {
             let p: PathParams = params(p)?;

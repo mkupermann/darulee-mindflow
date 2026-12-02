@@ -143,6 +143,16 @@ Ein Thema zeigt sein erstes Bild über dem Text (höchstens 240 × 180, Seitenve
 ## 2026-12-02 – Mehrere Wege zu jeder Funktion
 Nach der Usability-Prüfung (`docs/USABILITY.md`): jede Funktion am Thema ist über Kontextmenü (auch Kontextmenütaste/⇧F10), Befehlspalette ⌘K und – wo sinnvoll – Klick auf das Symbol am Thema erreichbar. Die Seitenleiste lässt sich über einen sichtbaren Knopf und ⌘\ einklappen und hinterlässt eine Symbolleiste mit den Reitern.
 
+## 2026-12-02 – Notizordner (wie Obsidian, ohne Plugins)
+Entscheidung des Auftraggebers: Notizen als einzelne Markdown-Dateien in einem Ordner, dazu „Als eine Datei exportieren“.
+- Der Notizordner ist ein gewöhnlicher Ordner mit `.md`-Dateien (Unterordner erlaubt, versteckte Ordner wie `.obsidian` werden übersprungen). Eine Notiz heißt wie ihr Pfad ohne `.md`. Verweise `[[Name]]`, `[[Name|Text]]`, `[[Name#Abschnitt]]` finden die Notiz über den vollen Namen oder – wie Obsidian – über den letzten Teil, ohne Rücksicht auf Groß-/Kleinschreibung. Derselbe Ordner lässt sich in Obsidian öffnen.
+- Der Ordner gehört zur App-Sitzung, nicht zum Dokument (`Session.vault`, Pfad im Browser-Speicher gemerkt); er bleibt beim Wechsel der Map offen.
+- Ein Thema kann eine Notizdatei „sein“: `Node.note_ref`. Der Text steht dann nur in der Datei; `Node.note` bleibt als zusätzliche Notiz an der Map möglich. Dieselbe Notiz kann an beliebig vielen Themen und Maps hängen.
+- Umbenennen ändert die Datei, die Verweise in allen anderen Notizen und – als ein Rückgängig-Schritt – Verknüpfungen und Verweise im geöffneten Dokument. **Nicht** angepasst werden andere, gerade nicht geöffnete `.mindmap`-Dateien. Dateiänderungen selbst (Schreiben, Umbenennen, Löschen) sind nicht über ⌘Z rückgängig zu machen.
+- Statt einer eigenen Graph-Ansicht: „Als Map zeigen“ erzeugt ein Blatt aus der Notiz und ihren Verweisen (zwei Ebenen), das wie jede Map bearbeitet werden kann. Umgekehrt macht „Zweig in Notizen umwandeln“ aus jedem Thema eine Datei mit Verweisen auf die Unterthemen.
+- „Als eine Datei exportieren“ schreibt eine Kopie der Map, in der die Texte aller verknüpften Notizdateien in den Themen stehen und die Verknüpfungen entfernt sind.
+- Bewusst weggelassen: Plugins, Themes, eigene Synchronisation, Einbettungen (`![[…]]`), Block-Verweise, Kanban/Dataview.
+
 ## 2026-12-02 – Leistung: Zeichnung verschieben statt neu zeichnen
 Messung mit 5.000 Themen zeigte: Der Kern ist schnell genug (rund 0,1 s je Aufruf), langsam war das Verschieben der ganz herausgezoomten Karte (148 ms je Bild), weil jedes Rad-Ereignis alle Themen neu zeichnete. Ab 600 sichtbaren Themen wird die fertige SVG-Zeichnung per CSS-Transformation bewegt und erst 90 ms nach der letzten Bewegung neu gezeichnet. Offen bleibt die Übertragung des ganzen Dokuments je Änderung.
 

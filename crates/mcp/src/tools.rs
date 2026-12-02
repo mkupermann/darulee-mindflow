@@ -101,6 +101,37 @@ static TOOLS: &[Tool] = &[
         run: export_markdown,
     },
     Tool {
+        name: "list_notes",
+        read_only: true,
+        description: "Notes in the user's note folder (Markdown files linked with [[Name]]). With a query: notes whose name or text contains all its words.",
+        schema: || obj(json!({ "query": { "type": "string" } }), &[]),
+        run: list_notes,
+    },
+    Tool {
+        name: "read_note",
+        read_only: true,
+        description: "Text of a note from the note folder, the notes it links to and the notes linking to it.",
+        schema: || {
+            obj(
+                json!({ "name": { "type": "string", "description": "Note name as in [[Name]] or with folder (Folder/Name)." } }),
+                &["name"],
+            )
+        },
+        run: read_note,
+    },
+    Tool {
+        name: "write_note",
+        read_only: false,
+        description: "Create a note in the note folder or replace its text (Markdown; link other notes with [[Name]]). Not undoable with Cmd+Z; set overwrite to replace an existing note.",
+        schema: || {
+            obj(
+                json!({ "name": { "type": "string" }, "content": { "type": "string" }, "overwrite": { "type": "boolean" } }),
+                &["name", "content"],
+            )
+        },
+        run: write_note,
+    },
+    Tool {
         name: "add_topics",
         read_only: false,
         description: "Add topics (with nested children) under a parent topic, in one undo step. Returns the new ids.",
@@ -408,6 +439,9 @@ fn write_topic(
             let files: Vec<&str> = n.attachments.iter().map(|a| a.file_name.as_str()).collect();
             let _ = writeln!(out, "{pad}attachments: {}", files.join(", "));
         }
+        if let Some(r) = &n.note_ref {
+            let _ = writeln!(out, "{pad}note file: [[{r}]] (read_note)");
+        }
         let note = n.note.trim();
         if !note.is_empty() {
             let short: String = note.chars().take(600).collect();
@@ -587,6 +621,69 @@ fn export_markdown(session: &mut Session, args: &Value) -> Result<String, String
         },
     );
     Ok(md)
+}
+
+fn the_vault(session: &Session) -> Result<&mindmap_session::vault::Vault, String> {
+    session.vault().ok_or_else(|| {
+        "No note folder is open in the app (the user opens one with \"Notizen\").".to_string()
+    })
+}
+
+fn list_notes(session: &mut Session, args: &Value) -> Result<String, String> {
+    let v = the_vault(session)?;
+    let mut out = String::new();
+    match arg_str(args, "query").filter(|q| !q.trim().is_empty()) {
+        Some(q) => {
+            for h in v.search(q) {
+                let _ = writeln!(out, "- {}: {}", h.note, h.snippet);
+            }
+        }
+        None => {
+            for n in v.list() {
+                let _ = writeln!(out, "- {}", n.name);
+            }
+        }
+    }
+    Ok(if out.is_empty() {
+        "No notes.".into()
+    } else {
+        out
+    })
+}
+
+fn read_note(session: &mut Session, args: &Value) -> Result<String, String> {
+    let v = the_vault(session)?;
+    let asked = need_str(args, "name")?;
+    let name = v
+        .resolve(asked)
+        .ok_or_else(|| format!("no note named '{asked}'; use list_notes"))?;
+    let text = v.read(&name).map_err(|e| e.to_string())?;
+    let back: Vec<String> = v.backlinks(&name).into_iter().map(|b| b.note).collect();
+    let mut out = format!("# {name}\n\n{text}\n");
+    if !back.is_empty() {
+        let mut names = back;
+        names.dedup();
+        let _ = writeln!(out, "\nLinked from: {}", names.join(", "));
+    }
+    Ok(out)
+}
+
+fn write_note(session: &mut Session, args: &Value) -> Result<String, String> {
+    let v = the_vault(session)?;
+    let name = need_str(args, "name")?;
+    let content = need_str(args, "content")?;
+    let overwrite = args
+        .get("overwrite")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    if overwrite {
+        v.write(name, content).map_err(|e| e.to_string())?;
+        Ok(format!("Wrote note {name}."))
+    } else {
+        v.create(name, content)
+            .map_err(|e| format!("{e}; set overwrite to replace it"))?;
+        Ok(format!("Created note {name}."))
+    }
 }
 
 // ---------- changing ----------

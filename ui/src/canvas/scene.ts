@@ -138,7 +138,7 @@ function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
   if (people.size) suffix.push({ kind: 'people', count: people.size })
   if (node.links.length) suffix.push({ kind: 'links', count: node.links.length })
   if (node.attachments.length) suffix.push({ kind: 'attachments', count: node.attachments.length })
-  if (node.note.trim()) suffix.push({ kind: 'note', preview: node.note.trim().slice(0, 280) })
+  if (node.note.trim() || node.note_ref) suffix.push({ kind: 'note', preview: node.note.trim().slice(0, 280) || `[[${node.note_ref}]]` })
   if (node.tags.length) suffix.push({ kind: 'tags', count: node.tags.length })
   return { prefix, suffix }
 }
@@ -229,7 +229,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     children: [],
     text,
     position: { x: 0, y: 0 },
-    collapsed: false, pinned: false, kind: null, size: null,
+    collapsed: false, pinned: false, kind: null, size: null, note_ref: null,
     task: null,
     people: [],
     links: [],

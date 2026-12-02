@@ -1,0 +1,338 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
+import type { Document } from '../generated/Document'
+import type { NoteHit } from '../generated/NoteHit'
+import type { NoteInfo } from '../generated/NoteInfo'
+import { t } from '../i18n'
+import { Markdown } from '../knowledge/Markdown'
+import { dailyName, leafName, linkAtCaret, suggest, vault, type NoteContent } from './vault'
+
+interface Props {
+  path: string
+  notes: NoteInfo[]
+  /** The note shown; null shows the hint to pick or create one. */
+  current: string | null
+  onOpen: (name: string | null) => void
+  /** The list changed (created, renamed, deleted). */
+  onChanged: () => void
+  /** The open document, to list topics that use the note. */
+  document: Document
+  onGoToTopic: (sheet: string, node: string) => void
+  onRename: (name: string, to: string) => Promise<boolean>
+  onMap: (name: string) => void
+  onOpenUrl: (url: string) => void
+  onError: (e: unknown) => void
+  onClose: () => void
+}
+
+/** The note folder: list on the left, Markdown editor and preview, links back to the note. */
+export function NotesView({ path, notes, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose }: Props) {
+  const [filter, setFilter] = useState('')
+  const [foundHits, setHits] = useState<NoteHit[] | null>(null)
+  const [loaded, setNote] = useState<NoteContent | null>(null)
+  // Results and the loaded note only count while they match what is asked for.
+  const hits = filter.trim().length < 2 ? null : foundHits
+  const note = current ? loaded : null
+  const [draft, setDraft] = useState('')
+  const [saved, setSaved] = useState(true)
+  const [renaming, setRenaming] = useState<string | null>(null)
+  const [complete, setComplete] = useState<{ start: number; items: string[]; index: number } | null>(null)
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const draftRef = useRef({ name: null as string | null, text: '', dirty: false })
+
+  // Full-text search runs in the core once something is typed.
+  useEffect(() => {
+    const q = filter.trim()
+    if (q.length < 2) return
+    let cancelled = false
+    const timer = setTimeout(() => vault.search(q).then((h) => !cancelled && setHits(h)).catch(() => {}), 150)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [filter, notes])
+
+  const load = (name: string) =>
+    vault
+      .read(name)
+      .then((n) => {
+        setNote(n)
+        setDraft(n.content)
+        setSaved(true)
+        draftRef.current = { name: n.name, text: n.content, dirty: false }
+        if (n.name !== name) onOpen(n.name)
+      })
+      .catch(onError)
+
+  /** Writes the draft if it changed; creating the file on first save. */
+  const flush = async () => {
+    const d = draftRef.current
+    if (!d.name || !d.dirty) return
+    d.dirty = false
+    try {
+      await vault.write(d.name, d.text)
+      setSaved(true)
+      if (!notes.some((n) => n.name === d.name)) onChanged()
+    } catch (e) {
+      d.dirty = true
+      onError(e)
+    }
+  }
+
+  useEffect(() => {
+    if (!current) return
+    let cancelled = false
+    // Saving the previous note and reading the next one are both asynchronous.
+    // oxlint-disable-next-line react/set-state-in-effect
+    flush().then(() => {
+      if (!cancelled) load(current)
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current])
+
+  // Save a moment after typing stops, and when the view goes away.
+  useEffect(() => {
+    if (saved) return
+    const timer = setTimeout(flush, 800)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, saved])
+  useEffect(
+    () => () => {
+      flush()
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  )
+
+  const edit = (text: string, caret: number) => {
+    setDraft(text)
+    setSaved(false)
+    draftRef.current = { name: note?.name ?? current, text, dirty: true }
+    const link = linkAtCaret(text, caret)
+    const items = link ? suggest(notes, link.query).filter((n) => n !== note?.name) : []
+    setComplete(link && items.length ? { start: link.start, items, index: 0 } : null)
+  }
+
+  const pick = (name: string) => {
+    const el = editor.current
+    if (!el || !complete) return
+    const caret = el.selectionStart
+    // Short name when it is unique, like Obsidian.
+    const short = notes.filter((n) => leafName(n.name).toLowerCase() === leafName(name).toLowerCase()).length === 1 ? leafName(name) : name
+    const closed = draft.slice(caret, caret + 2) === ']]'
+    const text = draft.slice(0, complete.start) + short + (closed ? '' : ']]') + draft.slice(caret)
+    const at = complete.start + short.length + 2
+    // Apply at once and put the caret behind the link, so typing simply continues.
+    flushSync(() => {
+      edit(text, at)
+      setComplete(null)
+    })
+    el.focus()
+    el.setSelectionRange(at, at)
+  }
+
+  const follow = (url: string) => {
+    if (!url.startsWith('note:')) return onOpenUrl(url)
+    flush().then(() => onOpen(url.slice(5)))
+  }
+
+  const create = async () => {
+    const base = t('notes.untitled')
+    let name = base
+    for (let i = 2; notes.some((n) => n.name.toLowerCase() === name.toLowerCase()); i++) name = `${base} ${i}`
+    try {
+      await vault.create(name, '')
+      onChanged()
+      onOpen(name)
+      setRenaming(name)
+    } catch (e) {
+      onError(e)
+    }
+  }
+
+  const topics = useMemo(() => {
+    if (!note) return []
+    const name = note.name.toLowerCase()
+    const leaf = leafName(note.name).toLowerCase()
+    const out: { sheet: string; sheetName: string; node: string; text: string }[] = []
+    for (const s of doc.sheets) {
+      for (const n of Object.values(s.nodes)) {
+        const ref = n.note_ref?.toLowerCase()
+        const inNote = [...n.note.matchAll(/\[\[([^\]|#\n]+)/g)].some((m) => [name, leaf].includes(m[1].trim().toLowerCase()))
+        if (ref === name || inNote) out.push({ sheet: s.id, sheetName: s.name, node: n.id, text: n.text.split('\n')[0] })
+      }
+    }
+    return out
+  }, [doc, note])
+
+  const shown = hits ? hits.map((h) => ({ name: h.note, snippet: h.snippet })) : notes.filter((n) => n.name.toLowerCase().includes(filter.trim().toLowerCase())).map((n) => ({ name: n.name, snippet: '' }))
+  const missing = note ? note.links.filter((l) => !l.note).map((l) => l.target) : []
+
+  return (
+    <div className="notes-view" onKeyDown={(e) => e.stopPropagation()}>
+      <aside className="notes-list">
+        <header>
+          <input placeholder={t('notes.filter')} aria-label={t('notes.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
+          <button className="mini" onClick={create} title={t('notes.new')}>
+            +
+          </button>
+        </header>
+        <button className="mini notes-daily" onClick={() => onOpen(dailyName(new Date(), t('notes.dailyFolder')))}>
+          {t('notes.daily')}
+        </button>
+        <ul>
+          {shown.map((n) => (
+            <li key={n.name}>
+              <button className={n.name === note?.name ? 'active' : ''} onClick={() => onOpen(n.name)} title={n.name}>
+                <span>{leafName(n.name)}</span>
+                {n.name.includes('/') && <small>{n.name.slice(0, n.name.lastIndexOf('/'))}</small>}
+                {n.snippet && <small className="snippet">{n.snippet}</small>}
+              </button>
+            </li>
+          ))}
+          {shown.length === 0 && <li className="muted small notes-empty">{notes.length ? t('notes.noMatch') : t('notes.emptyFolder')}</li>}
+        </ul>
+        <footer className="muted small" title={path}>
+          {path}
+        </footer>
+      </aside>
+
+      {note ? (
+        <section className="note-pane">
+          <header>
+            {renaming !== null ? (
+              <input
+                className="note-title"
+                autoFocus
+                aria-label={t('notes.rename')}
+                defaultValue={renaming}
+                onFocus={(e) => e.target.select()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') (e.target as HTMLInputElement).blur()
+                  if (e.key === 'Escape') setRenaming(null)
+                }}
+                onBlur={async (e) => {
+                  const to = e.target.value.trim()
+                  const from = note.name
+                  setRenaming(null)
+                  if (!to || to === from) return
+                  await flush()
+                  if (await onRename(from, to)) {
+                    onChanged()
+                    onOpen(to)
+                  }
+                }}
+              />
+            ) : (
+              <h2 onDoubleClick={() => setRenaming(note.name)} title={t('notes.renameHint')}>
+                {note.name}
+              </h2>
+            )}
+            <span className="muted small" role="status">
+              {!note.exists && saved ? t('notes.notYet') : saved ? t('save.saved') : t('save.saving')}
+            </span>
+            <span className="spacer" />
+            <button className="mini" onClick={() => setRenaming(note.name)}>
+              {t('notes.rename')}
+            </button>
+            <button className="mini" onClick={() => flush().then(() => onMap(note.name))} disabled={!note.exists && saved} title={t('notes.mapHint')}>
+              {t('notes.map')}
+            </button>
+            <button
+              className="mini"
+              disabled={!note.exists && saved}
+              onClick={async () => {
+                if (!window.confirm(t('notes.deleteConfirm').replace('{name}', note.name))) return
+                draftRef.current.dirty = false
+                await vault.remove(note.name).catch(onError)
+                onChanged()
+                onOpen(null)
+              }}
+            >
+              {t('notes.delete')}
+            </button>
+            <button className="mini" onClick={onClose}>
+              {t('notes.toMap')}
+            </button>
+          </header>
+          <div className="note-body">
+            <div className="note-edit">
+              <textarea
+                ref={editor}
+                aria-label={t('notes.text')}
+                placeholder={t('notes.placeholder')}
+                value={draft}
+                spellCheck
+                onChange={(e) => edit(e.target.value, e.target.selectionStart)}
+                onBlur={() => setTimeout(() => setComplete(null), 150)}
+                onKeyDown={(e) => {
+                  if (!complete) return
+                  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                    e.preventDefault()
+                    const d = e.key === 'ArrowDown' ? 1 : -1
+                    setComplete({ ...complete, index: (complete.index + d + complete.items.length) % complete.items.length })
+                  } else if (e.key === 'Enter' || e.key === 'Tab') {
+                    e.preventDefault()
+                    pick(complete.items[complete.index])
+                  } else if (e.key === 'Escape') {
+                    setComplete(null)
+                  }
+                }}
+              />
+              {complete && (
+                <ul className="note-complete" role="listbox" aria-label={t('notes.linkTo')}>
+                  {complete.items.map((n, i) => (
+                    <li key={n} role="option" aria-selected={i === complete.index} className={i === complete.index ? 'active' : ''} onMouseDown={(e) => (e.preventDefault(), pick(n))}>
+                      {leafName(n)}
+                      {n.includes('/') && <small> {n.slice(0, n.lastIndexOf('/'))}</small>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="note-read">
+              {draft.trim() ? <Markdown source={draft} onLink={follow} /> : <p className="muted">{t('notes.previewEmpty')}</p>}
+              {missing.length > 0 && (
+                <p className="muted small">
+                  {t('notes.missing')} {missing.map((m) => `[[${m}]]`).join(', ')}
+                </p>
+              )}
+              <section className="note-backlinks">
+                <h3>
+                  {t('notes.backlinks')} ({note.backlinks.length + topics.length})
+                </h3>
+                {note.backlinks.map((b, i) => (
+                  <button key={`n${i}`} onClick={() => follow(`note:${b.note}`)}>
+                    <strong>{leafName(b.note)}</strong>
+                    <span>{b.snippet}</span>
+                  </button>
+                ))}
+                {topics.map((x) => (
+                  <button key={x.node} onClick={() => flush().then(() => onGoToTopic(x.sheet, x.node))}>
+                    <strong>◉ {x.text}</strong>
+                    <span>
+                      {t('notes.onSheet')} {x.sheetName}
+                    </span>
+                  </button>
+                ))}
+                {note.backlinks.length + topics.length === 0 && <p className="muted small">{t('notes.noBacklinks')}</p>}
+              </section>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <section className="note-pane note-none">
+          <p>{t('notes.pick')}</p>
+          <p className="muted small">{t('notes.pickHint')}</p>
+          <button className="mini" onClick={onClose}>
+            {t('notes.toMap')}
+          </button>
+        </section>
+      )}
+    </div>
+  )
+}

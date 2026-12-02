@@ -243,3 +243,64 @@ fn selection_from_the_ui() {
         "{text}"
     );
 }
+
+#[test]
+fn notes_of_the_note_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::new_document("", "Blatt", "Projekt");
+    let server = Server::default();
+    let (err, msg) = call(&server, &mut s, "list_notes", json!({}));
+    assert!(err && msg.contains("No note folder"));
+    mindmap_session::dispatch(&mut s, "vault_open", json!({ "path": dir.path() })).unwrap();
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "write_note",
+            json!({ "name": "Ziele", "content": "Mehr Umsatz" })
+        )
+        .0
+    );
+    assert!(
+        !call(
+            &server,
+            &mut s,
+            "write_note",
+            json!({ "name": "Strategie", "content": "Siehe [[Ziele]]" })
+        )
+        .0
+    );
+    let (err, msg) = call(
+        &server,
+        &mut s,
+        "write_note",
+        json!({ "name": "Ziele", "content": "x" }),
+    );
+    assert!(err && msg.contains("overwrite"), "{msg}");
+    let (_, read) = call(&server, &mut s, "read_note", json!({ "name": "ziele" }));
+    assert!(
+        read.starts_with("# Ziele\n\nMehr Umsatz") && read.contains("Linked from: Strategie"),
+        "{read}"
+    );
+    let (_, found) = call(&server, &mut s, "list_notes", json!({ "query": "umsatz" }));
+    assert_eq!(found, "- Ziele: Mehr Umsatz\n");
+    let ro = Server { read_only: true };
+    assert!(
+        call(
+            &ro,
+            &mut s,
+            "write_note",
+            json!({ "name": "Neu", "content": "x" })
+        )
+        .0
+    );
+    assert!(
+        call(
+            &server,
+            &mut s,
+            "write_note",
+            json!({ "name": "../raus", "content": "x" })
+        )
+        .0
+    );
+}

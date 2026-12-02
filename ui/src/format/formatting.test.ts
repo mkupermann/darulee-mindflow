@@ -8,7 +8,7 @@ const node = (id: string, style = {}, template: string | null = null) => ({
   children: [],
   text: id,
   position: { x: 0, y: 0 },
-  collapsed: false, pinned: false, kind: null, size: null,
+  collapsed: false, pinned: false, kind: null, size: null, note_ref: null,
   task: null,
   people: [],
   links: [],

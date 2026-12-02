@@ -42,7 +42,7 @@ const SAFE_URL = /^(https?:\/\/|mailto:)/i
 /** Inline formatting: `code`, **bold**, *italic* / _italic_, [text](url). */
 export function renderInline(text: string, onLink?: (url: string) => void, key = 'i'): ReactNode[] {
   const out: ReactNode[] = []
-  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*|_[^_]+_)|(\[[^\]]+\]\([^)\s]+\))/g
+  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*|_[^_]+_)|(\[[^\]]+\]\([^)\s]+\))|(\[\[[^\]\n]+\]\])/g
   let last = 0
   let m: RegExpExecArray | null
   let n = 0
@@ -53,7 +53,25 @@ export function renderInline(text: string, onLink?: (url: string) => void, key =
     if (m[1]) out.push(<code key={k}>{tok.slice(1, -1)}</code>)
     else if (m[2]) out.push(<strong key={k}>{renderInline(tok.slice(2, -2), onLink, k)}</strong>)
     else if (m[3]) out.push(<em key={k}>{renderInline(tok.slice(1, -1), onLink, k)}</em>)
-    else {
+    else if (m[5]) {
+      // [[Note]], [[Note|shown text]], [[Note#heading]]: a link into the note folder.
+      const inner = tok.slice(2, -2)
+      const target = inner.split('|')[0].split('#')[0].trim()
+      const label = inner.includes('|') ? inner.slice(inner.indexOf('|') + 1) : inner
+      out.push(
+        <a
+          key={k}
+          href="#"
+          className="wikilink"
+          onClick={(e) => {
+            e.preventDefault()
+            onLink?.(`note:${target}`)
+          }}
+        >
+          {label}
+        </a>,
+      )
+    } else {
       const [, label, url] = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(tok)!
       out.push(
         SAFE_URL.test(url) ? (

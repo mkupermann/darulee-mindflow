@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { assetUrl } from '../api'
+import { vault } from '../notes/vault'
 import type { RecordKind } from '../media/record'
 import type { Attachment } from '../generated/Attachment'
 import { newId } from '../api'
@@ -162,9 +163,28 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
     <div className="details" ref={root}>
       <h2 title={node.text}>{node.text || t('app.untitled')}</h2>
 
+      {node.note_ref && (
+        <section data-section="note-file">
+          <header>
+            <h3>{t('notes.file')}</h3>
+            <button className="mini" onClick={() => exec({ type: 'set_note_ref', sheet: s, node: node.id, note_ref: null })} title={t('notes.unlinkHint')}>
+              {t('notes.unlink')}
+            </button>
+          </header>
+          <button className="note-file-link" onClick={() => ctx.openUrl(`note:${node.note_ref}`)}>
+            📄 {node.note_ref}
+          </button>
+          <NoteFilePreview name={node.note_ref} onLink={ctx.openUrl} />
+        </section>
+      )}
       <section data-section="note">
         <header>
-          <h3>{t('details.note')}</h3>
+          <h3>{node.note_ref ? t('notes.extra') : t('details.note')}</h3>
+          {!node.note_ref && ctx.linkNote && noteDraft === null && (
+            <button className="mini" onClick={() => ctx.linkNote?.(node.id)} title={t('notes.linkTopicHint')}>
+              {t('notes.asFile')}
+            </button>
+          )}
           {noteDraft === null && (
             <button className="mini" onClick={() => setNoteDraft(node.note)}>
               {node.note ? t('details.edit') : t('details.addNote')}
@@ -474,6 +494,28 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
           <span>{lightbox.file_name}</span>
         </div>
       )}
+    </div>
+  )
+}
+
+/** The text of a linked note file, read from the note folder. */
+function NoteFilePreview({ name, onLink }: { name: string; onLink: (url: string) => void }) {
+  const [state, setState] = useState<{ name: string; text: string | null } | null>(null)
+  useEffect(() => {
+    let cancelled = false
+    vault
+      .read(name)
+      .then((n) => !cancelled && setState({ name, text: n.exists ? n.content : null }))
+      .catch(() => !cancelled && setState({ name, text: null }))
+    return () => {
+      cancelled = true
+    }
+  }, [name])
+  if (!state || state.name !== name) return null
+  if (state.text === null) return <p className="muted small">{t('notes.unreachable')}</p>
+  return (
+    <div className="note-view">
+      <Markdown source={state.text.length > 1500 ? `${state.text.slice(0, 1500)} …` : state.text} onLink={onLink} />
     </div>
   )
 }

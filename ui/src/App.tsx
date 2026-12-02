@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api, assetUrl, isTauri, newId, RpcError } from './api'
 import { Canvas } from './canvas/Canvas'
 import { EMPTY_SELECTION, type Selection } from './canvas/selection'
@@ -29,6 +29,8 @@ import { prepareAttachment } from './media/attach'
 import { canRecord, startRecording, type Recorder, type RecordKind } from './media/record'
 import { RecordingBar } from './media/RecordingBar'
 import { ExportDialog } from './export/ExportDialog'
+import { NotesView } from './notes/NotesView'
+import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing } from './notes/vault'
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
 import { addElement, defaultRelation, freeSpot, notationOf } from './notation/notation'
@@ -93,6 +95,10 @@ export default function App() {
   const [panMode, setPanMode] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [exportOpen, setExportOpen] = useState(false)
+  // The note folder: Markdown files next to the maps.
+  const [vault, setVault] = useState<VaultListing>({ path: null, notes: [] })
+  const [notesOpen, setNotesOpen] = useState(false)
+  const [currentNote, setCurrentNote] = useState<string | null>(null)
   const [welcome, setWelcome] = useState(() => localStorage.getItem('welcome') !== 'done')
   const closeWelcome = () => {
     localStorage.setItem('welcome', 'done')
@@ -274,6 +280,9 @@ export default function App() {
         setDoc(d)
         setSheetId(d.document.sheets[0].id)
         api.recoveryList().then(setRecovery).catch(() => {})
+        // The note folder of the last session, if it still exists.
+        const lastVault = localStorage.getItem(VAULT_KEY)
+        if (lastVault) vaultApi.open(lastVault).then(setVault).catch(() => localStorage.removeItem(VAULT_KEY))
       })
       .catch(() => setBackendMissing(true))
     document.fonts?.ready.then(() => {
@@ -805,7 +814,78 @@ export default function App() {
     [doc, exec],
   )
 
+  const refreshVault = () => vaultApi.list().then(setVault).catch(() => {})
+
+  /** Lets the user pick the note folder; returns whether one is open afterwards. */
+  const chooseVault = async (): Promise<boolean> => {
+    let path: string | null
+    if (isTauri) {
+      const { open } = await import('@tauri-apps/plugin-dialog')
+      const picked = await open({ directory: true, multiple: false, title: t('notes.chooseFolder') })
+      path = typeof picked === 'string' ? picked : null
+    } else {
+      path = window.prompt(t('notes.chooseFolder'), localStorage.getItem(VAULT_KEY) ?? '')
+    }
+    if (!path) return false
+    try {
+      setVault(await vaultApi.open(path))
+      localStorage.setItem(VAULT_KEY, path)
+      return true
+    } catch (error) {
+      report(error)
+      return false
+    }
+  }
+
+  /** Shows the notes, on one note if given; asks for the folder the first time. */
+  const openNotes = async (name?: string) => {
+    if (!vault.path && !(await chooseVault())) return
+    if (name !== undefined) setCurrentNote(name)
+    await refreshVault()
+    setNotesOpen(true)
+  }
+
+  /** Makes the topic's note a file in the note folder (its text moves there). */
+  const linkTopicToNote = async (node: string) => {
+    if (!sheet) return
+    if (!vault.path && !(await chooseVault())) return
+    const n = sheet.nodes[node]
+    if (!n || n.note_ref) return
+    try {
+      const found = await vaultApi.read(noteNameFor(n.text))
+      // An existing note of that name is used as it is; the topic keeps its own text then.
+      if (!found.exists) await vaultApi.create(found.name, n.note)
+      await exec({
+        type: 'batch',
+        commands: [{ type: 'set_note_ref', sheet: sheet.id, node, note_ref: found.name }, ...(!found.exists && n.note ? [{ type: 'set_note', sheet: sheet.id, node, note: '' } as Command] : [])],
+      })
+      refreshVault()
+    } catch (error) {
+      report(error)
+    }
+  }
+
+  const exportBundled = async () => {
+    if (!doc) return
+    const suggested = `${doc.document.title || t('app.untitled')}.mindmap`
+    let path: string | null
+    if (isTauri) {
+      const { save } = await import('@tauri-apps/plugin-dialog')
+      path = await save({ defaultPath: suggested, filters: [{ name: t('file.filterName'), extensions: ['mindmap'] }] })
+    } else {
+      path = window.prompt(t('file.pathPrompt'), `/tmp/${suggested}`)
+    }
+    if (!path) return
+    try {
+      await api.saveBundled(path)
+      toast(t('notes.bundled'), path)
+    } catch (error) {
+      report(error)
+    }
+  }
+
   const openUrl = (url: string) => {
+    if (url.startsWith('note:')) return void openNotes(url.slice(5))
     if (isTauri) import('@tauri-apps/plugin-opener').then(({ openUrl: open }) => open(url)).catch((e) => report(e))
     else window.open(url, '_blank', 'noopener')
   }
@@ -1073,6 +1153,7 @@ export default function App() {
         if (k === 'u') return handled(), toggleTopicStyle('underline')
         if (k === 's') return handled(), saveDocument(e.shiftKey)
         if (k === 'e') return handled(), setExportOpen(true)
+        if (k === 'n' && e.shiftKey) return handled(), void openNotes()
         if (k === 'o') return handled(), openDocument()
         if (k === 'n') return handled(), newDocument()
         if (k === 'l') return handled(), connect()
@@ -1166,7 +1247,7 @@ export default function App() {
     return <div className="fatal">{t('app.loading')}</div>
   }
 
-  const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl }
+  const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl, linkNote: linkTopicToNote, hasVault: !!vault.path }
 
   const plain = (key: MessageKey) => t(key).replace(/ \(.*\)$/, '').replace(/ …$/, '')
   const actions: Action[] = [
@@ -1186,6 +1267,23 @@ export default function App() {
     },
     { id: 'autosave', label: autosaveFile ? t('autosave.turnOff') : t('autosave.turnOn'), keywords: 'autosave speichern automatisch', run: () => setAutosaveFile(!autosaveFile) },
     ...ALIGN_MODES.map((m) => ({ id: `arrange-${m}`, label: t(`arrange.${m}`), keywords: 'ausrichten verteilen align distribute', disabled: !canArrange || (m.startsWith('distribute') && selection.nodes.length < 3), run: () => arrangeSelection(m) })),
+    { id: 'notes', label: t('notes.open'), shortcut: '⌘⇧N', keywords: 'notizen vault obsidian markdown ordner notes', run: () => openNotes() },
+    { id: 'notes-daily', label: t('notes.daily'), keywords: 'tagesnotiz daily journal heute', run: () => openNotes(dailyName(new Date(), t('notes.dailyFolder'))) },
+    { id: 'notes-folder', label: t('notes.chooseFolder'), keywords: 'notizordner vault wechseln', run: () => chooseVault() },
+    { id: 'notes-link', label: t('notes.linkTopic'), keywords: 'notiz datei verknüpfen', disabled: !focused || !!sheet.nodes[focused]?.note_ref, run: () => focused && linkTopicToNote(focused) },
+    {
+      id: 'notes-branch',
+      label: t('notes.fromBranch'),
+      keywords: 'zweig notizen erzeugen',
+      disabled: !focused,
+      run: async () => {
+        if (!focused) return
+        if (!vault.path && !(await chooseVault())) return
+        await apply(() => api.call<DocState>('vault_from_branch', { sheet: sheet.id, node: focused, folder: '' }))
+        refreshVault()
+      },
+    },
+    { id: 'export-bundled', label: t('notes.exportBundled'), keywords: 'eine datei weitergeben export notizen eingebettet', run: exportBundled },
     { id: 'export', label: t('export.title'), shortcut: '⌘E', keywords: 'export pdf png jpg bild markdown drucken print svg', run: () => setExportOpen(true) },
     { id: 'save-as', label: t('palette.saveAs'), shortcut: '⇧⌘S', run: () => saveDocument(true) },
     { id: 'undo', label: plain('toolbar.undo'), shortcut: '⌘Z', disabled: !doc.can_undo, run: () => apply(api.undo) },
@@ -1276,6 +1374,7 @@ export default function App() {
           {button('open', 'toolbar.open', openDocument)}
           {button('save', 'toolbar.save', () => saveDocument())}
           {button('export', 'toolbar.export', () => setExportOpen(true))}
+          {button('note', 'toolbar.notes', () => (notesOpen ? setNotesOpen(false) : openNotes()))}
         </div>
         <div className="group">
           {button('undo', 'toolbar.undo', () => apply(api.undo), !doc.can_undo)}
@@ -1346,7 +1445,32 @@ export default function App() {
       </header>
 
       <div className="workspace">
-      <main className="stage" ref={stageRef}>
+      {notesOpen && vault.path && (
+        <NotesView
+          path={vault.path}
+          notes={vault.notes}
+          current={currentNote}
+          onOpen={setCurrentNote}
+          onChanged={refreshVault}
+          document={doc.document}
+          onGoToTopic={(s, n) => (setNotesOpen(false), goTo(s, n))}
+          onRename={async (name, to) => !!(await apply(() => api.call<DocState>('vault_rename', { name, to })))}
+          onMap={async (name) => {
+            const next = await apply(() => api.call<DocState>('vault_map', { name }))
+            const made = next?.document.sheets[next.document.sheets.length - 1]
+            if (!next || !made) return
+            setNotesOpen(false)
+            setFitPending(true)
+            setSheetId(made.id)
+            setSelection(EMPTY_SELECTION)
+            await relayout(next, made.id)
+          }}
+          onOpenUrl={openUrl}
+          onError={report}
+          onClose={() => setNotesOpen(false)}
+        />
+      )}
+      <main className="stage" ref={stageRef} style={notesOpen && vault.path ? { display: 'none' } : undefined}>
         {view === 'outline' ? (
           <Outline ctx={knowledge} selected={focused} onSelect={(id) => setSelection({ nodes: [id], edges: [], frames: [] })} filter={canvasFilter} />
         ) : (
@@ -1675,8 +1799,8 @@ export default function App() {
               }}
             />
           ) : (
+            <Fragment key={s.id}>
             <button
-              key={s.id}
               className={`sheet-tab ${s.id === sheet.id ? 'active' : ''}`}
               onClick={() => {
                 if (s.id === sheet.id) return
@@ -1691,30 +1815,22 @@ export default function App() {
               }}
             >
               {s.name}
+            </button>
               {s.id === sheet.id && (
-                <span
+                <button
+                  key={`${s.id}-more`}
                   className="sheet-more"
-                  role="button"
-                  tabIndex={0}
                   aria-label={t('sheet.more')}
                   title={t('sheet.more')}
                   onClick={(e) => {
-                    e.stopPropagation()
-                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
-                    setSheetMenu({ id: s.id, x: r.left, y: r.top })
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key !== 'Enter' && e.key !== ' ') return
-                    e.preventDefault()
-                    e.stopPropagation()
-                    const r = (e.currentTarget as HTMLElement).getBoundingClientRect()
+                    const r = e.currentTarget.getBoundingClientRect()
                     setSheetMenu({ id: s.id, x: r.left, y: r.top })
                   }}
                 >
                   ⋯
-                </span>
+                </button>
               )}
-            </button>
+            </Fragment>
           ),
         )}
         {sheetMenu && (

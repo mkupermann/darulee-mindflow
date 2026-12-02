@@ -264,6 +264,12 @@ pub enum Command {
         node: NodeId,
         kind: Option<String>,
     },
+    /// Links the topic to a note file (or removes the link).
+    SetNoteRef {
+        sheet: SheetId,
+        node: NodeId,
+        note_ref: Option<String>,
+    },
     /// Sets or clears the notation type of an edge.
     SetEdgeKind {
         sheet: SheetId,
@@ -434,6 +440,7 @@ impl Command {
             | SetLayout { sheet, .. }
             | SetPinned { sheet, .. }
             | SetNodeKind { sheet, .. }
+            | SetNoteRef { sheet, .. }
             | SetEdgeKind { sheet, .. }
             | SetNodeSize { sheet, .. }
             | SetEdgeEnds { sheet, .. }
@@ -993,6 +1000,17 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 sheet: sheet_id,
                 node,
                 kind: std::mem::replace(&mut n.kind, kind),
+            })
+        }
+        SetNoteRef { node, note_ref, .. } => {
+            let n = node_mut(sheet, node)?;
+            Ok(SetNoteRef {
+                sheet: sheet_id,
+                node,
+                note_ref: std::mem::replace(
+                    &mut n.note_ref,
+                    note_ref.filter(|r| !r.trim().is_empty()),
+                ),
             })
         }
         SetEdgeKind { edge, kind, .. } => {

@@ -180,6 +180,14 @@ def main() -> int:
         notation_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[notes] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[notes] {e}"))
+        notes_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -557,7 +565,7 @@ def knowledge_scenario(page, errors):
     node_by_text(page, "Ziele").click()
     page.get_by_role("tab", name="Thema").click()
     page.get_by_role("button", name="Notiz hinzufügen").click()
-    page.get_by_label("Notiz").fill("# Hintergrund\n**Wichtig** für Q1\n- [ ] prüfen")
+    page.get_by_label("Notiz", exact=True).fill("# Hintergrund\n**Wichtig** für Q1\n- [ ] prüfen")
     page.get_by_label("Schlagwort + Enter").click()
     page.wait_for_timeout(200)
     check(nodes()["Ziele"]["note"].startswith("# Hintergrund"), "note saved on blur")
@@ -1150,6 +1158,108 @@ def notation_scenario(page, errors):
     sh = core_state(page)["document"]["sheets"][0]
     check(sh["kind"] == "bpmn" and len(sh["nodes"]) == 4 and len(sh["edges"]) == 2, "BPMN file imported")
     page.screenshot(path=str(OUT / "notation-04-imported.png"))
+
+
+def notes_scenario(page, errors):
+    import tempfile
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[notes] {what}")
+
+    folder = Path(tempfile.mkdtemp(prefix="mindmap-vault-"))
+    (folder / "Ziele.md").write_text("Mehr Umsatz, siehe [[Strategie]].")
+    (folder / "Kunden").mkdir()
+    (folder / "Kunden" / "Mittelstand.md").write_text("Fertigung und Handel")
+    out = Path(tempfile.mkdtemp(prefix="mindmap-vault-out-"))
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.once("dialog", lambda d: d.accept(str(folder)))
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-view")
+    check(page.locator(".notes-list li button").count() == 2, "note folder lists its Markdown files, also in subfolders")
+
+    # New note, renamed; typing [[ suggests notes.
+    page.get_by_title("Neue Notiz").click()
+    page.wait_for_selector(".note-title")
+    page.keyboard.type("Strategie")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('.note-pane h2')?.textContent === 'Strategie'")
+    page.get_by_label("Notiztext").click()
+    page.keyboard.type("Unsere [[Zie")
+    page.wait_for_selector(".note-complete")
+    check(page.locator(".note-complete li").first.inner_text().strip() == "Ziele", "[[ suggests matching notes")
+    page.keyboard.press("Enter")
+    page.keyboard.type(" und [[Mitt")
+    page.wait_for_selector(".note-complete")
+    page.keyboard.press("Enter")
+    page.keyboard.type(" sowie [[Offene Punkte]].")
+    page.wait_for_timeout(1300)
+    text = (folder / "Strategie.md").read_text()
+    check(text == "Unsere [[Ziele]] und [[Mittelstand]] sowie [[Offene Punkte]].", f"note saved as a Markdown file: {text!r}")
+    check(page.locator(".note-read .wikilink").count() == 3 and "Ziele" in page.locator(".note-backlinks").inner_text(), "preview shows links, and what links here")
+    page.screenshot(path=str(OUT / "notes-01-editor.png"))
+
+    # Following a link; renaming updates the links elsewhere.
+    page.locator(".note-read .wikilink", has_text="Ziele").click()
+    page.wait_for_function("document.querySelector('.note-pane h2')?.textContent === 'Ziele'")
+    check("Strategie" in page.locator(".note-backlinks").inner_text(), "backlink from the linking note")
+    page.get_by_role("button", name="Umbenennen", exact=True).click()
+    page.keyboard.type("Ziele 2027")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('.note-pane h2')?.textContent === 'Ziele 2027'")
+    page.wait_for_timeout(300)
+    check((folder / "Ziele 2027.md").exists() and "[[Ziele 2027]]" in (folder / "Strategie.md").read_text(), "renaming a note updates links to it")
+
+    # A note as a map; the topics are the notes.
+    page.locator(".notes-list li button", has_text="Strategie").click()
+    page.wait_for_function("document.querySelector('.note-pane h2')?.textContent === 'Strategie'")
+    page.get_by_role("button", name="Als Map zeigen").click()
+    page.wait_for_function("document.querySelector('.notes-view') === null")
+    page.wait_for_timeout(800)
+    sh = core_state(page)["document"]["sheets"][-1]
+    refs = sorted(n["note_ref"] for n in sh["nodes"].values())
+    check(sh["name"] == "Strategie" and refs == ["Kunden/Mittelstand", "Strategie", "Ziele 2027"], f"map from a note and its links: {refs}")
+    check(not overlaps(node_boxes(page)), "and it is arranged")
+    node_by_text(page, "Mittelstand").click()
+    page.get_by_role("tab", name="Thema").click()
+    page.wait_for_selector(".note-file-link")
+    check("Fertigung und Handel" in page.locator("[data-section=note-file]").inner_text(), "topic shows the text of its note file")
+    page.screenshot(path=str(OUT / "notes-02-map.png"))
+
+    # A topic's own note becomes a file.
+    page.locator(".sheet-tab:not(.add)").first.click()
+    page.wait_for_timeout(300)
+    node_by_text(page, "Zentrales Thema").click()
+    root = core_state(page)["document"]["sheets"][0]
+    page.evaluate(
+        """([s, r]) => fetch('http://127.0.0.1:5174/rpc', {method:'POST', body: JSON.stringify({method:'execute', params:{command:{type:'batch', commands:[
+          {type:'set_node_text', sheet:s, node:r, text:'Projekt Alpha'}, {type:'set_note', sheet:s, node:r, note:'Start im Januar'}]}}})})""",
+        [root["id"], root["roots"][0]],
+    )
+    page.wait_for_function("[...document.querySelectorAll('[data-node]')].some(n => n.textContent.includes('Projekt Alpha'))", timeout=6000)
+    node_by_text(page, "Projekt Alpha").click()
+    page.get_by_role("button", name="Als Datei").click()
+    page.wait_for_selector(".note-file-link")
+    n = core_state(page)["document"]["sheets"][0]["nodes"][root["roots"][0]]
+    check(n["note_ref"] == "Projekt Alpha" and n["note"] == "" and (folder / "Projekt Alpha.md").read_text() == "Start im Januar", "topic note moved into a note file")
+
+    # One file to pass on carries the note texts.
+    page.keyboard.press(f"{MOD}+k")
+    page.keyboard.type("eine Datei")
+    page.once("dialog", lambda d: d.accept(str(out / "weitergeben.mindmap")))
+    page.keyboard.press("Enter")
+    for _ in range(50):
+        if (out / "weitergeben.mindmap").exists():
+            break
+        page.wait_for_timeout(100)
+    import zipfile, json as _json
+    doc = _json.loads(zipfile.ZipFile(out / "weitergeben.mindmap").read("document.json"))
+    doc = doc.get("document", doc)
+    notes = {n["text"]: (n.get("note"), n.get("note_ref")) for s in doc["sheets"] for n in s["nodes"].values()}
+    check(notes["Projekt Alpha"] == ("Start im Januar", None) and notes["Mittelstand"] == ("Fertigung und Handel", None), "export as one file embeds the notes")
 
 
 if __name__ == "__main__":
