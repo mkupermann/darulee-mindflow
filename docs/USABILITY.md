@@ -54,7 +54,7 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 
 ## Unabhängiges Gutachten vom 02.12.2026
 
-Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (F01 bis F35): `docs/ux-gutachten/BERICHT.md`. Stand je Befund mit dem, was offen bleibt: `docs/ux-gutachten/UMSETZUNG.md` (34 erledigt, 1 teilweise). Der Gutachter lässt sich als Agent `ux-gutachter` erneut starten; daneben gibt es die Variante mit Messskript unter `ux/`.
+Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (F01 bis F35): `docs/ux-gutachten/BERICHT.md`. Stand je Befund mit dem, was offen bleibt: `docs/ux-gutachten/UMSETZUNG.md` (35 erledigt). Der Gutachter lässt sich als Agent `ux-gutachter` erneut starten; daneben gibt es die Variante mit Messskript unter `ux/`.
 
 ## Offen vor einer Veröffentlichung
 

@@ -154,7 +154,7 @@ Ein unabhängiger Gutachter-Agent (`.claude/agents/ux-gutachter.md`) hat die App
 
 Neu in der App dadurch: Kopieren/Einfügen/Duplizieren von Themen, Einfügen von Listen, Schnellerfassung (⇧⌘K), Präsentation (⇧⌘P), Übersichtskarte (⇧⌘M), Hilfe mit Kürzeln (?), Vorlagen „BPMN-Prozess“ und „ArchiMate-Schichtensicht“, Ziehen aus der Element-Palette, Sprache und Erscheinungsbild wählbar, Werkzeugleiste mit Beschriftung, Seitenleiste als Überlagerung in kleinen Fenstern.
 
-Zweiter Durchgang am selben Tag: 34 erledigt, F27 (Kontrast und Klickflächen) teilweise; die Messung dazu steht im Bericht des Veröffentlichungs-Testers (`docs/release/REPORT.md`). Im Browser nicht gezielt nachgestellt: F21 (Linien um Beschriftungen).
+Zweiter Durchgang am selben Tag: alle 35 erledigt; die Messung zu Kontrast und Klickflächen (F27) steht im Bericht des Veröffentlichungs-Testers (`docs/release/REPORT.md`). Im Browser nicht gezielt nachgestellt: F21 (Linien um Beschriftungen).
 
 Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über Playwright gegen den Kern).
 

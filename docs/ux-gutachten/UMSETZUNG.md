@@ -34,7 +34,7 @@ Urteil je Befund: **erledigt** (Vorschlag des Gutachtens umgesetzt), **teilweise
 | F24 | 2 | erledigt | Unter 1000 px liegt die Seitenleiste über der Map und ist anfangs eingeklappt. Blattreiter brechen nicht mehr um, selten gebrauchte Werkzeuge weichen in ⌘K und Kontextmenü aus. | ja (1000 und 800 px) | – |
 | F25 | 2 | erledigt | Die Gliederung übernimmt beim Öffnen den Fokus. Nach Enter landen schnell getippte Zeichen in der neuen Zeile. | ja | – |
 | F26 | 2 | erledigt | ⇧⌘] und ⇧⌘[ (auch Strg+Bild↓/↑) wechseln das Blatt; ⌘K kennt „Nächstes/Voriges Blatt“ und „Gehe zu Blatt“. | ja | – |
-| F27 | 2 | teilweise | Primärknopf dunkler (5,2:1 statt 3,7:1), Platzhalter in der gedämpften Textfarbe, „Zurücksetzen“ und „⋯“ auf 24 px, Palettenzeilen 26 px, Häkchen der Listen größer. | ja (zwei Größen) | Kontrast und Klickflächen nicht erneut vollständig gemessen. |
+| F27 | 2 | erledigt | Primärknopf dunkler (5,2:1), Platzhalter in der gedämpften Textfarbe, alle gemeldeten Klickflächen auf mindestens 24 px. | ja (Messung des Veröffentlichungs-Testers: 228 Textelemente ohne Kontrastverstoß, kein Ziel unter 24 px) | Gemessen sind Startansicht und ausgewähltes Thema in beiden Erscheinungsbildern; Dialoge nicht. |
 | F28 | 1 | erledigt | Grundfunktionen stehen oben, Aufnahmen und Ausrichten sind Gruppen, die sich im Menü öffnen; die wichtigsten Einträge tragen Symbole. | ja | – |
 | F29 | 1 | erledigt | Reiter der Seitenleiste so breit wie ihre Wörter (Seitenleiste 348 px). | ja | – |
 | F30 | 1 | erledigt | „1 Karte“ statt „1 Karten“. | ja | – |
@@ -44,7 +44,7 @@ Urteil je Befund: **erledigt** (Vorschlag des Gutachtens umgesetzt), **teilweise
 | F34 | 1 | erledigt | ⌘N öffnet dasselbe Vorlagenmenü wie der Knopf; das Menü ist mit Pfeiltasten bedienbar. | ja | – |
 | F35 | 1 | erledigt | Ohne Notizordner erklärt die Notizansicht zuerst, was sie ist, und bietet „Notizordner wählen“ an. Der Knopf zeigt den aktiven Zustand. | ja | – |
 
-Zusammenfassung (Stand nach dem zweiten Durchgang): 34 erledigt, 1 teilweise (F27, siehe den Bericht des Veröffentlichungs-Testers unter `docs/release/`), 0 offen.
+Zusammenfassung (Stand nach dem zweiten Durchgang): 35 erledigt, 0 offen. Einschränkungen stehen je Befund in der letzten Spalte.
 
 ## Zusätzlich beim Nachprüfen gefunden und behoben
 

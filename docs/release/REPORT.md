@@ -1,15 +1,15 @@
 # Release check report
 
-- Date: 2026-12-02T18:53:11+01:00
-- Commit: `fcef701` on `main`, version 0.1.0
+- Date: 2026-12-02T19:22:24+01:00
+- Commit: `93b680b` on `main`, version 0.1.0
 - Mode: full
 - System: darwin, Python 3.9.6
 
-**Publishing is NOT possible: 5 check(s) fail.**
+**No automated check fails. Publishing is possible once the 8 warning(s) are judged and the 10 manual check(s) are confirmed by a human.**
 
 | PASS | FAIL | WARN | MANUAL |
 |---|---|---|---|
-| 21 | 5 | 10 | 10 |
+| 28 | 0 | 8 | 10 |
 
 Written by `scripts/release_check.py`. What each check means: [CHECKLIST.md](CHECKLIST.md).
 
@@ -17,37 +17,37 @@ Written by `scripts/release_check.py`. What each check means: [CHECKLIST.md](CHE
 
 | Check | Result | Summary | Time |
 |---|---|---|---|
-| `repo.clean` | FAIL | 30 changed or untracked file(s) in the working tree | 0 s |
-| `repo.pushed` | FAIL | main differs from origin | 1 s |
+| `repo.clean` | PASS | working tree is clean (the tester's own output files are not counted) | 0 s |
+| `repo.pushed` | PASS | main is pushed: local and origin are both at 93b680bf4b | 1 s |
 | `repo.large_files` | PASS | no tracked file over 5 MB outside crates/export/fonts, none in the history | 0 s |
-| `repo.secrets` | PASS | no secret pattern in 459 tracked files and 55528 added lines of history | 1 s |
-| `repo.emails` | WARN | commits use only noreply addresses, but 1 e-mail address(es) appear in tracked files | 0 s |
+| `repo.secrets` | PASS | no secret pattern in 524 tracked files and 60223 added lines of history | 1 s |
+| `repo.emails` | WARN | commits use only noreply addresses, but 3 e-mail address(es) appear in tracked files | 0 s |
 | `licence.text` | PASS | LICENSE.md body matches the pinned PolyForm Noncommercial 1.0.0 text (pinned 2026-12-02; equality with upstream is a manual check) | 0 s |
-| `licence.fields` | PASS | Cargo.toml, every workspace crate and ui/package.json declare PolyForm-Noncommercial-1.0.0 | 0 s |
+| `licence.fields` | PASS | Cargo.toml, every workspace crate and ui/package.json declare PolyForm-Noncommercial-1.0.0 | 1 s |
 | `licence.readme` | PASS | README names the licence and links LICENSE.md and docs/THIRD-PARTY.md | 0 s |
 | `licence.notices` | WARN | docs/THIRD-PARTY.md itself says the full list of third-party licence texts is not done | 0 s |
 | `licence.rust_deps` | PASS | all 561 Rust dependencies declare an allowed licence | 0 s |
 | `licence.npm_deps` | PASS | all 10 runtime npm dependencies declare an allowed licence | 0 s |
 | `licence.fonts` | PASS | 7 font files, 4 families, each with its OFL text next to it | 0 s |
-| `version.consistent` | WARN | ui/package.json carries a different version than the app | 0 s |
+| `version.consistent` | PASS | version 0.1.0 in Cargo.toml, tauri.conf.json and ui/package.json | 0 s |
 | `version.stable` | WARN | the version is still 0.1.0 (0.x signals 'not stable yet') | 0 s |
 | `version.tag` | PASS | tag v0.1.0 does not exist yet | 0 s |
-| `quality.check_sh` | PASS | scripts/check.sh passed (183 Rust tests reported ok) | 29 s |
+| `quality.check_sh` | PASS | scripts/check.sh passed (183 Rust tests reported ok) | 34 s |
 | `quality.leftovers` | PASS | no todo!, unimplemented!, dbg!, console.log or debugger in 104 product source files | 0 s |
-| `deps.audit` | WARN | no known vulnerability, but cargo audit prints 7 warning(s) (unmaintained, unsound or yanked crates) | 3 s |
-| `i18n.keys` | PASS | de.json and en.json have the same 797 keys | 0 s |
+| `deps.audit` | WARN | no known vulnerability, but cargo audit prints 7 warning(s) (unmaintained, unsound or yanked crates) | 4 s |
+| `i18n.keys` | PASS | de.json and en.json have the same 803 keys | 0 s |
 | `i18n.values` | PASS | no empty values; placeholders match in both languages | 0 s |
-| `i18n.umlauts` | PASS | no ASCII umlaut substitute found in 797 German texts (word-list heuristic) | 0 s |
-| `ui.smoke_chromium` | PASS | 8 smoke runs with chromium (en/de, light/dark, 1440x900 and 800x600): app loads, no errors, no overflow, all buttons named, no raw keys, palette lists 66–66 commands | 6 s |
-| `ui.smoke_webkit` | PASS | 8 smoke runs with webkit (en/de, light/dark, 1440x900 and 800x600): app loads, no errors, no overflow, all buttons named, no raw keys, palette lists 66–66 commands | 6 s |
+| `i18n.umlauts` | PASS | no ASCII umlaut substitute found in 803 German texts (word-list heuristic) | 0 s |
+| `ui.smoke_chromium` | PASS | 8 smoke runs with chromium (en/de, light/dark, 1440x900 and 800x600): app loads, no errors, no overflow, all buttons named, no raw keys, palette lists 66–66 commands | 10 s |
+| `ui.smoke_webkit` | PASS | 8 smoke runs with webkit (en/de, light/dark, 1440x900 and 800x600): app loads, no errors, no overflow, all buttons named, no raw keys, palette lists 66–66 commands | 8 s |
 | `a11y.contrast` | PASS | no text below 4.5:1 (3:1 large); 228 text elements measured in 4 states (light, start; light, topic selected; dark, start; dark, topic selected) | 2 s |
-| `a11y.targets` | WARN | 4 click target(s) smaller than 24x24 CSS px | 0 s |
+| `a11y.targets` | PASS | no click target below 24x24 px; 250 buttons and inputs measured in 4 states (native check boxes, radio buttons and sliders excluded) | 0 s |
 | `ui.regression` | PASS | scripts/ui_check.py passed against own instances (UI 5193, core 5194, production build of the UI) | 81 s |
-| `docs.readme_english` | FAIL | README.md is not written in English (heuristic) | 0 s |
-| `docs.readme_content` | FAIL | README.md lacks required content | 0 s |
-| `docs.tutorials` | FAIL | docs/tutorials/ holds 0 Markdown file(s); at least three are required | 0 s |
+| `docs.readme_english` | PASS | README.md reads as English (heuristic) | 0 s |
+| `docs.readme_content` | PASS | README.md covers installation, build, licence and links to the tutorials | 0 s |
+| `docs.tutorials` | PASS | 8 tutorials; all 49 referenced images exist | 0 s |
 | `docs.files` | PASS | FORMAT, DECISIONS, PROGRESS, USABILITY and THIRD-PARTY exist in docs/ | 0 s |
-| `docs.links` | PASS | all relative links in README.md resolve (5 links; there are no tutorials to check yet) | 0 s |
+| `docs.links` | PASS | all relative links in README.md and 8 tutorials resolve (86 links) | 0 s |
 | `docs.unverified` | WARN | docs/PROGRESS.md lists 31 point(s) as not verified; each needs a decision before release | 0 s |
 | `pkg.tauri_conf` | PASS | productName “D'arulee MindMap”, identifier com.darulee.mindmap, version 0.1.0, 5 icons exist | 0 s |
 | `pkg.csp` | WARN | no Content Security Policy is set for the app window | 0 s |
@@ -64,65 +64,13 @@ Written by `scripts/release_check.py`. What each check means: [CHECKLIST.md](CHE
 | `manual.usability_test` | MANUAL | A usability test with five people has taken place | 0 s |
 | `manual.legal_review` | MANUAL | The licence choice has been reviewed legally | 0 s |
 
-## Failed
-
-### `repo.clean`: 30 changed or untracked file(s) in the working tree
-
-```text
-$ git status --porcelain --untracked-files=all (without the tester's own output files)
- M docs/DECISIONS.md
- M docs/PROGRESS.md
- M docs/USABILITY.md
- M docs/ux-gutachten/UMSETZUNG.md
- M ui/src/index.css
-?? .claude/agents/release-tester.md
-?? docs/release/CHECKLIST.md
-?? docs/tutorials/img/01-drag.png
-?? docs/tutorials/img/01-dragged.png
-?? docs/tutorials/img/01-fit.png
-?? docs/tutorials/img/01-layout-org.png
-?? docs/tutorials/img/01-layout-tree.png
-?? docs/tutorials/img/01-rename.png
-?? docs/tutorials/img/01-topics.png
-?? docs/tutorials/img/01-undo.png
-?? docs/tutorials/img/01-welcome.png
-?? docs/tutorials/img/02-map-badges.png
-?? docs/tutorials/img/02-note.png
-?? docs/tutorials/img/02-people.png
-?? docs/tutorials/img/02-search-owner.png
-```
-
-### `repo.pushed`: main differs from origin
-
-```text
-local  fcef7013b747006d42d2f69d8a81e1bf94df33e3
-origin ab0547068bf4b50301279b6837d17fdebf7e1825
-$ git ls-remote origin
-```
-
-### `docs.readme_english`: README.md is not written in English (heuristic)
-
-```text
-434 words; German function words 68, English function words 25, words with umlauts 35
-German share of function words: 73% (limit 25 %)
-```
-
-### `docs.readme_content`: README.md lacks required content
-
-```text
-no instructions to build from source
-no link into docs/tutorials/
-```
-
-### `docs.tutorials`: docs/tutorials/ holds 0 Markdown file(s); at least three are required
-
-
-
 ## Warnings
 
-### `repo.emails`: commits use only noreply addresses, but 1 e-mail address(es) appear in tracked files
+### `repo.emails`: commits use only noreply addresses, but 3 e-mail address(es) appear in tracked files
 
 ```text
+docs/release/REPORT.md: a@b.de
+docs/release/report.json: a@b.de
 ui/src/knowledge/address.test.ts: a@b.de
 ```
 
@@ -131,14 +79,6 @@ ui/src/knowledge/address.test.ts: a@b.de
 ```text
 Checked on 2 December 2026 from the licence fields the packages declare (`cargo metadata`, `ui/package-lock.json`). The licence texts themselves were not read one by one.
 Before a public release, generate the full list with licence texts (for example with `cargo about` and `license-checker`) and ship it with the installers. That has not been done yet.
-```
-
-### `version.consistent`: ui/package.json carries a different version than the app
-
-```text
-Cargo.toml: 0.1.0
-src-tauri/tauri.conf.json: 0.1.0
-ui/package.json: 0.0.0
 ```
 
 ### `version.stable`: the version is still 0.1.0 (0.x signals 'not stable yet')
@@ -158,16 +98,6 @@ cargo unmaintained: zbus_names 4.3.5: RUSTSEC-2026-0371 `zbus_names` is unmainta
 cargo unmaintained: zvariant 5.15.1: RUSTSEC-2026-0370 `zvariant` is unmaintained
 cargo unmaintained: zvariant_derive 5.15.1: RUSTSEC-2026-0372 `zvariant_derive` is unmaintained
 cargo yanked: pin-project-lite 0.2.18
-```
-
-### `a11y.targets`: 4 click target(s) smaller than 24x24 CSS px
-
-```text
-250 buttons and inputs measured in 4 states (native check boxes, radio buttons and sliders excluded)
-629.3x16 px  button.hint “Tab subtopic · Enter topic · F2 edit · S”  [light, start]
-64.3x22 px  button “None”  [light, start]
-64.3x22 px  button.on “Dots”  [light, start]
-64.3x22 px  button “Lines”  [light, start]
 ```
 
 ### `docs.unverified`: docs/PROGRESS.md lists 31 point(s) as not verified; each needs a decision before release

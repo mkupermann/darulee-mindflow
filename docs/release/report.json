@@ -1,62 +1,36 @@
 {
   "header": {
-    "date": "2026-12-02T18:53:11+01:00",
-    "commit": "fcef701",
+    "date": "2026-12-02T19:22:24+01:00",
+    "commit": "93b680b",
     "branch": "main",
     "mode": "full",
     "version": "0.1.0",
     "platform": "darwin, Python 3.9.6"
   },
   "counts": {
-    "PASS": 21,
-    "FAIL": 5,
-    "WARN": 10,
+    "PASS": 28,
+    "FAIL": 0,
+    "WARN": 8,
     "MANUAL": 10
   },
-  "conclusion": "Publishing is NOT possible: 5 check(s) fail.",
-  "exit_code": 1,
+  "conclusion": "No automated check fails. Publishing is possible once the 8 warning(s) are judged and the 10 manual check(s) are confirmed by a human.",
+  "exit_code": 0,
   "results": [
     {
       "name": "repo.clean",
       "group": "repo",
-      "status": "FAIL",
-      "summary": "30 changed or untracked file(s) in the working tree",
-      "evidence": [
-        "$ git status --porcelain --untracked-files=all (without the tester's own output files)",
-        " M docs/DECISIONS.md",
-        " M docs/PROGRESS.md",
-        " M docs/USABILITY.md",
-        " M docs/ux-gutachten/UMSETZUNG.md",
-        " M ui/src/index.css",
-        "?? .claude/agents/release-tester.md",
-        "?? docs/release/CHECKLIST.md",
-        "?? docs/tutorials/img/01-drag.png",
-        "?? docs/tutorials/img/01-dragged.png",
-        "?? docs/tutorials/img/01-fit.png",
-        "?? docs/tutorials/img/01-layout-org.png",
-        "?? docs/tutorials/img/01-layout-tree.png",
-        "?? docs/tutorials/img/01-rename.png",
-        "?? docs/tutorials/img/01-topics.png",
-        "?? docs/tutorials/img/01-undo.png",
-        "?? docs/tutorials/img/01-welcome.png",
-        "?? docs/tutorials/img/02-map-badges.png",
-        "?? docs/tutorials/img/02-note.png",
-        "?? docs/tutorials/img/02-people.png",
-        "?? docs/tutorials/img/02-search-owner.png"
-      ],
+      "status": "PASS",
+      "summary": "working tree is clean (the tester's own output files are not counted)",
+      "evidence": [],
       "seconds": 0.0
     },
     {
       "name": "repo.pushed",
       "group": "repo",
-      "status": "FAIL",
-      "summary": "main differs from origin",
-      "evidence": [
-        "local  fcef7013b747006d42d2f69d8a81e1bf94df33e3",
-        "origin ab0547068bf4b50301279b6837d17fdebf7e1825",
-        "$ git ls-remote origin"
-      ],
-      "seconds": 0.8
+      "status": "PASS",
+      "summary": "main is pushed: local and origin are both at 93b680bf4b",
+      "evidence": [],
+      "seconds": 1.0
     },
     {
       "name": "repo.large_files",
@@ -70,16 +44,18 @@
       "name": "repo.secrets",
       "group": "repo",
       "status": "PASS",
-      "summary": "no secret pattern in 459 tracked files and 55528 added lines of history",
+      "summary": "no secret pattern in 524 tracked files and 60223 added lines of history",
       "evidence": [],
-      "seconds": 0.5
+      "seconds": 0.8
     },
     {
       "name": "repo.emails",
       "group": "repo",
       "status": "WARN",
-      "summary": "commits use only noreply addresses, but 1 e-mail address(es) appear in tracked files",
+      "summary": "commits use only noreply addresses, but 3 e-mail address(es) appear in tracked files",
       "evidence": [
+        "docs/release/REPORT.md: a@b.de",
+        "docs/release/report.json: a@b.de",
         "ui/src/knowledge/address.test.ts: a@b.de"
       ],
       "seconds": 0.1
@@ -98,7 +74,7 @@
       "status": "PASS",
       "summary": "Cargo.toml, every workspace crate and ui/package.json declare PolyForm-Noncommercial-1.0.0",
       "evidence": [],
-      "seconds": 0.4
+      "seconds": 1.4
     },
     {
       "name": "licence.readme",
@@ -146,13 +122,9 @@
     {
       "name": "version.consistent",
       "group": "version",
-      "status": "WARN",
-      "summary": "ui/package.json carries a different version than the app",
-      "evidence": [
-        "Cargo.toml: 0.1.0",
-        "src-tauri/tauri.conf.json: 0.1.0",
-        "ui/package.json: 0.0.0"
-      ],
+      "status": "PASS",
+      "summary": "version 0.1.0 in Cargo.toml, tauri.conf.json and ui/package.json",
+      "evidence": [],
       "seconds": 0.0
     },
     {
@@ -179,7 +151,7 @@
       "status": "PASS",
       "summary": "scripts/check.sh passed (183 Rust tests reported ok)",
       "evidence": [],
-      "seconds": 29.3
+      "seconds": 33.7
     },
     {
       "name": "quality.leftovers",
@@ -204,13 +176,13 @@
         "cargo unmaintained: zvariant_derive 5.15.1: RUSTSEC-2026-0372 `zvariant_derive` is unmaintained",
         "cargo yanked: pin-project-lite 0.2.18"
       ],
-      "seconds": 3.2
+      "seconds": 3.7
     },
     {
       "name": "i18n.keys",
       "group": "i18n",
       "status": "PASS",
-      "summary": "de.json and en.json have the same 797 keys",
+      "summary": "de.json and en.json have the same 803 keys",
       "evidence": [],
       "seconds": 0.0
     },
@@ -226,7 +198,7 @@
       "name": "i18n.umlauts",
       "group": "i18n",
       "status": "PASS",
-      "summary": "no ASCII umlaut substitute found in 797 German texts (word-list heuristic)",
+      "summary": "no ASCII umlaut substitute found in 803 German texts (word-list heuristic)",
       "evidence": [],
       "seconds": 0.0
     },
@@ -236,7 +208,7 @@
       "status": "PASS",
       "summary": "8 smoke runs with chromium (en/de, light/dark, 1440x900 and 800x600): app loads, no errors, no overflow, all buttons named, no raw keys, palette lists 66–66 commands",
       "evidence": [],
-      "seconds": 6.4
+      "seconds": 10.4
     },
     {
       "name": "ui.smoke_webkit",
@@ -244,7 +216,7 @@
       "status": "PASS",
       "summary": "8 smoke runs with webkit (en/de, light/dark, 1440x900 and 800x600): app loads, no errors, no overflow, all buttons named, no raw keys, palette lists 66–66 commands",
       "evidence": [],
-      "seconds": 6.2
+      "seconds": 7.6
     },
     {
       "name": "a11y.contrast",
@@ -257,15 +229,9 @@
     {
       "name": "a11y.targets",
       "group": "a11y",
-      "status": "WARN",
-      "summary": "4 click target(s) smaller than 24x24 CSS px",
-      "evidence": [
-        "250 buttons and inputs measured in 4 states (native check boxes, radio buttons and sliders excluded)",
-        "629.3x16 px  button.hint “Tab subtopic · Enter topic · F2 edit · S”  [light, start]",
-        "64.3x22 px  button “None”  [light, start]",
-        "64.3x22 px  button.on “Dots”  [light, start]",
-        "64.3x22 px  button “Lines”  [light, start]"
-      ],
+      "status": "PASS",
+      "summary": "no click target below 24x24 px; 250 buttons and inputs measured in 4 states (native check boxes, radio buttons and sliders excluded)",
+      "evidence": [],
       "seconds": 0.0
     },
     {
@@ -274,35 +240,32 @@
       "status": "PASS",
       "summary": "scripts/ui_check.py passed against own instances (UI 5193, core 5194, production build of the UI)",
       "evidence": [],
-      "seconds": 80.7
+      "seconds": 80.8
     },
     {
       "name": "docs.readme_english",
       "group": "docs",
-      "status": "FAIL",
-      "summary": "README.md is not written in English (heuristic)",
+      "status": "PASS",
+      "summary": "README.md reads as English (heuristic)",
       "evidence": [
-        "434 words; German function words 68, English function words 25, words with umlauts 35",
-        "German share of function words: 73% (limit 25 %)"
+        "1493 words; German function words 1, English function words 434, words with umlauts 1",
+        "German share of function words: 0% (limit 25 %)"
       ],
       "seconds": 0.0
     },
     {
       "name": "docs.readme_content",
       "group": "docs",
-      "status": "FAIL",
-      "summary": "README.md lacks required content",
-      "evidence": [
-        "no instructions to build from source",
-        "no link into docs/tutorials/"
-      ],
+      "status": "PASS",
+      "summary": "README.md covers installation, build, licence and links to the tutorials",
+      "evidence": [],
       "seconds": 0.0
     },
     {
       "name": "docs.tutorials",
       "group": "docs",
-      "status": "FAIL",
-      "summary": "docs/tutorials/ holds 0 Markdown file(s); at least three are required",
+      "status": "PASS",
+      "summary": "8 tutorials; all 49 referenced images exist",
       "evidence": [],
       "seconds": 0.0
     },
@@ -318,7 +281,7 @@
       "name": "docs.links",
       "group": "docs",
       "status": "PASS",
-      "summary": "all relative links in README.md resolve (5 links; there are no tutorials to check yet)",
+      "summary": "all relative links in README.md and 8 tutorials resolve (86 links)",
       "evidence": [],
       "seconds": 0.0
     },
