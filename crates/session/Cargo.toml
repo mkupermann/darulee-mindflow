@@ -10,6 +10,7 @@ mindmap-core = { version = "0.1.0", path = "../core" }
 mindmap-export = { version = "0.1.0", path = "../export" }
 mindmap-io = { version = "0.1.0", path = "../io" }
 mindmap-layout = { version = "0.1.0", path = "../layout" }
+mindmap-notation = { version = "0.1.0", path = "../notation" }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip"] }
 ts-rs = "12.0.1"

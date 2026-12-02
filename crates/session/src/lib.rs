@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use std::collections::BTreeMap;
 
-use mindmap_core::resolve::resolve_document;
+use mindmap_core::resolve::resolve_document_with;
 use std::collections::HashMap;
 
 use mindmap_core::{
@@ -39,6 +39,8 @@ pub struct DocState {
 pub struct AppCatalog {
     pub styles: mindmap_core::Catalog,
     pub document_templates: Vec<templates::DocumentTemplateInfo>,
+    /// BPMN and ArchiMate elements and relationships.
+    pub notation: mindmap_notation::NotationCatalog,
 }
 
 pub mod media;
@@ -174,6 +176,35 @@ impl Session {
             }
             "mm" => (stem, x::import_freemind(text).map_err(|e| fail(&e))?),
             "md" | "markdown" | "txt" => (stem, x::import_markdown(text)),
+            "bpmn" | "archimate" | "xml" => {
+                // Told apart by content: both are XML.
+                let name = if sheet_name.is_empty() {
+                    "Sheet 1"
+                } else {
+                    sheet_name
+                };
+                let (title, sheets) = if text.contains("BPMN/20100524/MODEL") {
+                    (
+                        stem,
+                        vec![mindmap_notation::bpmn_xml::import(text, name).map_err(|e| fail(&e))?],
+                    )
+                } else if text.contains("opengroup.org/xsd/archimate") {
+                    let (t, sheets) = mindmap_notation::archimate_xml::import(text, name)
+                        .map_err(|e| fail(&e))?;
+                    (if t.is_empty() { stem } else { t }, sheets)
+                } else {
+                    return Err(ApiError::new(
+                        "import_failed",
+                        "neither a BPMN 2.0 nor an ArchiMate exchange file",
+                    ));
+                };
+                let mut sheets = sheets.into_iter();
+                let mut doc = Document::new(title, sheets.next().expect("at least one sheet"));
+                doc.sheets.extend(sheets);
+                let mut s = Self::from_document(doc);
+                s.saved_revision = u64::MAX;
+                return Ok(s);
+            }
             _ => {
                 return Err(ApiError::new(
                     "import_failed",
@@ -235,7 +266,7 @@ impl Session {
             revision: self.editor.revision(),
             dirty: self.editor.revision() != self.saved_revision,
             path: self.path.as_ref().map(|p| p.display().to_string()),
-            resolved: resolve_document(self.editor.document()),
+            resolved: resolve_document_with(self.editor.document(), &mindmap_notation::kind_style),
         }
     }
 
@@ -480,7 +511,8 @@ pub fn routes(
     let sheet = doc
         .sheet(sheet_id)
         .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
-    let resolved = mindmap_core::resolve_sheet(doc, sheet);
+    let resolved =
+        mindmap_core::resolve::resolve_sheet_with(doc, sheet, &mindmap_notation::kind_style);
     let rect = |id: &NodeId| {
         let s = sizes.get(id).copied().unwrap_or_default();
         Rect::centered(sheet.nodes[id].position, s.w, s.h)
@@ -504,6 +536,15 @@ pub fn routes(
         let obstacles: Vec<Rect> = shown
             .iter()
             .filter(|&&id| id != e.source && id != e.target)
+            // Pools, lanes and other containers are surfaces, not obstacles.
+            .filter(|id| {
+                !sheet
+                    .nodes
+                    .get(*id)
+                    .and_then(|n| n.kind.as_deref())
+                    .and_then(mindmap_notation::element)
+                    .is_some_and(|e| e.container)
+            })
             .map(rect)
             .collect();
         out.insert(
@@ -547,6 +588,8 @@ enum ExportFormat {
     Text,
     Html,
     Freemind,
+    Bpmn,
+    Archimate,
 }
 
 #[derive(Deserialize)]
@@ -573,6 +616,12 @@ struct ExportParams {
     content: mindmap_export::ExportContent,
     #[serde(default)]
     locale: String,
+    /// Measured node sizes (BPMN, ArchiMate), for nodes without a fixed size.
+    #[serde(default)]
+    sizes: HashMap<NodeId, NodeSize>,
+    /// Routed lines by edge (BPMN waypoints).
+    #[serde(default)]
+    routes: HashMap<EdgeId, Vec<Point>>,
 }
 
 fn one() -> f32 {
@@ -641,6 +690,7 @@ pub fn catalog() -> AppCatalog {
     AppCatalog {
         styles: mindmap_core::catalog(),
         document_templates: templates::list(),
+        notation: mindmap_notation::catalog().clone(),
     }
 }
 
@@ -663,6 +713,7 @@ pub fn catalog() -> AppCatalog {
 /// | `import` | `{ path, sheet_name }` – new document from .md, .opml or .mm |
 /// | `recover` | `{ file }` – opens a snapshot as unsaved document |
 /// | `discard_recovery` | `{ file }` |
+/// | `problems` | `{ sheet, sizes }` – rule hints for BPMN/ArchiMate sheets |
 /// | `set_ui_context` | `{ sheet, selection }` – what the user looks at (for assistants) |
 /// | `begin_recording` | `{ extension }` – returns `{ id }` |
 /// | `append_recording` | `{ id, data (base64) }` |
@@ -692,6 +743,18 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             let p: RecoverParams = params(p)?;
             Session::discard_recovery(&p.file);
             Ok(Value::Null)
+        }
+        "problems" => {
+            let p: RouteParams = params(p)?;
+            let doc = session.editor.document();
+            let sheet = doc
+                .sheets
+                .iter()
+                .find(|s| s.id == p.sheet)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+            let sizes: mindmap_notation::Sizes =
+                p.sizes.iter().map(|(k, v)| (*k, (v.w, v.h))).collect();
+            Ok(serde_json::to_value(mindmap_notation::check(sheet, &sizes)).expect("serializes"))
         }
         "set_ui_context" => {
             session.ui = params(p)?;
@@ -864,6 +927,27 @@ fn export(session: &Session, p: ExportParams) -> Result<Vec<PathBuf>, ApiError> 
                         doc, &p.sheets, p.branch, &p.content, &maps, &assets, &p.locale,
                     )
                 }
+            };
+            write(&p.path, out.as_bytes())?;
+        }
+        ExportFormat::Bpmn | ExportFormat::Archimate => {
+            let doc = session.editor.document();
+            let sizes: mindmap_notation::Sizes =
+                p.sizes.iter().map(|(k, v)| (*k, (v.w, v.h))).collect();
+            let chosen: Vec<&mindmap_core::Sheet> = p
+                .sheets
+                .iter()
+                .filter_map(|id| doc.sheets.iter().find(|s| s.id == *id))
+                .collect();
+            let out = if matches!(p.format, ExportFormat::Bpmn) {
+                let sheet = chosen
+                    .first()
+                    .ok_or_else(|| ApiError::new("export_failed", "no sheet"))?;
+                mindmap_notation::bpmn_xml::export(sheet, &sizes, &p.routes)
+            } else {
+                let pairs: Vec<(&mindmap_core::Sheet, &mindmap_notation::Sizes)> =
+                    chosen.iter().map(|s| (*s, &sizes)).collect();
+                mindmap_notation::archimate_xml::export(&doc.title, &pairs)
             };
             write(&p.path, out.as_bytes())?;
         }

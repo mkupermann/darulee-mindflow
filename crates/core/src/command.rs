@@ -258,6 +258,24 @@ pub enum Command {
         node: NodeId,
         pinned: bool,
     },
+    /// Sets or clears the notation type of a node.
+    SetNodeKind {
+        sheet: SheetId,
+        node: NodeId,
+        kind: Option<String>,
+    },
+    /// Sets or clears the notation type of an edge.
+    SetEdgeKind {
+        sheet: SheetId,
+        edge: EdgeId,
+        kind: Option<String>,
+    },
+    /// Fixed outer size (both at least 1), or `None` to size by content.
+    SetNodeSize {
+        sheet: SheetId,
+        node: NodeId,
+        size: Option<Point>,
+    },
     /// Re-connects an edge: new ends and anchors.
     SetEdgeEnds {
         sheet: SheetId,
@@ -415,6 +433,9 @@ impl Command {
             | FormatText { sheet, .. }
             | SetLayout { sheet, .. }
             | SetPinned { sheet, .. }
+            | SetNodeKind { sheet, .. }
+            | SetEdgeKind { sheet, .. }
+            | SetNodeSize { sheet, .. }
             | SetEdgeEnds { sheet, .. }
             | SetNote { sheet, .. }
             | SetTags { sheet, .. }
@@ -964,6 +985,38 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 sheet: sheet_id,
                 node,
                 pinned: std::mem::replace(&mut n.pinned, pinned),
+            })
+        }
+        SetNodeKind { node, kind, .. } => {
+            let n = node_mut(sheet, node)?;
+            Ok(SetNodeKind {
+                sheet: sheet_id,
+                node,
+                kind: std::mem::replace(&mut n.kind, kind),
+            })
+        }
+        SetEdgeKind { edge, kind, .. } => {
+            let e = sheet
+                .edges
+                .get_mut(&edge)
+                .ok_or(CommandError::EdgeNotFound(edge))?;
+            Ok(SetEdgeKind {
+                sheet: sheet_id,
+                edge,
+                kind: std::mem::replace(&mut e.kind, kind),
+            })
+        }
+        SetNodeSize { node, size, .. } => {
+            if let Some(s) = size
+                && !(s.x.is_finite() && s.y.is_finite() && s.x >= 1.0 && s.y >= 1.0)
+            {
+                return Err(CommandError::InvalidValue("size"));
+            }
+            let n = node_mut(sheet, node)?;
+            Ok(SetNodeSize {
+                sheet: sheet_id,
+                node,
+                size: std::mem::replace(&mut n.size, size),
             })
         }
         SetEdgeEnds {

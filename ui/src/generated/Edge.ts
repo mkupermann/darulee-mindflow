@@ -8,4 +8,8 @@ export type Edge = { id: EdgeId, source: NodeId, target: NodeId, label: string,
 /**
  * Where the line meets source and target; `None` picks the best facing sides.
  */
-source_anchor: Anchor | null, target_anchor: Anchor | null, template: string | null, style: Style, };
+source_anchor: Anchor | null, target_anchor: Anchor | null, 
+/**
+ * Notation relationship type (e.g. `bpmn.sequence_flow`, `archimate.serving`).
+ */
+kind: string | null, template: string | null, style: Style, };

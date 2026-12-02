@@ -1,3 +1,4 @@
+import type { Problem } from './generated/Problem'
 import type { RecoveryEntry } from './generated/RecoveryEntry'
 import type { ApiError } from './generated/ApiError'
 import type { AppCatalog } from './generated/AppCatalog'
@@ -118,6 +119,7 @@ export const api = {
   /** Tells the core what the user looks at, for assistants. */
   setUiContext: (sheet: string | null, selection: string[]) => rpc<null>('set_ui_context', { sheet, selection }),
   importFile: (path: string, sheetName: string) => rpc('import', { path, sheet_name: sheetName }),
+  problems: (sheet: string, sizes: Record<string, NodeSize>) => rpc<Problem[]>('problems', { sheet, sizes }),
   autosave: () => rpc<{ written: boolean }>('autosave'),
   recoveryList: () => rpc<RecoveryEntry[]>('recovery_list'),
   recover: (file: string) => rpc('recover', { file }),

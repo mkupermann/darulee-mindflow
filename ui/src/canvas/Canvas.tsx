@@ -14,7 +14,7 @@ import { paint } from './paint'
 import { measureWithCanvas } from './text'
 import { EMPTY_SELECTION, type Selection } from './selection'
 import { sideOf } from './navigation'
-import { nodeBounds, nodeRect, withDescendants, topmost, type Full, type Scene, type SceneNode } from './scene'
+import { nodeBounds, nodeRect, withContained, withDescendants, topmost, type Full, type Scene, type SceneNode } from './scene'
 import {
   gridPhase,
   gridStep,
@@ -71,6 +71,10 @@ interface Props {
   onToggleCollapse: (id: string) => void
   onCreateAt: (world: Vec) => void
   children?: React.ReactNode
+  /** A fixed-size element was resized by its corner handle (new size and centre). */
+  onResize?: (node: string, size: Vec, position: Vec) => void
+  /** Elements and lines that rule hints refer to. */
+  problems?: Set<string>
   /** Drawing for a file: no grid, optionally no background. */
   forExport?: { transparent: boolean }
 }
@@ -79,6 +83,7 @@ type Interaction =
   | { kind: 'pan'; last: Vec; pointer: number }
   | { kind: 'connect'; source: string; anchor: Anchor; pointer: number }
   | { kind: 'reconnect'; edge: string; end: 'source' | 'target'; pointer: number }
+  | { kind: 'resize'; node: string; pointer: number }
   | { kind: 'drag'; start: Vec; pointer: number; ids: string[]; moving: Set<string>; active: boolean }
   | { kind: 'marquee'; start: Vec; pointer: number; additive: boolean; base: Selection }
 
@@ -94,6 +99,7 @@ export function Canvas(props: Props) {
   const [dragOffset, setDragOffset] = useState<{ ids: Set<string>; dx: number; dy: number } | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
   const [marquee, setMarquee] = useState<Rect | null>(null)
+  const [resizeBox, setResizeBox] = useState<Rect | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
   const [panning, setPanning] = useState(false)
   /** Line being drawn from an anchor (screen coordinates) and what it would connect to. */
@@ -174,6 +180,17 @@ export function Canvas(props: Props) {
   /** Not drawn: below a collapsed topic, or filtered out. */
   const isHidden = (n: SceneNode) => n.hidden || (filter?.mode === 'hide' && !filter.keep.has(n.id))
 
+  /** World box of `node` with its bottom-right corner at screen point `p` (top-left stays). */
+  const resized = (node: string, p: Vec): Rect | null => {
+    const n = scene.nodes.get(node)
+    if (!n) return null
+    const r = nodeRect(n)
+    const q = toWorld(vp, p)
+    const g = scene.sheetStyle.snap_to_grid ? scene.sheetStyle.grid_spacing : 1
+    const snap = (v: number) => Math.round(v / g) * g
+    return { x: r.x, y: r.y, w: Math.max(16, snap(q.x - r.x)), h: Math.max(16, snap(q.y - r.y)) }
+  }
+
   const nodeAt = (world: Vec, exclude: Set<string>): string | null => {
     for (let i = scene.order.length - 1; i >= 0; i--) {
       const n = scene.order[i]
@@ -199,6 +216,12 @@ export function Canvas(props: Props) {
     }
     if (e.button !== 0) return
 
+    const resizeId = target.closest('[data-resize]')?.getAttribute('data-resize')
+    if (resizeId) {
+      interaction.current = { kind: 'resize', node: resizeId, pointer: e.pointerId }
+      ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+      return
+    }
     const anchorAttr = target.closest('[data-anchor]')?.getAttribute('data-anchor')
     if (anchorAttr) {
       const [source, anchor] = anchorAttr.split('|') as [string, Anchor]
@@ -260,7 +283,7 @@ export function Canvas(props: Props) {
           start: p,
           pointer: e.pointerId,
           ids,
-          moving: withDescendants(sheet, ids),
+          moving: withContained(scene, withDescendants(sheet, ids)),
           active: false,
         }
         ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
@@ -309,6 +332,8 @@ export function Canvas(props: Props) {
     if (it.kind === 'pan') {
       onViewport(panBy(vp, p.x - it.last.x, p.y - it.last.y))
       it.last = p
+    } else if (it.kind === 'resize') {
+      setResizeBox(resized(it.node, p))
     } else if (it.kind === 'connect' || it.kind === 'reconnect') {
       const exclude = it.kind === 'connect' ? it.source : null
       const node = nodeAt(toWorld(vp, p), new Set(exclude ? [exclude] : []))
@@ -335,7 +360,8 @@ export function Canvas(props: Props) {
         setGuides([])
       }
       setDragOffset({ ids: it.moving, dx: wx, dy: wy })
-      setDropTarget(nodeAt(toWorld(vp, p), it.moving))
+      // Dropping onto a topic re-parents in mind maps only; diagram elements stay flat.
+      setDropTarget(sheet.kind === 'mindmap' ? nodeAt(toWorld(vp, p), it.moving) : null)
     } else {
       const r: Rect = {
         x: Math.min(it.start.x, p.x),
@@ -369,6 +395,10 @@ export function Canvas(props: Props) {
       return
     }
     setGuides([])
+    if (it.kind === 'resize' && resizeBox) {
+      props.onResize?.(it.node, { x: resizeBox.w, y: resizeBox.h }, { x: resizeBox.x + resizeBox.w / 2, y: resizeBox.y + resizeBox.h / 2 })
+    }
+    setResizeBox(null)
     if (it.kind === 'drag' && it.active && dragOffset) {
       let { dx, dy } = dragOffset
       if (scene.sheetStyle.snap_to_grid) {
@@ -755,6 +785,7 @@ export function Canvas(props: Props) {
                 editing={props.editingId === n.id}
                 dimmed={dimmed(n.id)}
                 pinned={props.layout !== 'free' && n.node.pinned}
+                problem={props.problems?.has(n.id)}
                 sheetColor={sheetColor}
               />
             )
@@ -828,6 +859,11 @@ export function Canvas(props: Props) {
           />
         )}
 
+        {resizeBox &&
+          (() => {
+            const tl = toScreen(vp, resizeBox)
+            return <rect x={tl.x} y={tl.y} width={resizeBox.w * z} height={resizeBox.h * z} fill="none" stroke="var(--selection)" strokeDasharray="4 3" pointerEvents="none" />
+          })()}
         {marquee && (
           <rect
             x={marquee.x}

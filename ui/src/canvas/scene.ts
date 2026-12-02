@@ -145,8 +145,30 @@ function badges(node: Node): { prefix: Badge[]; suffix: Badge[] } {
 
 const MIN_TEXT_WIDTH = 24
 
+/** Pools and lanes: the title runs bottom-up in a band on the left. */
+export function isBanded(kind: string | null | undefined): boolean {
+  return kind === 'bpmn.pool' || kind === 'bpmn.lane'
+}
+
+/** Containers whose title sits inside at the top left. */
+export function isTitledContainer(kind: string | null | undefined): boolean {
+  return kind === 'bpmn.subprocess_expanded' || kind === 'archimate.Grouping'
+}
+
+/** Elements that are drawn behind others and take what lies on them along. */
+export function isContainer(kind: string | null | undefined): boolean {
+  return isBanded(kind) || isTitledContainer(kind)
+}
+
+/** Width of the title band of pools and lanes. */
+export const BAND = 30
+
 export function measureNode(node: Node, style: Full, measure: MeasureFn) {
-  const text = layoutText(node.text, node.spans ?? [], baseText(style), style.max_text_width, measure)
+  const fixed = node.size ?? null
+  const banded = isBanded(node.kind)
+  // Text of a fixed-size element wraps inside it; a pool's title runs along its side.
+  const wrapAt = fixed && style.label_position === 'inside' ? Math.max(MIN_TEXT_WIDTH, (banded ? fixed.y : fixed.x) - 2 * style.padding_x) : style.max_text_width
+  const text = layoutText(node.text, node.spans ?? [], baseText(style), wrapAt, measure)
   const lineHeight = style.font_size * style.line_height
   const textW = Math.max(MIN_TEXT_WIDTH, text.width)
   const textH = Math.max(1, text.lines.length) * lineHeight
@@ -178,6 +200,23 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn) {
     }[style.label_position]
     label = { ...pos, w: lw, h: lh }
   }
+  if (fixed) {
+    // Diagram elements keep their size; the text adapts.
+    const gap = 6
+    const { w: lw, h: lh } = content
+    if (isTitledContainer(node.kind)) {
+      label = { x: 4, y: 2, w: lw, h: lh }
+    } else if (style.label_position !== 'inside') {
+      const pos = {
+        above: { x: (fixed.x - lw) / 2, y: -lh - gap },
+        below: { x: (fixed.x - lw) / 2, y: fixed.y + gap },
+        left: { x: -lw - gap, y: (fixed.y - lh) / 2 },
+        right: { x: fixed.x + gap, y: (fixed.y - lh) / 2 },
+      }[style.label_position]
+      label = { ...pos, w: lw, h: lh }
+    }
+    return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w: fixed.x, h: fixed.y, dy: 0, label, image }
+  }
   const w = Math.ceil(Math.max(shape.w, style.min_width))
   return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h: Math.ceil(shape.h), dy: shape.dy, label, image }
 }
@@ -190,7 +229,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     children: [],
     text,
     position: { x: 0, y: 0 },
-    collapsed: false, pinned: false,
+    collapsed: false, pinned: false, kind: null, size: null,
     task: null,
     people: [],
     links: [],
@@ -303,9 +342,39 @@ export function nodeSizes(scene: Scene): Record<string, NodeSize> {
   return out
 }
 
+/** Shape sizes without outside labels: lines of diagrams end at the shape. */
+export function shapeSizes(scene: Scene): Record<string, NodeSize> {
+  const out: Record<string, NodeSize> = {}
+  for (const n of scene.order) out[n.id] = { w: n.w, h: n.h, margin: n.style.margin }
+  return out
+}
+
 /** Bounding box of all visible nodes, or null for an empty sheet. */
 export function contentBounds(scene: Scene): Rect | null {
   return unionRects(scene.order.filter((n) => !n.hidden).map(nodeBounds))
+}
+
+/**
+ * `ids` plus everything that lies on a moved container or activity (by its
+ * centre): lanes and elements of a pool, boundary events of a task.
+ */
+export function withContained(scene: Scene, ids: Set<string>): Set<string> {
+  const out = new Set(ids)
+  const carriers = [...ids].map((id) => scene.nodes.get(id)).filter((n): n is SceneNode => !!n && !!n.node.kind && (isContainer(n.node.kind) || /^bpmn\.(task|subprocess|call_activity)/.test(n.node.kind)))
+  if (!carriers.length) return out
+  for (const n of scene.order) {
+    if (out.has(n.id) || !n.node.kind) continue
+    const c = n.node.position
+    const inside = carriers.some((k) => {
+      const r = nodeRect(k)
+      // Only smaller things ride along, and boundary events only on activities.
+      if (!isContainer(k.node.kind) && !n.node.kind!.startsWith('bpmn.boundary')) return false
+      const grow = isContainer(k.node.kind) ? 0 : 20
+      return n.w * n.h < k.w * k.h && c.x >= r.x - grow && c.x <= r.x + r.w + grow && c.y >= r.y - grow && c.y <= r.y + r.h + grow
+    })
+    if (inside) out.add(n.id)
+  }
+  return out
 }
 
 /** All ids in the subtrees of `ids`, including the ids themselves. */

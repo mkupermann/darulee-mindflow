@@ -1007,3 +1007,53 @@ fn pinning_and_reconnecting() {
         CommandError::NodeNotFound(nid(99))
     );
 }
+
+#[test]
+fn notation_kind_and_size() {
+    let d = roundtrip(Command::SetNodeKind {
+        sheet: sid(S),
+        node: nid(2),
+        kind: Some("bpmn.task.user".into()),
+    });
+    assert_eq!(
+        sheet(&d).nodes[&nid(2)].kind.as_deref(),
+        Some("bpmn.task.user")
+    );
+    let d = roundtrip(Command::SetEdgeKind {
+        sheet: sid(S),
+        edge: eid(1),
+        kind: Some("bpmn.sequence_flow".into()),
+    });
+    assert_eq!(
+        sheet(&d).edges[&eid(1)].kind.as_deref(),
+        Some("bpmn.sequence_flow")
+    );
+    let d = roundtrip(Command::SetNodeSize {
+        sheet: sid(S),
+        node: nid(2),
+        size: Some(Point::new(100.0, 80.0)),
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].size, Some(Point::new(100.0, 80.0)));
+    rejected(Command::SetNodeSize {
+        sheet: sid(S),
+        node: nid(2),
+        size: Some(Point::new(0.0, 80.0)),
+    });
+
+    // The notation's standard look replaces the mind map role; own style still wins.
+    let mut doc = d;
+    let node = nid(2);
+    let n = doc.sheets[0].nodes.get_mut(&node).unwrap();
+    n.kind = Some("bpmn.task.user".into());
+    n.style.border_width = Some(7.0);
+    let kind_style = |k: &str, edge: bool| {
+        (!edge && k == "bpmn.task.user").then(|| Style {
+            shape: Some(ShapeKind::Hexagon),
+            border_width: Some(1.0),
+            ..Style::default()
+        })
+    };
+    let r = mindmap_core::resolve::resolve_sheet_with(&doc, &doc.sheets[0], &kind_style);
+    assert_eq!(r.nodes[&node].style.shape, Some(ShapeKind::Hexagon));
+    assert_eq!(r.nodes[&node].style.border_width, Some(7.0));
+}

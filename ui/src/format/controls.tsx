@@ -148,6 +148,8 @@ export function Select<T extends string | number>({ value, options, onChange, la
       onChange={(e) => {
         const opt = options.find((o) => String(o.value) === e.target.value)
         if (opt) onChange(opt.value)
+        // Give the keyboard back to the map: shortcuts do nothing while a list has focus.
+        e.target.blur()
       }}
     >
       {mixed && <option value="">{t('format.mixed')}</option>}

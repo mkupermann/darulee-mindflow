@@ -159,6 +159,13 @@ def main() -> int:
         mcp_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[notation] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[notation] {e}"))
+        notation_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -289,7 +296,7 @@ def mouse_scenario(page, errors):
     # New sheet.
     page.get_by_role("button", name="Blatt hinzufügen").click()
     page.wait_for_timeout(200)
-    check(page.locator(".sheet-tab").count() == 3 and page.get_by_text("Doppelklick irgendwo").count() == 1, "new empty sheet")
+    check(page.locator(".sheet-tab:not(.add)").count() == 2 and page.get_by_text("Doppelklick irgendwo").count() == 1, "new empty sheet")
     page.screenshot(path=str(OUT / "mouse-03-new-sheet.png"))
 
 
@@ -1003,6 +1010,127 @@ def mcp_scenario(page, errors):
     check("http://127.0.0.1:5174/mcp" in page.locator(".mcp-dialog").inner_text(), "dialog shows how to connect")
     page.screenshot(path=str(OUT / "mcp-02-dialog.png"))
     page.keyboard.press("Escape")
+
+
+def notation_scenario(page, errors):
+    import tempfile
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[notation] {what}")
+
+    def sheet_of(kind):
+        return next(s for s in core_state(page)["document"]["sheets"] if s["kind"] == kind)
+
+    out = Path(tempfile.mkdtemp(prefix="mindmap-notation-"))
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+
+    # BPMN: palette, then Tab chains tasks with sequence flows.
+    page.get_by_title("Neues BPMN-Blatt").click()
+    page.wait_for_selector(".notation-panel")
+    page.locator(".notation-item", has_text="Pool").first.click()
+    page.wait_for_timeout(250)
+    page.keyboard.type("Vertrieb")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(250)
+    page.locator(".notation-item", has_text="Startereignis").first.click()
+    page.wait_for_timeout(250)
+    page.keyboard.type("Anfrage")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(250)
+    for text in ["Angebot schreiben", "Fertig"]:
+        page.keyboard.press("Tab")
+        page.wait_for_timeout(300)
+        page.keyboard.type(text)
+        page.keyboard.press("Enter")
+        page.wait_for_timeout(300)
+    page.get_by_label("Typ", exact=True).select_option("bpmn.end")
+    page.wait_for_timeout(400)
+    sh = sheet_of("bpmn")
+    kinds = sorted(n["kind"] for n in sh["nodes"].values())
+    check(kinds == ["bpmn.end", "bpmn.pool", "bpmn.start", "bpmn.task"], f"BPMN elements from palette and Tab: {kinds}")
+    check([e["kind"] for e in sh["edges"].values()] == ["bpmn.sequence_flow"] * 2, "Tab connects with sequence flows")
+    check(sh["nodes"][sh["roots"][0]]["kind"] == "bpmn.pool", "the pool lies behind the other elements")
+    check(page.locator(".notation-problem").count() == 0, "no hints for a clean process")
+    page.screenshot(path=str(OUT / "notation-01-bpmn.png"))
+
+    # Moving the pool takes its content along.
+    by = {n["kind"]: n for n in sh["nodes"].values()}
+    pool_box = page.locator(f'[data-node="{by["bpmn.pool"]["id"]}"]').bounding_box()
+    page.mouse.move(pool_box["x"] + 60, pool_box["y"] + 12)
+    page.mouse.down()
+    page.mouse.move(pool_box["x"] + 60, pool_box["y"] + 92, steps=8)
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    after = {n["kind"]: n for n in sheet_of("bpmn")["nodes"].values()}
+    dy = after["bpmn.pool"]["position"]["y"] - by["bpmn.pool"]["position"]["y"]
+    check(dy > 50 and abs((after["bpmn.task"]["position"]["y"] - by["bpmn.task"]["position"]["y"]) - dy) < 1e-6, f"moving a pool moves its elements ({dy})")
+
+    # A rule hint appears and explains itself: a flow into the start event.
+    sid = sheet_of("bpmn")["id"]
+    page.evaluate(
+        """([s, a, b]) => fetch('http://127.0.0.1:5174/rpc', {method:'POST', body: JSON.stringify({method:'execute', params:{command:{type:'add_edge', sheet:s, edge:{id:'00000000-0000-4000-8000-0000000000e1', source:a, target:b, label:'', source_anchor:null, target_anchor:null, kind:'bpmn.sequence_flow', template:null, style:{}}}}})})""",
+        [sid, after["bpmn.task"]["id"], after["bpmn.start"]["id"]],
+    )
+    page.wait_for_selector(".notation-problem", timeout=5000)
+    check("Startereignis" in page.locator(".notation-problem").first.inner_text() and page.locator(".problem-mark").count() >= 1, "rule hint listed and marked on the element")
+    page.screenshot(path=str(OUT / "notation-02-hint.png"))
+    page.keyboard.press(f"{MOD}+z")
+
+    # Export as BPMN 2.0 and read it back.
+    def export(label, name):
+        page.keyboard.press(f"{MOD}+e")
+        page.wait_for_selector(".export-dialog")
+        page.locator(".export-dialog").get_by_role("radio", name=label, exact=True).click()
+        page.once("dialog", lambda d: d.accept(str(out / name)))
+        page.get_by_role("button", name="Exportieren …", exact=True).click()
+        for _ in range(50):
+            if (out / name).exists():
+                break
+            page.wait_for_timeout(100)
+        page.wait_for_timeout(200)
+        return (out / name).read_text()
+
+    xml = export("BPMN 2.0", "prozess.bpmn")
+    check("<participant" in xml and "<startEvent" in xml and xml.count("<bpmndi:BPMNShape") == 4 and xml.count("<bpmndi:BPMNEdge") == 2, "BPMN 2.0 XML with diagram written")
+
+    # ArchiMate sheet, connect two elements, change the relationship.
+    page.get_by_title("Neues ArchiMate-Blatt").click()
+    page.wait_for_timeout(300)
+    page.locator(".notation-item", has_text="Application Component").first.click()
+    page.wait_for_timeout(250)
+    page.keyboard.type("Shop")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(250)
+    page.keyboard.press("Tab")
+    page.wait_for_timeout(300)
+    page.keyboard.type("CRM")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    edge = next(iter(sheet_of("archimate")["edges"].values()))
+    check(edge["kind"] == "archimate.Association", "new ArchiMate line is an association")
+    page.locator(f'[data-edge="{edge["id"]}"]').first.click(force=True)
+    page.wait_for_timeout(200)
+    page.get_by_label("Beziehung", exact=True).select_option("archimate.Serving")
+    page.wait_for_timeout(300)
+    check(next(iter(sheet_of("archimate")["edges"].values()))["kind"] == "archimate.Serving", "relationship type changed in the palette")
+    page.screenshot(path=str(OUT / "notation-03-archimate.png"))
+    xml = export("ArchiMate", "modell.xml")
+    check('xsi:type="ApplicationComponent"' in xml and 'xsi:type="Serving"' in xml and "<view " in xml, "ArchiMate exchange file written")
+
+    # Import the BPMN file again as a new document.
+    answer = lambda d: d.accept(str(out / "prozess.bpmn")) if d.type == "prompt" else d.accept()
+    page.on("dialog", answer)
+    page.keyboard.press("Escape")
+    page.locator("body").click(position={"x": 700, "y": 500})
+    page.keyboard.press(f"{MOD}+o")
+    page.wait_for_function("[...document.querySelectorAll('[data-node]')].some(n => n.textContent.includes('Angebot'))", timeout=8000)
+    page.remove_listener("dialog", answer)
+    sh = core_state(page)["document"]["sheets"][0]
+    check(sh["kind"] == "bpmn" and len(sh["nodes"]) == 4 and len(sh["edges"]) == 2, "BPMN file imported")
+    page.screenshot(path=str(OUT / "notation-04-imported.png"))
 
 
 if __name__ == "__main__":

@@ -2075,3 +2075,118 @@ label.inline {
 .export-form .segmented + .segmented {
   margin-top: 4px;
 }
+
+.notation-panel {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  width: 232px;
+  max-height: calc(100% - 24px);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--panel);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
+  font-size: 12.5px;
+}
+
+.notation-panel.closed {
+  width: auto;
+}
+
+.notation-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px;
+}
+
+.problem-count {
+  padding: 1px 7px;
+  border-radius: 9px;
+  background: #fff3bf;
+  color: #8a5a00;
+  font-weight: 600;
+}
+
+.notation-kind {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 2px 8px 6px;
+}
+
+.notation-kind select {
+  max-width: 150px;
+}
+
+.notation-filter {
+  margin: 0 8px 6px;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.notation-list {
+  overflow-y: auto;
+  padding: 0 4px 6px;
+}
+
+.notation-panel h4 {
+  margin: 8px 6px 2px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.notation-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 3px 6px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+}
+
+.notation-item:hover,
+.notation-problem:hover {
+  background: var(--hover);
+}
+
+.notation-problems {
+  max-height: 30%;
+  overflow-y: auto;
+  border-top: 1px solid var(--border);
+  padding: 0 4px 6px;
+}
+
+.notation-problem {
+  display: block;
+  width: 100%;
+  padding: 4px 6px;
+  border: 0;
+  border-left: 3px solid #f59f00;
+  border-radius: 3px;
+  margin-top: 3px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  line-height: 1.35;
+}

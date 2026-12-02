@@ -65,7 +65,17 @@ pub fn template_exists(doc: &Document, id: &str) -> bool {
     template_style(doc, id).is_some()
 }
 
+/// Default style of a notation element (`edge` false) or relationship (`edge` true) by kind.
+pub type KindStyle<'a> = &'a dyn Fn(&str, bool) -> Option<Style>;
+
 pub fn resolve_sheet(doc: &Document, sheet: &Sheet) -> ResolvedSheet {
+    resolve_sheet_with(doc, sheet, &|_, _| None)
+}
+
+/// Like [`resolve_sheet`]; objects with a notation kind start from the
+/// notation's standard look instead of the mind map role, and can still be
+/// overridden by templates and their own style.
+pub fn resolve_sheet_with(doc: &Document, sheet: &Sheet, kind_style: KindStyle) -> ResolvedSheet {
     let theme = doc_theme(doc);
     let base = base_style();
     let neutral = theme.neutral_color.clone();
@@ -102,7 +112,16 @@ pub fn resolve_sheet(doc: &Document, sheet: &Sheet) -> ResolvedSheet {
             .template
             .as_deref()
             .and_then(|t| template_style(doc, t));
-        let mut style = base.merged(role_style);
+        let notation = node.kind.as_deref().and_then(|k| kind_style(k, false));
+        let color = if notation.is_some() {
+            neutral.clone()
+        } else {
+            color
+        };
+        let mut style = match &notation {
+            Some(k) => base.merged(&theme.floating).merged(k),
+            None => base.merged(role_style),
+        };
         let shape = node
             .style
             .shape
@@ -148,6 +167,9 @@ pub fn resolve_sheet(doc: &Document, sheet: &Sheet) -> ResolvedSheet {
         .values()
         .map(|e| {
             let mut style = link_base.clone();
+            if let Some(k) = e.kind.as_deref().and_then(|k| kind_style(k, true)) {
+                style = style.merged(&k);
+            }
             if let Some(t) = e.template.as_deref().and_then(|t| template_style(doc, t)) {
                 style = style.merged(t);
             }
@@ -180,8 +202,15 @@ pub fn resolve_sheet(doc: &Document, sheet: &Sheet) -> ResolvedSheet {
 }
 
 pub fn resolve_document(doc: &Document) -> BTreeMap<crate::model::SheetId, ResolvedSheet> {
+    resolve_document_with(doc, &|_, _| None)
+}
+
+pub fn resolve_document_with(
+    doc: &Document,
+    kind_style: KindStyle,
+) -> BTreeMap<crate::model::SheetId, ResolvedSheet> {
     doc.sheets
         .iter()
-        .map(|s| (s.id, resolve_sheet(doc, s)))
+        .map(|s| (s.id, resolve_sheet_with(doc, s, kind_style)))
         .collect()
 }

@@ -7,7 +7,7 @@ import { Icon } from './canvas/Icons'
 import type { IconName } from './canvas/iconPaths'
 import { InlineEditor, type AfterCommit, type TextFormatKey } from './canvas/InlineEditor'
 import { neighbour, placeChild, placeSiblingBelow, SIBLING_GAP_Y, type Direction } from './canvas/navigation'
-import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, topmost, withDescendants } from './canvas/scene'
+import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, shapeSizes, topmost, withDescendants } from './canvas/scene'
 import { clearMeasureCache, measureWithCanvas } from './canvas/text'
 import {
   fitTo,
@@ -17,6 +17,7 @@ import {
   zoomAt,
   type Vec,
   type Viewport,
+  type Rect,
 } from './canvas/viewport'
 import { FormatPanel } from './format/FormatPanel'
 import type { KnowledgeCtx } from './knowledge/context'
@@ -28,6 +29,10 @@ import { prepareAttachment } from './media/attach'
 import { canRecord, startRecording, type Recorder, type RecordKind } from './media/record'
 import { RecordingBar } from './media/RecordingBar'
 import { ExportDialog } from './export/ExportDialog'
+import { NotationPanel } from './notation/NotationPanel'
+import { addElement, defaultRelation, freeSpot, notationOf } from './notation/notation'
+import type { ElementInfo } from './generated/ElementInfo'
+import type { Problem } from './generated/Problem'
 import { RecoveryDialog } from './RecoveryDialog'
 import type { RecoveryEntry } from './generated/RecoveryEntry'
 import { McpDialog } from './assistants/McpDialog'
@@ -66,6 +71,13 @@ interface Toast {
 
 const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey
 const ZOOM_STEP = 1.25
+
+/** Fits `bounds` into the part of the view right of a panel `left` pixels wide. */
+function fitBeside(vp: Viewport, bounds: Rect, left: number): Viewport {
+  if (!left || vp.width - left < 200) return fitTo(vp, bounds)
+  const f = fitTo({ ...vp, width: vp.width - left }, bounds)
+  return { ...f, width: vp.width, cx: f.cx - left / 2 / f.zoom }
+}
 
 export default function App() {
   const [doc, setDoc] = useState<DocState | null>(null)
@@ -275,13 +287,16 @@ export default function App() {
     return () => ro.disconnect()
   }, [loaded])
 
+  // The element palette covers the left edge of diagram sheets; fit beside it.
+  const paletteWidth = sheet && sheet.kind !== 'mindmap' ? 250 : 0
+
   // Fit content when a document or sheet is first shown.
   useEffect(() => {
     if (!scene || !fitPending || viewport.width < 50) return
     const b = contentBounds(scene)
     // Fitting needs the measured stage size, so it cannot be derived during render.
     // oxlint-disable-next-line react/set-state-in-effect
-    setViewport((vp) => (b ? fitTo(vp, b) : { ...vp, cx: 0, cy: 0, zoom: 1 }))
+    setViewport((vp) => (b ? fitBeside(vp, b, paletteWidth) : { ...vp, cx: 0, cy: 0, zoom: 1 }))
     setFitPending(false)
   }, [scene, viewport.width, fitPending])
 
@@ -301,12 +316,26 @@ export default function App() {
   }, [centerOn, scene, sheet?.id])
 
   // Routes for orthogonal cross-links, recomputed after every change.
+  // Rule hints on diagram sheets.
+  const [problems, setProblems] = useState<Problem[]>([])
+  const diagramSheet = sheet && sheet.kind !== 'mindmap' ? sheet.id : null
+  useEffect(() => {
+    let cancelled = false
+    const load = diagramSheet && scene ? api.problems(diagramSheet, nodeSizes(scene)) : Promise.resolve([])
+    load.then((p) => !cancelled && setProblems(p)).catch(() => {})
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [doc?.revision, diagramSheet])
+  const problemIds = useMemo(() => new Set(problems.flatMap((p) => p.nodes)), [problems])
+
   const needsRoutes = !!sheet && !!doc && Object.values(doc.resolved[sheet.id]?.edges ?? {}).some((e) => e.line_shape === 'orthogonal')
   useEffect(() => {
     if (!needsRoutes || !sheet || !scene || editing) return
     let cancelled = false
     api
-      .routes(sheet.id, nodeSizes(scene))
+      .routes(sheet.id, sheet.kind === 'mindmap' ? nodeSizes(scene) : shapeSizes(scene))
       .then((r) => !cancelled && setRoutes(r))
       .catch(() => {})
     return () => {
@@ -380,8 +409,42 @@ export default function App() {
     [sheet, apply, relayout, setEditing, pendingAdds],
   )
 
+  /** Places a notation element; with `from`, right of that element and connected to it. */
+  const placeElement = useCallback(
+    async (info: ElementInfo, at?: Vec, from?: string) => {
+      if (!sheet || !catalog) return
+      const id = newId()
+      const origin = from ? sheet.nodes[from] : undefined
+      const fromW = origin?.size?.x ?? 100
+      const spot = freeSpot(sheet, at ?? (origin ? { x: origin.position.x + fromW / 2 + 60 + info.width / 2, y: origin.position.y } : { x: viewport.cx + 116 / viewport.zoom, y: viewport.cy }), info.width, info.height)
+      const commands = addElement(sheet, info, id, spot)
+      if (from) {
+        const kind = defaultRelation({ ...sheet, nodes: { ...sheet.nodes, [id]: { ...sheet.nodes[from], id, kind: info.kind, position: spot, size: { x: info.width, y: info.height } } } }, from, id, catalog.notation)
+        commands.push({ type: 'add_edge', sheet: sheet.id, edge: { id: newId(), source: from, target: id, label: '', source_anchor: null, target_anchor: null, kind, template: null, style: {} } })
+      }
+      if (await exec({ type: 'batch', commands })) {
+        setSelection({ nodes: [id], edges: [], frames: [] })
+        startEdit(id, { selectAll: true })
+      }
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [sheet, catalog, viewport.cx, viewport.cy, viewport.zoom, exec],
+  )
+
+  /** The element Tab adds next on a diagram sheet. */
+  const nextElement = useCallback(
+    (from: string | null) => {
+      if (!sheet || !catalog) return
+      const kind = sheet.kind === 'bpmn' ? 'bpmn.task' : (from && sheet.nodes[from]?.kind) || 'archimate.ApplicationComponent'
+      const info = catalog.notation.elements.find((e) => e.kind === kind && !e.container) ?? catalog.notation.elements.find((e) => e.notation === sheet.kind && !e.container)
+      if (info) placeElement(info, undefined, from ?? undefined)
+    },
+    [sheet, catalog, placeElement],
+  )
+
   const addChild = useCallback(
     (parentId: string | null = focused) => {
+      if (sheet && sheet.kind !== 'mindmap') return nextElement(parentId)
       if (!sheet || !scene || !parentId) return
       const parent = scene.nodes.get(parentId)
       if (!parent) return
@@ -396,6 +459,7 @@ export default function App() {
 
   const addSibling = useCallback(
     (id: string | null = focused) => {
+      if (sheet && sheet.kind !== 'mindmap') return
       if (!sheet || !scene || !id) return
       const n = scene.nodes.get(id)
       if (!n) return
@@ -452,7 +516,7 @@ export default function App() {
     if (!sheet || selection.nodes.length !== 2) return
     const [source, target] = selection.nodes
     const id = newId()
-    exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '', source_anchor: null, target_anchor: null, template: null, style: {} } }).then((d) => {
+    exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '', source_anchor: null, target_anchor: null, kind: null, template: null, style: {} } }).then((d) => {
       if (d) setSelection({ nodes: [], edges: [id], frames: [] })
     })
   }, [sheet, selection, exec])
@@ -467,8 +531,8 @@ export default function App() {
 
   const fit = useCallback(() => {
     const b = scene && contentBounds(scene)
-    if (b) setViewport((vp) => fitTo(vp, b))
-  }, [scene])
+    if (b) setViewport((vp) => fitBeside(vp, b, paletteWidth))
+  }, [scene, paletteWidth])
 
   const zoomBy = (factor: number) =>
     setViewport((vp) => zoomAt(vp, { x: vp.width / 2, y: vp.height / 2 }, factor))
@@ -550,7 +614,7 @@ export default function App() {
       const picked = await open({
         multiple: false,
         filters: [
-          { name: t('file.filterAll'), extensions: ['mindmap', 'md', 'markdown', 'opml', 'mm', 'txt'] },
+          { name: t('file.filterAll'), extensions: ['mindmap', 'md', 'markdown', 'opml', 'mm', 'txt', 'bpmn', 'archimate', 'xml'] },
           { name: t('file.filterName'), extensions: ['mindmap'] },
         ],
       })
@@ -628,11 +692,24 @@ export default function App() {
     }
   }
 
-  const addSheet = async () => {
+  const addSheet = async (kind: Sheet['kind'] = 'mindmap') => {
     if (!doc) return
     const id = newId()
-    const name = `${t('sheet.default')} ${doc.document.sheets.length + 1}`
-    const sheetData: Sheet = { id, name, kind: 'mindmap', roots: [], nodes: {}, edges: {}, style: {}, layout: 'mindmap', frames: {} }
+    const base = kind === 'bpmn' ? 'BPMN' : kind === 'archimate' ? 'ArchiMate' : t('sheet.default')
+    const name = `${base} ${doc.document.sheets.length + 1}`
+    // Diagrams are placed by hand, on a plain white sheet with a line grid to align to.
+    const diagram = kind !== 'mindmap'
+    const sheetData: Sheet = {
+      id,
+      name,
+      kind,
+      roots: [],
+      nodes: {},
+      edges: {},
+      style: diagram ? { fill: { type: 'solid', color: '#ffffffff' }, grid: 'dots', snap_to_grid: true, grid_spacing: 10 } : {},
+      layout: diagram ? 'free' : 'mindmap',
+      frames: {},
+    }
     if (await exec({ type: 'add_sheet', sheet: sheetData, index: doc.document.sheets.length })) {
       setFitPending(true)
       setSheetId(id)
@@ -863,6 +940,11 @@ export default function App() {
 
   const createAt = (world: Vec) => {
     if (!sheet) return
+    if (sheet.kind !== 'mindmap') {
+      const info = catalog?.notation.elements.find((e) => e.kind === (sheet.kind === 'bpmn' ? 'bpmn.task' : 'archimate.ApplicationComponent'))
+      if (info) placeElement(info, world)
+      return
+    }
     const central = sheet.roots.length === 0
     addTopic(null, sheet.roots.length, world, central ? t('node.centralTopic') : t('node.floatingTopic'))
   }
@@ -1078,7 +1160,9 @@ export default function App() {
     ...(['format', 'details', 'tasks', 'people'] as const).map((tab) => ({ id: `tab-${tab}`, label: `${t('palette.show')}: ${t(`side.${tab}`)}`, run: () => (setPanelOpen(true), setSideTab(tab)) })),
     { id: 'fit', label: plain('toolbar.fit'), shortcut: '⇧1', run: fit },
     { id: 'zoom100', label: plain('toolbar.zoomReset'), shortcut: '⌘0', run: () => setViewport((vp) => ({ ...vp, zoom: 1 })) },
-    { id: 'sheet', label: t('sheet.add'), run: addSheet },
+    { id: 'sheet', label: t('sheet.add'), run: () => addSheet() },
+    { id: 'sheet-bpmn', label: t('sheet.addBpmn'), keywords: 'bpmn prozess process diagramm', run: () => addSheet('bpmn') },
+    { id: 'sheet-archimate', label: t('sheet.addArchimate'), keywords: 'archimate architektur architecture diagramm', run: () => addSheet('archimate') },
     {
       id: 'unpin-all',
       label: t('menu.unpinAll'),
@@ -1169,7 +1253,8 @@ export default function App() {
         <select
           className="layout-select"
           aria-label={t('layout.label')}
-          title={t('layout.label')}
+          title={sheet.kind === 'mindmap' ? t('layout.label') : t('notation.layoutHint')}
+          disabled={sheet.kind !== 'mindmap'}
           value={sheet.layout}
           onChange={(e) => exec({ type: 'set_layout', sheet: sheet.id, layout: e.target.value as LayoutKind })}
         >
@@ -1248,13 +1333,21 @@ export default function App() {
           }}
           onConnect={(source, sourceAnchor, target, targetAnchor, world) => {
             const id = newId()
-            const edge = (to: string) => ({ id, source, target: to, label: '', source_anchor: sourceAnchor, target_anchor: targetAnchor, template: null, style: {} })
+            const kindFor = (to: string | null) => (catalog ? defaultRelation(sheet, source, to, catalog.notation) : null)
+            const edge = (to: string, known = true) => ({ id, source, target: to, label: '', source_anchor: sourceAnchor, target_anchor: targetAnchor, kind: kindFor(known ? to : null), template: null, style: {} })
             if (target) {
               exec({ type: 'add_edge', sheet: sheet.id, edge: edge(target) }).then((d) => d && setSelection({ nodes: [], edges: [id], frames: [] }))
               return
             }
-            // Released on empty canvas: a new topic there, connected.
+            // Released on empty canvas: a new topic (or the next diagram element) there, connected.
             const node = newId()
+            if (sheet.kind !== 'mindmap') {
+              const src = sheet.nodes[source]
+              const info = catalog?.notation.elements.find((e) => e.kind === (sheet.kind === 'bpmn' ? 'bpmn.task' : src?.kind)) ?? catalog?.notation.elements.find((e) => e.notation === sheet.kind && !e.container)
+              if (!info) return
+              exec({ type: 'batch', commands: [...addElement(sheet, info, node, world), { type: 'add_edge', sheet: sheet.id, edge: edge(node, false) }] }).then((d) => d && startEdit(node, { selectAll: true }))
+              return
+            }
             exec({
               type: 'batch',
               commands: [
@@ -1281,6 +1374,10 @@ export default function App() {
           }}
           onToggleCollapse={toggleCollapse}
           onCreateAt={createAt}
+          onResize={(node, size, position) =>
+            exec({ type: 'batch', commands: [{ type: 'set_node_size', sheet: sheet.id, node, size }, { type: 'move_nodes', sheet: sheet.id, moves: [{ node, position }] }] })
+          }
+          problems={problemIds}
           frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
           onOpenDetails={openDetails}
           onContextMenu={({ x, y, node, world }) => {
@@ -1358,6 +1455,28 @@ export default function App() {
               setRecovery([])
               showDocument(await apply(() => api.recover(e.file)))
             }}
+          />
+        )}
+        {sheet && catalog && notationOf(sheet) && (
+          <NotationPanel
+            sheet={sheet}
+            catalog={catalog.notation}
+            selectedNode={selection.nodes.length === 1 ? selection.nodes[0] : null}
+            selectedEdge={selection.edges.length === 1 && !selection.nodes.length ? selection.edges[0] : null}
+            problems={problems}
+            onAdd={(info) => placeElement(info)}
+            onNodeKind={(node, info) =>
+              exec({
+                type: 'batch',
+                commands: [
+                  { type: 'set_node_kind', sheet: sheet.id, node, kind: info.kind },
+                  // Another family of shapes (task → gateway) takes its standard size.
+                  ...(catalog.notation.elements.find((e) => e.kind === sheet.nodes[node]?.kind)?.width === info.width ? [] : [{ type: 'set_node_size', sheet: sheet.id, node, size: { x: info.width, y: info.height } } as Command]),
+                ],
+              })
+            }
+            onEdgeKind={(edge, kind) => exec({ type: 'set_edge_kind', sheet: sheet.id, edge, kind })}
+            onShowProblem={(p) => setSelection({ nodes: p.nodes, edges: p.edges, frames: [] })}
           />
         )}
         {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
@@ -1528,8 +1647,14 @@ export default function App() {
             </button>
           </div>
         )}
-        <button className="sheet-tab add" title={t('sheet.add')} aria-label={t('sheet.add')} onClick={addSheet}>
+        <button className="sheet-tab add" title={t('sheet.add')} aria-label={t('sheet.add')} onClick={() => addSheet()}>
           <Icon name="plus" size={14} />
+        </button>
+        <button className="sheet-tab add" title={t('sheet.addBpmn')} onClick={() => addSheet('bpmn')}>
+          + BPMN
+        </button>
+        <button className="sheet-tab add" title={t('sheet.addArchimate')} onClick={() => addSheet('archimate')}>
+          + ArchiMate
         </button>
         {mcp?.enabled && (
           <button

@@ -284,6 +284,14 @@ pub struct Node {
     /// only its subtree around it.
     #[serde(default)]
     pub pinned: bool,
+    /// Notation element type (e.g. `bpmn.task.user`, `archimate.business_actor`),
+    /// kept apart from the appearance. `None` for ordinary topics.
+    #[serde(default)]
+    pub kind: Option<String>,
+    /// Fixed outer size (width, height) for diagram elements and containers;
+    /// `None` sizes the node by its content.
+    #[serde(default)]
+    pub size: Option<Point>,
     /// Present when the node is a task.
     pub task: Option<Task>,
     /// People involved with this node (stakeholders, mentions). Task
@@ -322,6 +330,8 @@ impl Node {
             position,
             collapsed: false,
             pinned: false,
+            kind: None,
+            size: None,
             task: None,
             people: Vec::new(),
             links: Vec::new(),
@@ -442,6 +452,9 @@ pub struct Edge {
     pub source_anchor: Option<Anchor>,
     #[serde(default)]
     pub target_anchor: Option<Anchor>,
+    /// Notation relationship type (e.g. `bpmn.sequence_flow`, `archimate.serving`).
+    #[serde(default)]
+    pub kind: Option<String>,
     #[serde(default)]
     pub template: Option<String>,
     #[serde(default)]
@@ -457,6 +470,7 @@ impl Edge {
             label: label.into(),
             source_anchor: None,
             target_anchor: None,
+            kind: None,
             template: None,
             style: Style::default(),
         }

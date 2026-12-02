@@ -114,10 +114,16 @@
 - In der echten App geprüft: Schlüssel und Origin werden abgewiesen, `get_map` über HTTP, `add_topics` über die stdio-Brücke, die App ordnet danach neu an.
 - Tests: MCP-Crate 4, Ende-zu-Ende +7.
 
+### Autosave, Meilenstein 8 und Meilenstein 7 (2026-12-02, Autopilot)
+- Automatisches Speichern, Sicherungen und Wiederherstellungsdialog; Speicherstatus in der Werkzeugleiste.
+- Export HTML/OPML/FreeMind/Text; Import Markdown/OPML/FreeMind über „Öffnen oder importieren“.
+- BPMN- und ArchiMate-Blätter: Elementpalette mit Suche, 44 BPMN- und 62 ArchiMate-Elemente, alle Beziehungstypen, Typ ändern, Größe ändern, Flächen nehmen Inhalt mit, Regelhinweise mit Markierung, Export/Import BPMN 2.0 XML und ArchiMate-Austauschformat.
+- Tests: Notation 6, Export/Interchange +4, Sitzung +1, Kern +1, Ende-zu-Ende 131.
+
 ## Als Nächstes
-1. Übrige Formate aus Meilenstein 8 (OPML, FreeMind, HTML, Import).
-2. Meilenstein 7 (BPMN, ArchiMate).
-3. Offene Usability-Befunde.
+1. Meilenstein 9 (Leistung, Tastatur, Installationspakete), Ausrichten/Verteilen, Animationen.
+2. Offene Usability-Befunde.
+3. Lernfunktion (Meilenstein 10, Konzept mit dem Auftraggeber besprochen).
 
 ## Offene Fragen für spätere Meilensteine
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
@@ -127,6 +133,8 @@
 - keine
 
 ## Nicht geprüft
+- BPMN-/ArchiMate-Dateien nicht in Camunda Modeler, bpmn.io oder Archi geöffnet (nicht installiert); nur Rundlauf und Strukturprüfung.
+- Symbole der ArchiMate-Elemente sind vereinfachte eigene Zeichnungen, nicht die Normsymbole im Detail.
 - MCP mit echtem Claude Desktop / OpenCode nicht verbunden (Protokoll über HTTP und stdio-Brücke von Hand geprüft). Unter Windows schreibt die Release-Version ohne Konsole; ob die stdio-Brücke dort mit Pipes funktioniert, ist ungetestet.
 - Export in der echten App (Sichern-Dialog von Tauri) nicht durchgeklickt; im Browser-Modus mit Pfadabfrage geprüft. PDF-Darstellung nur mit `pdftoppm` angesehen, nicht in Acrobat/Vorschau.
 - Export großer Karten (Grenze 16 384 px je Kante für PNG/JPG) nicht gemessen.

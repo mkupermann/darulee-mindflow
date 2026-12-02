@@ -19,6 +19,16 @@ position: Point, collapsed: boolean,
  */
 pinned: boolean, 
 /**
+ * Notation element type (e.g. `bpmn.task.user`, `archimate.business_actor`),
+ * kept apart from the appearance. `None` for ordinary topics.
+ */
+kind: string | null, 
+/**
+ * Fixed outer size (width, height) for diagram elements and containers;
+ * `None` sizes the node by its content.
+ */
+size: Point | null, 
+/**
  * Present when the node is a task.
  */
 task: Task | null, 

@@ -17,7 +17,9 @@ interface Props {
 /** Choose format, scope, paper and contents; shows a preview of the first page. */
 export function ExportDialog({ ctx, onExport, onClose }: Props) {
   const [s, setS] = useState<ExportSettings>(() => {
-    const loaded = loadSettings()
+    const stored = loadSettings()
+    // The diagram formats only fit their own kind of sheet.
+    const loaded = (stored.format === 'bpmn' || stored.format === 'archimate') && stored.format !== ctx.sheet.kind ? { ...stored, format: 'pdf' as const } : stored
     // A branch export needs a selected topic.
     return loaded.scope === 'branch' && !ctx.focused ? { ...loaded, scope: 'sheet' } : loaded
   })
@@ -30,7 +32,8 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
   const paged = s.format === 'pdf' || isImage
   const outline = isOutlineFormat(s.format)
   const hasContent = outline || (s.format === 'pdf' && s.details)
-  const singleSheet = isImage || s.format === 'svg' || s.format === 'freemind'
+  const singleSheet = isImage || s.format === 'svg' || s.format === 'freemind' || s.format === 'bpmn'
+  const model = s.format === 'bpmn' || s.format === 'archimate'
 
   // Preview of the first page (or the drawing), rebuilt when settings change.
   const [preview, setPreview] = useState<{ url: string; count: number; w: number; h: number } | null>(null)
@@ -93,7 +96,7 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
             <Segmented<ExportFormat>
               label={t('export.formatMore')}
               value={s.format}
-              options={(['html', 'opml', 'freemind', 'text'] as const).map((v) => ({ value: v, label: t(`export.fmt.${v}`) }))}
+              options={([...(ctx.sheet.kind === 'bpmn' ? (['bpmn'] as const) : ctx.sheet.kind === 'archimate' ? (['archimate'] as const) : []), 'html', 'opml', 'freemind', 'text'] as const).map((v) => ({ value: v, label: t(`export.fmt.${v}`) }))}
               onChange={(v) => set({ format: v })}
             />
 
@@ -180,7 +183,7 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
               </>
             )}
 
-            {(s.format === 'pdf' || outline) && (
+            {(s.format === 'pdf' || (outline && !model)) && (
               <>
                 <h3>{t('export.contents')}</h3>
                 {s.format === 'html' && row(t('export.withMap'), <Toggle label={t('export.withMap')} value={s.map} onChange={(v) => set({ map: v })} />)}

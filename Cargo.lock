@@ -2603,6 +2603,13 @@ dependencies = [
 [[package]]
 name = "mindmap-notation"
 version = "0.1.0"
+dependencies = [
+ "mindmap-core",
+ "roxmltree 0.20.0",
+ "serde",
+ "thiserror 2.0.21",
+ "ts-rs",
+]
 
 [[package]]
 name = "mindmap-session"
@@ -2613,6 +2620,7 @@ dependencies = [
  "mindmap-export",
  "mindmap-io",
  "mindmap-layout",
+ "mindmap-notation",
  "serde",
  "serde_json",
  "tempfile",

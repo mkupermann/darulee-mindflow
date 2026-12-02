@@ -1,9 +1,10 @@
 import { memo, type ReactNode } from 'react'
 import { assetUrl } from '../api'
+import { NotationMarks } from './NotationMarks'
 import { css, dashArray } from './color'
 import { fontStack } from './fonts'
 import { ICON_PATHS } from './iconPaths'
-import { BADGE_GAP, textBox, type Badge, type Full, type SceneNode } from './scene'
+import { BADGE_GAP, isBanded, textBox, type Badge, type Full, type SceneNode } from './scene'
 import { paint } from './paint'
 import { OUTLINELESS, shapePath } from './shapes'
 
@@ -25,6 +26,8 @@ interface Props {
   dimmed: boolean
   /** Placed by hand in an automatic layout. */
   pinned: boolean
+  /** A rule hint refers to this element. */
+  problem?: boolean
   /** Sheet background colour, used for the gap of double borders. */
   sheetColor: string
 }
@@ -52,7 +55,7 @@ function effects(style: Full, id: string, defs: ReactNode[]): string | undefined
  * One topic, drawn in world units inside a translate+scale group so all
  * numbers inside stay small and the drawing is resolution independent.
  */
-export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, sheetColor }: Props) {
+export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, problem, sheetColor }: Props) {
   const { style: s, w, h } = n
   const key = n.id.replace(/[^a-zA-Z0-9]/g, '')
   const defs: ReactNode[] = []
@@ -94,6 +97,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           <line x1={0} y1={h} x2={w} y2={h} stroke={css(s.border_color)} strokeWidth={bw} strokeDasharray={dash} strokeLinecap="round" />
         )}
       </g>
+      <NotationMarks n={n} ink={css(s.border_width > 0 ? s.border_color : s.text_color)} paper={fill === 'none' || s.fill_opacity === 0 ? css(sheetColor) : s.fill.type === 'solid' ? css(s.fill.color) : '#ffffff'} />
       {n.label && <rect x={n.label.x} y={n.label.y} width={n.label.w} height={n.label.h} fill="transparent" />}
 
       {image && (
@@ -120,7 +124,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
         </text>
       )}
 
-      {showText && !editing && (
+      {showText && !editing && !isBanded(n.node.kind) && (
         <TextBlock n={n} left={textLeft} top={textTop} areaW={textAreaW} />
       )}
       {!showText && (
@@ -151,6 +155,25 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           />
         ))}
 
+      {problem && (
+        <g transform={`translate(${w},0) scale(${inv})`} className="problem-mark">
+          <path d="M0,-9 L9,7 H-9 Z" fill="#f59f00" stroke="#fff" strokeWidth={1.5} strokeLinejoin="round" />
+          <path d="M0,-3 V2 M0,4.4 V4.6" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" />
+        </g>
+      )}
+      {selected && n.node.size && zoom >= 0.3 && (
+        <rect
+          data-resize={n.id}
+          x={w - 5 * inv}
+          y={h - 5 * inv}
+          width={10 * inv}
+          height={10 * inv}
+          fill="var(--panel)"
+          stroke="var(--selection)"
+          strokeWidth={1.5 * inv}
+          style={{ cursor: 'nwse-resize' }}
+        />
+      )}
       {pinned && (selected || hovered) && (
         <g transform={`translate(${w},0) scale(${inv})`} className="pin-mark" aria-hidden="true">
           <circle r={8} fill="var(--panel)" stroke="var(--muted)" strokeWidth={1} />

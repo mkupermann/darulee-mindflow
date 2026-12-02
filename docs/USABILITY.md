@@ -38,7 +38,7 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 | 7 | Barrierefreiheit | Kontextmenü nur mit der Maus | 2 | behoben (Kontextmenütaste, ⇧F10; Pfeiltasten im Menü) |
 | 8 | Konsistenz | Format-Reiter sagt „Themen“ auch bei einem Thema | 1 | behoben |
 | 9 | Erkennen statt Erinnern | Werkzeugleiste nur mit Symbolen; Bedeutung erst im Tooltip | 2 | offen – Beschriftungen ab Fensterbreite X erwägen; Palette mildert es |
-| 10 | Sichtbarkeit des Systemzustands | Kein automatisches Speichern; nur „•“ im Fenstertitel | 3 | offen – Meilenstein 9 (Autosave, Wiederherstellung) |
+| 10 | Sichtbarkeit des Systemzustands | Kein automatisches Speichern; nur „•“ im Fenstertitel | 3 | behoben (automatisches Speichern, Sicherung, Statusanzeige) |
 | 11 | Erkennen statt Erinnern | Blätter umbenennen/löschen nur per Doppel-/Rechtsklick | 2 | offen – sichtbares „⋯“ am aktiven Reiter |
 | 12 | Übereinstimmung mit Erwartungen | Notiz wird als Markdown-Text bearbeitet, Formatierung erst in der Vorschau | 2 | offen – WYSIWYG-Editor prüfen |
 | 13 | Ästhetik | Fußleisten-Hinweis wird bei schmalen Fenstern abgeschnitten | 1 | offen |
