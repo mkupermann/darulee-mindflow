@@ -28,6 +28,8 @@ import { prepareAttachment } from './media/attach'
 import { canRecord, startRecording, type Recorder, type RecordKind } from './media/record'
 import { RecordingBar } from './media/RecordingBar'
 import { ExportDialog } from './export/ExportDialog'
+import { RecoveryDialog } from './RecoveryDialog'
+import type { RecoveryEntry } from './generated/RecoveryEntry'
 import { McpDialog } from './assistants/McpDialog'
 import { mcpStatus, watchExternalChanges, type McpStatus } from './assistants/mcp'
 import { EXTENSIONS, runExport, type ExportSettings } from './export/exporter'
@@ -78,6 +80,12 @@ export default function App() {
   const [panMode, setPanMode] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
   const [exportOpen, setExportOpen] = useState(false)
+  const [recovery, setRecovery] = useState<RecoveryEntry[]>([])
+  const [autosaveFile, setAutosaveFileState] = useState(() => localStorage.getItem('autosave') !== 'off')
+  const setAutosaveFile = (v: boolean) => {
+    localStorage.setItem('autosave', v ? 'on' : 'off')
+    setAutosaveFileState(v)
+  }
   const [mcpOpen, setMcpOpen] = useState(false)
   const [mcp, setMcp] = useState<McpStatus | null>(null)
   const [recording, setRecording] = useState<{ recorder: Recorder; sheet: string; node: string } | null>(null)
@@ -245,6 +253,7 @@ export default function App() {
       .then((d) => {
         setDoc(d)
         setSheetId(d.document.sheets[0].id)
+        api.recoveryList().then(setRecovery).catch(() => {})
       })
       .catch(() => setBackendMissing(true))
     document.fonts?.ready.then(() => {
@@ -561,6 +570,30 @@ export default function App() {
     }
     await apply(() => api.save(path))
   }
+
+  // Autosave: into the file when it has one (unless switched off), otherwise
+  // a crash-recovery snapshot. Runs a few seconds after the last change.
+  const [savedAt, setSavedAt] = useState<Date | null>(null)
+  const autosaveRevision = doc?.dirty ? doc.revision : null
+  const hasPath = !!doc?.path
+  useEffect(() => {
+    if (autosaveRevision == null || editing) return
+    const timer = setTimeout(async () => {
+      try {
+        if (hasPath && autosaveFile) {
+          const next = await api.save()
+          setDoc((d) => (d && next.revision === d.revision ? { ...d, dirty: next.dirty, path: next.path } : d))
+          setSavedAt(new Date())
+        } else {
+          await api.autosave()
+        }
+      } catch {
+        // Saving into the file failed (moved, read-only): keep a snapshot instead.
+        api.autosave().catch(() => {})
+      }
+    }, hasPath && autosaveFile ? 2500 : 8000)
+    return () => clearTimeout(timer)
+  }, [autosaveRevision, hasPath, autosaveFile, editing])
 
   const exportTo = async (settings: ExportSettings) => {
     if (!doc || !sheet) return
@@ -1010,6 +1043,7 @@ export default function App() {
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
     { id: 'mcp', label: t('mcp.title'), keywords: 'mcp ki ai assistent claude opencode verbinden connect', run: () => setMcpOpen(true) },
+    { id: 'autosave', label: autosaveFile ? t('autosave.turnOff') : t('autosave.turnOn'), keywords: 'autosave speichern automatisch', run: () => setAutosaveFile(!autosaveFile) },
     { id: 'export', label: t('export.title'), shortcut: '⌘E', keywords: 'export pdf png jpg bild markdown drucken print svg', run: () => setExportOpen(true) },
     { id: 'save-as', label: t('palette.saveAs'), shortcut: '⇧⌘S', run: () => saveDocument(true) },
     { id: 'undo', label: plain('toolbar.undo'), shortcut: '⌘Z', disabled: !doc.can_undo, run: () => apply(api.undo) },
@@ -1154,6 +1188,15 @@ export default function App() {
             if (e.target.value !== doc.document.title) exec({ type: 'set_document_title', title: e.target.value })
           }}
         />
+        <span className={`save-state ${doc.dirty ? 'dirty' : ''}`} role="status" title={[doc.path, savedAt && savedAt.toLocaleTimeString()].filter(Boolean).join(' · ')}>
+          {!doc.dirty
+            ? doc.path
+              ? t('save.saved')
+              : ''
+            : doc.path && autosaveFile
+              ? t('save.saving')
+              : t('save.unsaved')}
+        </span>
         <SearchBar ref={searchRef} doc={doc.document} query={query} onQuery={setQuery} mode={filterMode} onMode={setFilterMode} hits={hits} onGo={(h) => goTo(h.sheet, h.node)} />
       </header>
 
@@ -1292,6 +1335,20 @@ export default function App() {
         </>
         )}
 
+        {recovery.length > 0 && (
+          <RecoveryDialog
+            entries={recovery}
+            onClose={() => setRecovery([])}
+            onDiscard={(e) => {
+              api.discardRecovery(e.file).catch(() => {})
+              setRecovery((r) => r.filter((x) => x.file !== e.file))
+            }}
+            onRecover={async (e) => {
+              setRecovery([])
+              showDocument(await apply(() => api.recover(e.file)))
+            }}
+          />
+        )}
         {mcpOpen && <McpDialog onClose={() => setMcpOpen(false)} />}
         {exportOpen && sheet && doc && (
           <ExportDialog ctx={{ doc, sheet, routes, focused }} onExport={exportTo} onClose={() => setExportOpen(false)} />

@@ -71,6 +71,31 @@ pub struct Session {
     /// long recording does not pile up in memory on the UI side.
     recordings: HashMap<String, Recording>,
     ui: UiContext,
+    /// Names this session's crash-recovery snapshot.
+    instance: String,
+    snapshot_revision: Option<u64>,
+}
+
+/// Folder for crash-recovery snapshots, set once by the host (app or dev server).
+static RECOVERY_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+pub fn set_recovery_dir(dir: PathBuf) {
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = RECOVERY_DIR.set(dir);
+}
+
+/// An unsaved state left behind by a session that did not end normally.
+#[derive(Debug, Clone, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct RecoveryEntry {
+    /// Snapshot file name in the recovery folder.
+    pub file: String,
+    pub title: String,
+    /// Where the document was saved before, if anywhere.
+    pub path: Option<String>,
+    /// Milliseconds since 1970.
+    #[ts(type = "number")]
+    pub saved_ms: u64,
 }
 
 /// What the user is looking at, reported by the UI (for assistants).
@@ -114,6 +139,8 @@ impl Session {
             saved_revision: 0,
             recordings: HashMap::new(),
             ui: UiContext::default(),
+            instance: mindmap_core::uuid::Uuid::new_v4().simple().to_string(),
+            snapshot_revision: None,
         }
     }
 
@@ -139,6 +166,7 @@ impl Session {
         mindmap_io::save(&path, &to_write).map_err(|e| ApiError::new("save_failed", e))?;
         self.path = Some(path);
         self.saved_revision = self.editor.revision();
+        self.drop_snapshot();
         Ok(())
     }
 
@@ -177,6 +205,113 @@ impl Session {
     /// Assets are not part of the undo history; unreferenced ones are dropped on save.
     pub fn add_asset(&mut self, bytes: Vec<u8>, extension: &str) -> String {
         self.package.add_asset(bytes, extension)
+    }
+
+    fn snapshot_paths(&self) -> Option<(PathBuf, PathBuf)> {
+        let dir = RECOVERY_DIR.get()?;
+        Some((
+            dir.join(format!("{}.mindmap", self.instance)),
+            dir.join(format!("{}.json", self.instance)),
+        ))
+    }
+
+    /// Writes a crash-recovery snapshot when there are unsaved changes not yet
+    /// in one; removes it when nothing is unsaved. Returns whether it wrote.
+    pub fn autosave(&mut self) -> Result<bool, ApiError> {
+        let Some((file, meta)) = self.snapshot_paths() else {
+            return Ok(false);
+        };
+        let dirty = self.editor.revision() != self.saved_revision;
+        if !dirty {
+            self.drop_snapshot();
+            return Ok(false);
+        }
+        if self.snapshot_revision == Some(self.editor.revision()) {
+            return Ok(false);
+        }
+        let package = Package {
+            document: self.editor.document().clone(),
+            assets: self.package.assets.clone(),
+            preview: None,
+        }
+        .without_unused_assets();
+        mindmap_io::save(&file, &package).map_err(|e| ApiError::new("save_failed", e))?;
+        let saved_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or_default();
+        let entry = RecoveryEntry {
+            file: file
+                .file_name()
+                .map(|f| f.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            title: self.editor.document().title.clone(),
+            path: self.path.as_ref().map(|p| p.display().to_string()),
+            saved_ms,
+        };
+        std::fs::write(&meta, serde_json::to_vec(&entry).expect("serializes"))
+            .map_err(|e| ApiError::new("save_failed", e))?;
+        self.snapshot_revision = Some(self.editor.revision());
+        Ok(true)
+    }
+
+    /// Removes this session's snapshot (after saving, or when the document is replaced).
+    pub fn drop_snapshot(&mut self) {
+        if let Some((file, meta)) = self.snapshot_paths() {
+            let _ = std::fs::remove_file(file);
+            let _ = std::fs::remove_file(meta);
+        }
+        self.snapshot_revision = None;
+    }
+
+    /// Snapshots of other sessions, newest first.
+    pub fn recovery_list(&self) -> Vec<RecoveryEntry> {
+        let Some(dir) = RECOVERY_DIR.get() else {
+            return vec![];
+        };
+        let mut out: Vec<RecoveryEntry> = std::fs::read_dir(dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
+            .filter_map(|e| {
+                serde_json::from_slice::<RecoveryEntry>(&std::fs::read(e.path()).ok()?).ok()
+            })
+            .filter(|e| !e.file.starts_with(&self.instance) && dir.join(&e.file).exists())
+            .collect();
+        out.sort_by_key(|e| std::cmp::Reverse(e.saved_ms));
+        out
+    }
+
+    /// Opens a snapshot as an unsaved document (keeping its original path).
+    pub fn recover(file: &str) -> Result<Self, ApiError> {
+        let dir = RECOVERY_DIR
+            .get()
+            .ok_or_else(|| ApiError::new("open_failed", "no recovery folder"))?;
+        if file.contains(['/', '\\']) {
+            return Err(ApiError::new("bad_request", "bad snapshot name"));
+        }
+        let snap = dir.join(file);
+        let meta = snap.with_extension("json");
+        let entry: Option<RecoveryEntry> = std::fs::read(&meta)
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok());
+        let package = mindmap_io::open(&snap).map_err(|e| ApiError::new("open_failed", e))?;
+        let mut s = Self::from_package(package, entry.and_then(|e| e.path).map(PathBuf::from));
+        // Unsaved: differs from the file on disk.
+        s.saved_revision = u64::MAX;
+        let _ = std::fs::remove_file(&snap);
+        let _ = std::fs::remove_file(&meta);
+        Ok(s)
+    }
+
+    pub fn discard_recovery(file: &str) {
+        if let Some(dir) = RECOVERY_DIR.get()
+            && !file.contains(['/', '\\'])
+        {
+            let _ = std::fs::remove_file(dir.join(file));
+            let _ = std::fs::remove_file(dir.join(file).with_extension("json"));
+        }
     }
 
     pub fn ui_context(&self) -> &UiContext {
@@ -397,6 +532,11 @@ fn jpeg_quality() -> u8 {
 }
 
 #[derive(Deserialize)]
+struct RecoverParams {
+    file: String,
+}
+
+#[derive(Deserialize)]
 struct BeginRecordingParams {
     extension: String,
 }
@@ -458,6 +598,10 @@ pub fn catalog() -> AppCatalog {
 /// | `add_asset` | `{ data (base64), extension }` – returns `{ asset }` |
 /// | `save_asset` | `{ asset, path }` – writes the bytes to a file |
 /// | `export` | `{ format, path, svg?, pages?, scale?, quality?, sheets?, branch?, content?, locale? }` – returns `{ files }` |
+/// | `autosave` | crash-recovery snapshot if there are unsaved changes – `{ written }` |
+/// | `recovery_list` | snapshots left by sessions that did not end normally |
+/// | `recover` | `{ file }` – opens a snapshot as unsaved document |
+/// | `discard_recovery` | `{ file }` |
 /// | `set_ui_context` | `{ sheet, selection }` – what the user looks at (for assistants) |
 /// | `begin_recording` | `{ extension }` – returns `{ id }` |
 /// | `append_recording` | `{ id, data (base64) }` |
@@ -480,6 +624,13 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             let p: ExportParams = params(p)?;
             let files = export(session, p)?;
             Ok(serde_json::json!({ "files": files }))
+        }
+        "autosave" => Ok(serde_json::json!({ "written": session.autosave()? })),
+        "recovery_list" => Ok(serde_json::to_value(session.recovery_list()).expect("serializes")),
+        "discard_recovery" => {
+            let p: RecoverParams = params(p)?;
+            Session::discard_recovery(&p.file);
+            Ok(Value::Null)
         }
         "set_ui_context" => {
             session.ui = params(p)?;
@@ -543,6 +694,7 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
             .ok_or_else(|| {
                 ApiError::new("bad_request", format!("unknown template {}", p.template))
             })?;
+            session.drop_snapshot();
             *session = Session::from_document(doc);
         }
         "state" => {}
@@ -579,7 +731,15 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
             let path = p
                 .path
                 .ok_or_else(|| ApiError::new("bad_request", "path missing"))?;
-            *session = Session::open(Path::new(&path))?;
+            let opened = Session::open(Path::new(&path))?;
+            session.drop_snapshot();
+            *session = opened;
+        }
+        "recover" => {
+            let p: RecoverParams = params(p)?;
+            let recovered = Session::recover(&p.file)?;
+            session.drop_snapshot();
+            *session = recovered;
         }
         "save" => {
             let p: PathParams = params(p)?;

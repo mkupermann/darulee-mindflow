@@ -398,5 +398,16 @@
   "mcp.indicatorReadOnly": "Assistenten dürfen die Map nur lesen",
   "mcp.short": "Assistenten",
   "mcp.readOnlyShort": "nur lesen",
-  "mcp.heading": "Assistenten verbinden (MCP)"
+  "mcp.heading": "Assistenten verbinden (MCP)",
+  "recovery.title": "Ungesicherte Änderungen wiederherstellen",
+  "recovery.intro": "Die App wurde zuletzt beendet, ohne diese Änderungen zu speichern. Du kannst sie wiederherstellen und dann speichern.",
+  "recovery.neverSaved": "noch nie gespeichert",
+  "recovery.recover": "Wiederherstellen",
+  "recovery.discard": "Verwerfen",
+  "recovery.later": "Später",
+  "autosave.turnOff": "Automatisches Speichern in die Datei ausschalten",
+  "autosave.turnOn": "Automatisches Speichern in die Datei einschalten",
+  "save.saved": "Gespeichert",
+  "save.saving": "Wird gespeichert …",
+  "save.unsaved": "Nicht gespeichert – Sicherung läuft"
 }

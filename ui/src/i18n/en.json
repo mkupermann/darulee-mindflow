@@ -398,5 +398,16 @@
   "mcp.indicatorReadOnly": "Assistants may only read the map",
   "mcp.short": "Assistants",
   "mcp.readOnlyShort": "read only",
-  "mcp.heading": "Connect assistants (MCP)"
+  "mcp.heading": "Connect assistants (MCP)",
+  "recovery.title": "Recover unsaved changes",
+  "recovery.intro": "The app was closed without saving these changes. You can recover them and then save.",
+  "recovery.neverSaved": "never saved",
+  "recovery.recover": "Recover",
+  "recovery.discard": "Discard",
+  "recovery.later": "Later",
+  "autosave.turnOff": "Turn off saving to the file automatically",
+  "autosave.turnOn": "Turn on saving to the file automatically",
+  "save.saved": "Saved",
+  "save.saving": "Saving …",
+  "save.unsaved": "Not saved – backup kept"
 }

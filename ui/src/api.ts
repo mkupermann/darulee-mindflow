@@ -1,3 +1,4 @@
+import type { RecoveryEntry } from './generated/RecoveryEntry'
 import type { ApiError } from './generated/ApiError'
 import type { AppCatalog } from './generated/AppCatalog'
 import type { Command } from './generated/Command'
@@ -116,6 +117,10 @@ export const api = {
   exportFile: (params: Record<string, unknown>) => rpc<{ files: string[] }>('export', params),
   /** Tells the core what the user looks at, for assistants. */
   setUiContext: (sheet: string | null, selection: string[]) => rpc<null>('set_ui_context', { sheet, selection }),
+  autosave: () => rpc<{ written: boolean }>('autosave'),
+  recoveryList: () => rpc<RecoveryEntry[]>('recovery_list'),
+  recover: (file: string) => rpc('recover', { file }),
+  discardRecovery: (file: string) => rpc<null>('discard_recovery', { file }),
   saveAsset: (asset: string, path: string) => rpc<null>('save_asset', { asset, path }),
   open: (path: string) => rpc('open', { path }),
   save: (path?: string) => rpc('save', { path: path ?? null }),

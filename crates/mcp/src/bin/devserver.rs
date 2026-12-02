@@ -15,6 +15,9 @@ fn main() {
     let addr = format!("127.0.0.1:{port}");
     let server = Server::http(&addr).expect("could not bind dev server");
     eprintln!("mindmap devserver on http://{addr}/rpc");
+    mindmap_session::set_recovery_dir(
+        std::env::temp_dir().join(format!("mindmap-recovery-{port}")),
+    );
     let mut session = Session::new_document("Demo", "Sheet 1", "Central topic");
     let mcp = mindmap_mcp::Server {
         read_only: std::env::args().any(|a| a == "--mcp-read-only"),

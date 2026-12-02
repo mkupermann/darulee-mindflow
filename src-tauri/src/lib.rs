@@ -91,6 +91,9 @@ pub fn run() {
         .manage(mcp::McpState::default())
         .setup(|app| {
             mcp::init(app.handle());
+            if let Ok(dir) = app.path().app_data_dir() {
+                mindmap_session::set_recovery_dir(dir.join("recovery"));
+            }
             if cfg!(debug_assertions) {
                 app.handle().plugin(
                     tauri_plugin_log::Builder::default()
@@ -107,6 +110,16 @@ pub fn run() {
             mcp::mcp_status,
             mcp::mcp_configure
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Last chance to keep unsaved work: a snapshot that is offered on the next start.
+            if let tauri::RunEvent::Exit = event {
+                let state = app.state::<Mutex<Session>>();
+                let mut session = state.lock().unwrap_or_else(|p| p.into_inner());
+                if let Err(e) = session.autosave() {
+                    log::warn!("recovery snapshot on exit failed: {}", e.message);
+                }
+            }
+        });
 }

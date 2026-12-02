@@ -2041,3 +2041,33 @@ label.inline {
 .mcp-indicator.error .dot {
   background: #e03131;
 }
+
+.save-state {
+  margin-right: auto;
+  padding-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.save-state.dirty {
+  color: #b35c00;
+}
+
+.recovery-list {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recovery-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.recovery-list .spacer {
+  flex: 1;
+}
