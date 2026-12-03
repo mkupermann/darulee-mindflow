@@ -746,7 +746,7 @@ def media_scenario(page, errors):
     # Note from the topic's context menu.
     node_by_text(page, "Zentrales Thema").click(button="right")
     page.screenshot(path=str(OUT / "media-02-context-menu.png"))
-    page.get_by_role("menuitem", name="Notiz hinzufügen").click()
+    page.get_by_role("menuitem", name="Notiz hinzufügen", exact=True).click()
     page.wait_for_timeout(200)
     check(page.get_by_role("tab", name="Thema").get_attribute("aria-selected") == "true", "context menu opens the topic tab")
     check(page.evaluate("document.activeElement.classList.contains('note-editor')"), "note editor has focus right away")
@@ -814,7 +814,7 @@ def media_scenario(page, errors):
     check(any(n["text"] == "Zweig" for n in doc()["sheets"][0]["nodes"].values()), "undo from the toast restores the topic")
     node_by_text(page, "Zweig").click()
     page.keyboard.press("Shift+F10")
-    check(page.get_by_role("menuitem", name="Notiz hinzufügen").count() == 1, "Shift+F10 opens the topic menu")
+    check(page.get_by_role("menuitem", name="Notiz hinzufügen", exact=True).count() == 1, "Shift+F10 opens the topic menu")
     page.keyboard.press("Escape")
     page.get_by_label("Suchen", exact=True).click()
     check(page.locator(".search-help").count() == 1, "empty search field explains the query language")
