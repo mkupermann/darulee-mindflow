@@ -935,5 +935,8 @@
   "menu.copyLink": "Copy link (for notes)",
   "sheet.copyLink": "Copy link (for notes)",
   "link.copied": "Link copied. Paste it into a note with ⌘V.",
-  "link.missing": "The target of this link no longer exists."
+  "link.missing": "The target of this link no longer exists.",
+  "menu.newMarkdown": "Add new Markdown note",
+  "notes.folderSuffix": "Notes",
+  "notes.folderCreated": "Notes folder created next to the map"
 }

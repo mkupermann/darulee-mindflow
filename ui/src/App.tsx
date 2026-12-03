@@ -40,7 +40,8 @@ import type { StudyCard } from './generated/StudyCard'
 import { NotesView } from './notes/NotesView'
 import { TabBar } from './tabs/TabBar'
 import { afterClosing, parseNoteTabs, stepTab, tabKey, tabsFor, withNote, type Tab } from './tabs/tabs'
-import { headingsOf, markdownLink, parsePlace, sheetUrl, topicUrl } from './knowledge/places'
+import { headingsOf, markdownLink, noteUrl, parsePlace, sheetUrl, topicUrl } from './knowledge/places'
+import { folderNextTo, freeNoteName, noteSkeleton } from './notes/skeleton'
 import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing } from './notes/vault'
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
@@ -1592,6 +1593,39 @@ export default function App() {
     setNotesOpen(true)
   }
 
+  /**
+   * A new Markdown note for a topic or branch, linked to it at once: in the
+   * open project or notes folder; else in a folder next to the saved map;
+   * else in a folder the user picks. The topic's own note moves into the new
+   * file when the topic has no note file yet; otherwise the topic links to it.
+   */
+  const addMarkdownNote = async (node: string) => {
+    if (!sheet || !doc) return
+    const n = sheet.nodes[node]
+    if (!n) return
+    try {
+      if (!vault.path) {
+        if (doc.path) {
+          const folder = folderNextTo(doc.path, t('notes.folderSuffix'))
+          setVault(await vaultApi.open(folder))
+          localStorage.setItem(VAULT_KEY, folder)
+          toast(t('notes.folderCreated'), folder)
+        } else if (!(await chooseVault())) return
+      }
+      const name = await freeNoteName(noteNameFor(n.text.split('\n')[0]), async (x) => (await vaultApi.read(x)).exists)
+      const own = !n.note_ref
+      await vaultApi.create(name, noteSkeleton(sheet, node, { includeNote: own }))
+      const commands: Command[] = own
+        ? [{ type: 'set_note_ref', sheet: sheet.id, node, note_ref: name }, ...(n.note ? [{ type: 'set_note', sheet: sheet.id, node, note: '' } as Command] : [])]
+        : [{ type: 'add_link', sheet: sheet.id, node, index: n.links.length, link: { id: newId(), target: { type: 'url', url: noteUrl(name) }, title: name } }]
+      await exec(commands.length === 1 ? commands[0] : { type: 'batch', commands })
+      await refreshVault()
+      openNotes(name)
+    } catch (error) {
+      report(error)
+    }
+  }
+
   /** Makes the topic's note a file in the note folder (its text moves there). */
   const linkTopicToNote = async (node: string) => {
     if (!sheet) return
@@ -1857,6 +1891,7 @@ export default function App() {
       { label: t('menu.edit'), shortcut: 'F2', run: () => startEdit(node) },
       line,
       { label: n?.note ? t('menu.editNote') : t('menu.addNote'), icon: 'note', run: () => openDetails(node, 'note') },
+      { label: t('menu.newMarkdown'), icon: 'note', run: () => void addMarkdownNote(node) },
       { label: t('menu.attach'), icon: 'paperclip', run: () => openDetails(node, 'attach') },
       ...(n?.size && !n.kind ? [{ label: t('menu.autoSize'), run: () => void exec({ type: 'set_node_size', sheet: sheet!.id, node, size: null }) }] : []),
       { label: t('menu.addLink'), icon: 'link', run: () => openDetails(node, 'links') },
@@ -2322,6 +2357,7 @@ export default function App() {
     { id: 'tab-next', label: t('tabs.next'), shortcut: '⌃⇥', keywords: 'reiter tab nächster blatt notiz next', run: () => stepTabs(1) },
     { id: 'tab-prev', label: t('tabs.prev'), shortcut: '⌃⇧⇥', keywords: 'reiter tab vorheriger blatt notiz previous', run: () => stepTabs(-1) },
     { id: 'tab-close', label: t('tabs.closeCurrent'), disabled: !(notesOpen && currentNote), keywords: 'reiter tab schließen notiz close', run: () => currentNote && closeTab({ kind: 'note', id: currentNote, name: currentNote }) },
+    { id: 'new-markdown', label: t('menu.newMarkdown'), disabled: !focused, keywords: 'markdown notiz note datei file neu new verknüpfen link obsidian', run: () => focused && void addMarkdownNote(focused) },
     { id: 'notes', label: t('notes.open'), shortcut: '⌘⇧N', keywords: 'notizen vault obsidian markdown ordner notes', run: () => openNotes() },
     { id: 'notes-daily', label: t('notes.daily'), keywords: 'tagesnotiz daily journal heute', run: () => openNotes(dailyName(new Date(), t('notes.dailyFolder'))) },
     { id: 'notes-folder', label: t('notes.chooseFolder'), keywords: 'notizordner vault wechseln', run: () => chooseVault() },

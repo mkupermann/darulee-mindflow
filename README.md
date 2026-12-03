@@ -89,6 +89,8 @@ Strokes live on **layers**, as in a drawing program: show, hide, lock, fade, ren
 
 Your notes are plain **Markdown files** in a folder of your choice — the same folder works in Obsidian. Every open note and every sheet gets a **tab** under the toolbar; ⌃Tab moves through them.
 
+Right-click a topic or branch and choose **Add new Markdown note**: the note is created in your project or notes folder (or in a folder next to the map), starts with the topic's title and its branch as an outline, and is linked to the topic at once.
+
 Links go both ways. In a note, type `[[` and the app suggests other notes **and the topics and sheets of your map**; a click on such a link jumps right to the topic. On a topic, link to a note or **to one section of a note** (`Budget review › Open questions`). Each note lists everything that points to it, from notes and from maps.
 
 <a href="docs/readme/video/links.mp4"><img src="docs/readme/video/links.gif" alt="Moving through tabs for two sheets and a note, typing [[Budg in the note, choosing the topic Budget, and following the new link back to the map" width="100%"></a>
@@ -186,6 +188,7 @@ BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to yo
 <summary><b>Knowledge: notes, tasks, people, tables, learning</b></summary>
 
 - A notes folder of Markdown files linked with `[[Name]]` and `[[Name#Section]]`, with backlinks from notes and maps.
+- "Add new Markdown note" on any topic or branch: a new file in the project or notes folder (or next to the map), filled with the title and the branch, linked to the topic.
 - Tasks with status, priority, progress, dates and assignees; a task list per document, sheet or branch.
 - A people directory per document; people involved in a topic, assigned to a task, or responsible for a whole branch.
 - Tables as topics of their own, edited on the sheet or in the sidebar; a range pasted from a spreadsheet becomes a table.

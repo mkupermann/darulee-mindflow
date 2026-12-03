@@ -935,5 +935,8 @@
   "menu.copyLink": "Verknüpfung kopieren (für Notizen)",
   "sheet.copyLink": "Verknüpfung kopieren (für Notizen)",
   "link.copied": "Verknüpfung kopiert. In einer Notiz mit ⌘V einfügen.",
-  "link.missing": "Das Ziel dieser Verknüpfung gibt es nicht mehr."
+  "link.missing": "Das Ziel dieser Verknüpfung gibt es nicht mehr.",
+  "menu.newMarkdown": "Neue Markdown-Notiz hinzufügen",
+  "notes.folderSuffix": "Notizen",
+  "notes.folderCreated": "Notizordner neben der Karte angelegt"
 }
