@@ -191,7 +191,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [firstSteps])
   const [animations, setAnimationsState] = useState(() => localStorage.getItem('animations') !== 'off')
-  const [settledRevision, setSettledRevision] = useState<number | null>(null)
+  const [settledRevision, setSettledRevision] = useState<string | null>(null)
   const [recovery, setRecovery] = useState<RecoveryEntry[]>([])
   const [autosaveFile, setAutosaveFileState] = useState(() => localStorage.getItem('autosave') !== 'off')
   const setAutosaveFile = (v: boolean) => {
@@ -641,9 +641,16 @@ export default function App() {
   }, [centerOn, scene, sheet?.id])
 
   // Routes for orthogonal cross-links, recomputed after every change.
-  // After a change, topics glide to their new places for a moment. The flag is
-  // derived, so it is already set in the render that brings the new positions.
-  const glideRevision = doc?.revision ?? null
+  // After a change that moves topics, they glide to their new places for a
+  // moment. Other changes (a stroke, a format, a note) do not glide: the lines
+  // would fade out and back for nothing. The flag is derived, so it is already
+  // set in the render that brings the new positions.
+  const glideRevision = useMemo(() => {
+    if (!sheet) return null
+    let h = 0
+    for (const n of Object.values(sheet.nodes)) h = (Math.imul(h, 31) + Math.round(n.position.x * 4) * 7 + Math.round(n.position.y * 4) * 13) | 0
+    return `${sheet.id}:${Object.keys(sheet.nodes).length}:${h}`
+  }, [sheet])
   useEffect(() => {
     const timer = setTimeout(() => setSettledRevision(glideRevision), 280)
     return () => clearTimeout(timer)
@@ -923,10 +930,12 @@ export default function App() {
     if (!sheet || selection.nodes.length !== 2) return
     const [source, target] = selection.nodes
     const id = newId()
-    exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '', source_anchor: null, target_anchor: null, kind: null, template: null, style: {} } }).then((d) => {
+    // The same relationship a line drawn from an anchor gets (sequence flow in BPMN, …).
+    const kind = catalog ? defaultRelation(sheet, source, target, catalog.notation) : null
+    exec({ type: 'add_edge', sheet: sheet.id, edge: { id, source, target, label: '', source_anchor: null, target_anchor: null, kind, template: null, style: {} } }).then((d) => {
       if (d) setSelection({ nodes: [], edges: [id], frames: [] })
     })
-  }, [sheet, selection, exec])
+  }, [sheet, selection, exec, catalog])
 
   const toggleCollapse = useCallback(
     (id: string) => {

@@ -151,6 +151,26 @@ const GERMAN_TERMS: [string, string][] = [
   ['System', 'system'],
 ]
 
+/**
+ * How well an element fits a palette search, lower is better; null when it
+ * does not match. A name that is the search, or starts with it, comes before
+ * one that only contains every word somewhere ("End event" must not list
+ * the intermediate events first because the German name contains "end").
+ */
+export function searchRank(e: { kind: string; label_de: string; label_en: string }, query: string): number | null {
+  const q = query.trim().toLowerCase()
+  if (!q) return 0
+  const words = q.split(/\s+/)
+  const all = searchText(e)
+  if (!words.every((w) => all.includes(w))) return null
+  const labels = [e.label_en, e.label_de].map((l) => l.toLowerCase())
+  if (labels.some((l) => l === q)) return 0
+  if (labels.some((l) => l.startsWith(q))) return 1
+  if (labels.some((l) => l.includes(q))) return 2
+  if (labels.some((l) => words.every((w) => new RegExp(`(^|[^\\p{L}])${w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u').test(l)))) return 3
+  return 4
+}
+
 /** Everything a palette search may match for an element, in lower case. */
 export function searchText(e: { kind: string; label_de: string; label_en: string }): string {
   const type = e.kind.split('.').slice(1).join('.')

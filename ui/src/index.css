@@ -3552,9 +3552,12 @@ summary:focus-visible,
   color: var(--muted);
 }
 
-/* Only the title of a closed task is struck through, not its dates. */
+/* Only the title of a closed task is struck through, not its dates. An
+   inline flex box is not struck through and keeps the gaps between its parts. */
 .task-row .task-meta {
-  display: inline-block;
+  display: inline-flex;
+  margin-left: 8px;
+  vertical-align: baseline;
   text-decoration: none;
 }
 

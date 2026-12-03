@@ -74,6 +74,15 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Werkzeugleiste bei 1440 px mit offener Seitenleiste: Suchfeld zeigt den Platzhalter gekürzt, seit „Zeichnen“ dazukam | 8 Ästhetik | 1 | offen |
 | Zeichenwerkzeuge zeigen als Symbol einen Probestrich in der eigenen Farbe; Name darunter, Erklärung im Tooltip | 6 Wiedererkennen | – | umgesetzt |
 
+## Beim Aufnehmen der README-Clips gefunden (03.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Äste blenden bei jeder Änderung kurz aus (Strich, Format), nicht nur beim Umordnen | 8 Ästhetik, 1 Sichtbarkeit | 2 | behoben |
+| ⌘L verbindet BPMN-Elemente ohne Sequenzfluss | 4 Konsistenz | 3 | behoben |
+| Palettensuche „End event“ zeigt zuerst Zwischenereignisse | 2 Übereinstimmung mit der Welt | 2 | behoben |
+| Aufgabenliste: Titel, Status und Datum ohne Abstand | 8 Ästhetik | 2 | behoben |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

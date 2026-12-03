@@ -1,144 +1,283 @@
+<div align="center">
+
 # D'arulee MindMap
+
+**Think in mind maps. Finish in diagrams.**
+
+A desktop app for capturing ideas fast, sorting them into maps, sketching over them by hand,<br>
+and turning the good parts into real BPMN processes and ArchiMate views — in one document.
+
+[![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-6f42c1)](LICENSE.md)
+![Core: Rust](https://img.shields.io/badge/core-Rust-b7410e)
+![Shell: Tauri 2](https://img.shields.io/badge/shell-Tauri%202-24c8db)
+![UI: React + TypeScript](https://img.shields.io/badge/UI-React%20%2B%20TypeScript-3178c6)
+![Status: in development](https://img.shields.io/badge/status-in%20development-orange)
 
 *English · [Deutsch](README.de.md)*
 
-D'arulee MindMap is a desktop app for mind maps. A topic can carry a note, a task, people, links, files, recordings and a table, and the same document can hold BPMN 2.0 and ArchiMate diagrams next to the maps. It is written for people who collect and sort ideas first and later turn parts of them into process or architecture diagrams: knowledge workers, consultants, architects.
+</div>
 
-The core is written in Rust, the window is a Tauri 2 shell, the interface is React and TypeScript.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/img/hero-dark.png">
+  <img alt="The app window: a project plan as a mind map with tasks and people, the task list in the sidebar, tabs for a second sheet" src="docs/readme/img/hero.png">
+</picture>
 
-![The app window: a project plan as a mind map, with the details of the selected topic in the sidebar](docs/tutorials/img/readme-overview.png)
+---
 
-There are no releases yet. To use the app, [build it from source](#build-from-source).
+## Why another mind map app?
 
-## What it does
+Most mind map tools stop where the real work starts. You collect ideas in one app, draw the process in a second, the architecture in a third, and keep the notes in a fourth. D'arulee MindMap keeps that path in one place:
 
-**Capture**
+- **Capture** at the speed of typing — Tab, Enter, or paste a whole outline.
+- **Enrich** each topic with notes, tasks, people, links, pictures, recordings and tables.
+- **Sketch** over everything with seven pressure-sensitive drawing tools on layers.
+- **Model** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints.
+- **Hand over** as PDF, PNG, SVG, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
+
+It is written for people who think on paper first and formalise later: knowledge workers, consultants, business analysts and enterprise architects.
+
+> [!NOTE]
+> There is no release yet. You can [build the app from source](#build-from-source) on macOS today; Windows and Linux builds are prepared but untested. See [Status and limitations](#status-and-limitations) before relying on it.
+
+---
+
+## Contents
+
+- [A tour in pictures](#a-tour-in-pictures)
+  - [Capture fast](#capture-fast) · [Seven layouts, no overlaps](#seven-layouts-no-overlaps) · [Draw and highlight](#draw-and-highlight) · [Notes, tabs and links](#notes-tabs-and-links) · [Tasks and people](#tasks-and-people) · [BPMN and ArchiMate](#bpmn-and-archimate)
+- [All features](#all-features)
+- [How it is built](#how-it-is-built)
+- [Build from source](#build-from-source)
+- [Keyboard shortcuts](#keyboard-shortcuts)
+- [Status and limitations](#status-and-limitations)
+- [Documentation](#documentation)
+- [Licence](#licence)
+
+---
+
+## A tour in pictures
+
+All pictures and clips below are made by the app itself: a script drives the real interface against the real Rust core ([`scripts/readme_media.py`](scripts/readme_media.py)). Each clip links to a full-quality MP4.
+
+### Capture fast
+
+Type one thought per line into **Quick capture** (⇧⌘K), indent for subtopics, press ⌘↵ — the lines become a branch. On the map, **Tab** adds a subtopic and **Enter** the next topic, so you never reach for the mouse.
+
+<a href="docs/readme/video/capture.mp4"><img src="docs/readme/video/capture.gif" alt="Quick capture: an indented list typed into a dialog becomes a branch of the map, then two more topics are added with Tab and Enter" width="100%"></a>
+
+Pasting works the same way: an indented list or Markdown from anywhere becomes topics, a picture lands where the mouse pointer is, and maps from **XMind, MindManager, FreeMind, Freeplane, SimpleMind and iThoughts** open directly.
+
+### Seven layouts, no overlaps
+
+Mind map, radial, tree, org chart, fishbone, timeline — or free placement. Switching is one click and the topics glide to their new places. Branches you drag elsewhere stay where you put them, and **no topic ever lands on top of another**: a floating topic or a moved branch steps aside to the nearest free spot when the tree grows into it. Lines may cross; boxes may not.
+
+<a href="docs/readme/video/layout-switch.mp4"><img src="docs/readme/video/layout-switch.gif" alt="The same project plan switching through the radial, org chart, fishbone, timeline and mind map layouts" width="100%"></a>
+
+<img src="docs/readme/img/layouts.png" alt="Six layouts of the same project plan: mind map, radial, org chart, tree, fishbone and timeline" width="100%">
+
+### Draw and highlight
+
+Pencil, crayon, fountain pen, fineliner, brush, an alcohol marker and an airbrush — each with its own colour, width and opacity. With a pen, pressure shapes the stroke; with a mouse or finger, speed stands in for it. The eraser cuts away only what it touches (or whole strokes, if you prefer), and the lasso picks strokes to move, recolour or delete.
+
+<a href="docs/readme/video/draw.mp4"><img src="docs/readme/video/draw.gif" alt="Highlighting a topic with the marker, drawing with the fountain pen and the brush, erasing part of two strokes, then selecting them with the lasso and moving them" width="100%"></a>
+
+Strokes live on **layers**, as in a drawing program: show, hide, lock, fade, rename and stack them, below or above the topics. Strokes are vector objects, so they stay sharp at any zoom and export exactly as drawn.
+
+<img src="docs/readme/img/drawing.png" alt="The drawing bar with seven tools above a mind map with a highlighted topic, a hand-drawn arrow and circle, and the layer panel open" width="100%">
+
+### Notes, tabs and links
+
+Your notes are plain **Markdown files** in a folder of your choice — the same folder works in Obsidian. Every open note and every sheet gets a **tab** under the toolbar; ⌃Tab moves through them.
+
+Links go both ways. In a note, type `[[` and the app suggests other notes **and the topics and sheets of your map**; a click on such a link jumps right to the topic. On a topic, link to a note or **to one section of a note** (`Budget review › Open questions`). Each note lists everything that points to it, from notes and from maps.
+
+<a href="docs/readme/video/links.mp4"><img src="docs/readme/video/links.gif" alt="Moving through tabs for two sheets and a note, typing [[Budg in the note, choosing the topic Budget, and following the new link back to the map" width="100%"></a>
+
+<img src="docs/readme/img/notes.png" alt="The notes view with tabs for a sheet and two notes; the note Budget review lists a note and a topic that link to it" width="100%">
+
+### Tasks and people
+
+Any topic can be a task with status, priority, progress, start and due date. Mark it done and its parent tasks follow. A people directory per document assigns tasks and makes people responsible for whole branches; their avatars show on the map. The task list filters by person, due date or text (`@anna due:week #q1`).
+
+<img src="docs/readme/img/tasks.png" alt="A project plan with task symbols on the milestones and the details of the task Delivery in the sidebar" width="100%">
+
+### BPMN and ArchiMate
+
+Real modelling, not just shapes. Every element has a type from **BPMN 2.0** (events with their triggers, task types, gateways, pools and lanes, data objects) or **ArchiMate 3** (all layers, all relationship types with their correct line styles). Lines between elements get the right relationship automatically and are routed around other elements. Rule hints mark a sequence flow that crosses a pool or an ArchiMate relationship the standard does not allow — they explain, they do not block.
+
+<a href="docs/readme/video/diagram.mp4"><img src="docs/readme/video/diagram.gif" alt="Building an order process in BPMN: dragging a start event, tasks, a gateway and an end event from the palette, then connecting them with sequence flows" width="100%"></a>
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/img/bpmn.png" alt="The BPMN process template with pools, lanes, tasks, a gateway and message flows"></td>
+    <td width="50%"><img src="docs/readme/img/archimate.png" alt="The ArchiMate layered view template with business, application and technology layers"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>BPMN 2.0 — reads and writes BPMN XML with diagram information</sub></td>
+    <td align="center"><sub>ArchiMate 3 — reads and writes the Open Group exchange format</sub></td>
+  </tr>
+</table>
+
+BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to your notes.
+
+---
+
+## All features
+
+<details open>
+<summary><b>Capture</b></summary>
+
 - Tab adds a subtopic, Enter a topic below, typing replaces the text.
-- Quick capture (⇧⌘K): type one thought per line or paste an indented list or Markdown; the lines become topics.
-- Each topic can have a Markdown note, tags, web and e-mail links, links to other topics, and any number of attached images and files.
-- Audio, video and screen recordings are made in the app and attached to the topic.
-- Drawing and highlighting on every sheet with pen, finger or mouse: pencil, crayon, fountain pen, fineliner, brush, marker and airbrush, each with its own colour and width, plus an eraser. A pen's pressure shapes the stroke; without a pressure signal the speed stands in for it. Strokes are vector objects and export exactly as shown. The eraser removes the parts it touches (or whole strokes, if you prefer) in four sizes. The selection tool picks strokes by click or freehand lasso to move, recolour, resize in width or delete them.
-- Layers as in drawing programs: the content of the sheet and any number of drawing layers, each to show or hide, lock, fade, rename and stack in any order (drawing below or above the topics), plus duplicate, merge down and delete. Hidden layers are left out of exports.
-- Topics with a picture or a file can be moved by the picture and sized by the handle at their corner; the picture grows with the topic.
+- Quick capture (⇧⌘K): one thought per line, indent for subtopics, or paste an indented list or Markdown.
+- Per topic: a Markdown note, tags, web and e-mail links, links to topics, sheets, notes and note sections, any number of pictures and files, a table.
+- Audio, video and screen recordings made in the app and attached to the topic.
+- Pictures pasted with ⌘V land where the mouse is; topics with a picture are moved by the picture and resized by the corner handle.
+</details>
 
-**Organise**
-- Drag a topic onto another one to move it there. Copy, cut, paste and duplicate whole branches.
-- Search (⌘F) over titles, notes, tags and table cells, with filters such as `#tag`, `@name`, `owner:name`, `is:open`, `due:week`. Topics that do not match can be dimmed or hidden.
-- Outline view (⇧⌘O) as a second view of the same data.
-- Tabs under the toolbar for every sheet and every open note; ⌃Tab moves through them.
-- Links between maps and notes in both directions: a note links to a topic or sheet (type `[[` or paste a copied link), a topic links to a note or one of its sections; backlinks show both.
+<details>
+<summary><b>Organise</b></summary>
+
+- Drag a topic onto another to move it there; copy, cut, paste and duplicate whole branches.
+- Search (⌘F) over titles, notes, tags and table cells, with filters such as `#tag`, `@name`, `owner:name`, `is:open`, `due:week`. Topics that do not match are dimmed or hidden.
+- Outline view (⇧⌘O) as a second view of the same data, editable in both directions.
+- Tabs for every sheet and every open note; ⌃Tab and ⌃⇧Tab move through them.
 - Connections between any two topics, frames around groups, several sheets per document.
+- On mind maps, topics never overlap: floating topics and moved branches step aside to the nearest free place.
+</details>
 
-**Present**
-- Layouts: mind map, radial, tree to the right, tree downwards, org chart, fishbone, timeline, or free placement.
-- Topics never lie on top of each other on a mind map: a floating topic or a branch dragged elsewhere moves to the nearest free place when the tree grows into it or it is dropped onto other topics. Lines may cross.
-- A sheet without edges: pan and zoom freely, fit to window, overview map.
-- Presentation mode (⇧⌘P) shows the branches step by step.
-- Light and dark appearance of the interface, independent of the document's colour scheme.
+<details>
+<summary><b>Draw and highlight</b></summary>
 
-**Format**
+- Seven tools: pencil, crayon, fountain pen, fineliner, brush, marker (translucent, overlaps darken), airbrush. Each keeps its own colour, width and opacity.
+- Pressure from a pen shapes the stroke; without a pressure signal, speed stands in for it.
+- Eraser in four sizes that cuts away what it touches, or removes whole strokes; cut ends are blunt.
+- Freehand lasso to select strokes, then move, recolour, change width or opacity, delete.
+- Layers with visibility, lock, opacity, name and order (below or above the topics), plus duplicate, merge down and delete. Hidden layers are left out of exports.
+</details>
+
+<details>
+<summary><b>Present</b></summary>
+
+- Layouts: mind map, radial, tree to the right, tree downwards, org chart, fishbone, timeline, free.
+- An unbounded canvas: pan and zoom from 2 % to 4,000 %, fit to window, overview map, "back to content".
+- Presentation mode (⇧⌘P) reveals the branches step by step.
+- Light and dark appearance of the window, independent of the document's colour scheme.
+</details>
+
+<details>
+<summary><b>Format</b></summary>
+
 - Nine colour schemes, among them "High contrast" and "Print friendly".
-- Fifteen shapes, each with filled, outline and soft templates; fill, border, text, shadow and glow per topic; line style and arrowheads per connection.
-- Save a format as your own template, make it the default for a shape, copy a format from one topic to another (⌥⌘C, ⌥⌘V).
-- Formatting cascades: colour scheme, then template, then the individual topic. "Reset formatting" removes only the individual changes.
+- Fifteen shapes with filled, outline and soft templates; fill, border, text, shadow and glow per topic; line style and arrowheads per connection; bold or coloured words inside a topic.
+- Save a format as your own template, make it the default for a shape, copy and paste formats (⌥⌘C, ⌥⌘V).
+- A cascade of colour scheme → template → individual topic. "Reset formatting" removes only the individual changes.
+</details>
 
-**BPMN and ArchiMate**
-- BPMN and ArchiMate sheets with an element palette, relationship types, and document templates "BPMN process" and "ArchiMate layered view".
-- Rule hints, for example for a sequence flow that leaves an end event or crosses a pool boundary. Hints mark the problem; they do not block it.
-- BPMN and ArchiMate elements can also be used inside a mind map (toolbar button "Elements").
-- Import and export of BPMN 2.0 XML with diagram information and of the ArchiMate Model Exchange File Format.
+<details>
+<summary><b>BPMN and ArchiMate</b></summary>
 
-**Tables**
-- A table on any sheet, as a topic of its own. Cells are edited on the sheet or in the sidebar; a range copied from a spreadsheet can be pasted in.
+- BPMN and ArchiMate sheets with an element palette, typed relationships and document templates.
+- Rule hints for things the specification rules out; they mark the problem without blocking it.
+- Elements of both notations also inside mind maps (toolbar: "Elements").
+- Import and export of BPMN 2.0 XML with diagram interchange and of the ArchiMate Model Exchange File Format.
+</details>
 
-**People and responsibility**
-- A people directory per document (name, e-mail, role, colour).
-- People can be involved in a topic, assigned to a task, or responsible for a topic and its whole branch.
-- A task list for the document, a sheet or a branch, with filters by person and due date.
+<details>
+<summary><b>Knowledge: notes, tasks, people, tables, learning</b></summary>
 
-**Notes folder**
-- Notes as plain Markdown files in a folder of your choice, linked with `[[Name]]`, with a list of the notes that link back. The same folder can be opened in Obsidian.
+- A notes folder of Markdown files linked with `[[Name]]` and `[[Name#Section]]`, with backlinks from notes and maps.
+- Tasks with status, priority, progress, dates and assignees; a task list per document, sheet or branch.
+- A people directory per document; people involved in a topic, assigned to a task, or responsible for a whole branch.
+- Tables as topics of their own, edited on the sheet or in the sidebar; a range pasted from a spreadsheet becomes a table.
+- Learning cards from notes, subtopics and `==marked==` passages, with spaced repetition and export for Anki or as a PDF to fold.
+</details>
 
-**Learning cards**
-- Mark topics for learning; cards come from notes, subtopics and `==marked==` passages, or you write your own. Repetitions are scheduled; cards can be exported for Anki (text import) or as a PDF to fold.
+<details>
+<summary><b>Files and exchange</b></summary>
 
-**Projects**
-- A project folder keeps several maps and their notes together; a project file (`.mindproject`) packs the folder into one file.
+- Three ways to keep work: a single `.mindmap` file, a project folder with several maps and their notes, or a packed `.mindproject` file.
+- Automatic backup of unsaved work and recovery after a crash; saving writes to a temporary file first, so a crash never destroys a file.
+- Export: PDF (one sheet, all sheets, or tiled for large prints), PNG (any resolution, transparent background), JPG, SVG, Markdown, HTML with embedded media, OPML, FreeMind, plain text, BPMN 2.0 XML, ArchiMate exchange file — for the sheet, all sheets or just the selected branch.
+- Import: XMind, MindManager, FreeMind and Freeplane, SimpleMind, iThoughts, Markdown, OPML, plain text, BPMN 2.0 XML, ArchiMate exchange file.
+</details>
 
-**Import and export**
-- Export: PDF, PNG, JPG, SVG, Markdown, HTML, OPML, FreeMind (`.mm`), plain text, BPMN 2.0 XML, ArchiMate exchange file. The current sheet, all sheets (PDF, Markdown) or the selected branch.
-- Import: maps of other applications (XMind `.xmind`, MindManager `.mmap`, FreeMind and Freeplane `.mm`, SimpleMind `.smmx`, iThoughts `.itmz`), Markdown, OPML, plain text, BPMN 2.0 XML, ArchiMate exchange file, through "Open or import …" (⌘O). From other mind map applications come the topics with their order, notes, web links, tags, folded branches and task details (done, progress, priority, dates) where the format has them; colours, images, attachments and cross connections are not taken over.
+<details>
+<summary><b>Assistants via MCP</b></summary>
 
-**Assistants via MCP**
-- AI assistants that speak the Model Context Protocol can read and edit the open map. In the app: ⌘K → "Connect assistants (MCP) …" → "Allow assistants to connect". The dialog shows the configuration to copy for Claude Desktop, OpenCode and Claude Code. The server is off by default, listens only on `127.0.0.1:47431`, is protected by a key and can be set to "Read only". Every change by an assistant can be undone with ⌘Z.
+- AI assistants that speak the Model Context Protocol (Claude Desktop, Claude Code, OpenCode, …) can read and edit the open map through 40 tools: topics, tasks, people, tables, BPMN and ArchiMate diagrams, formats, sheets, exports as text.
+- Off by default; listens only on `127.0.0.1`, protected by a key, can be set to read-only. Every change by an assistant can be undone with ⌘Z.
+- Turn it on with ⌘K → "Connect assistants (MCP) …"; the dialog shows the configuration to copy.
+</details>
 
-## Status and limitations
+<details>
+<summary><b>Everyday comfort</b></summary>
 
-The app is under development. What follows is taken from [docs/PROGRESS.md](docs/PROGRESS.md), section "Nicht geprüft" (not verified), and from making the tutorials.
+- A command palette (⌘K) that reaches every action, a native menu bar, context menus everywhere.
+- Undo for everything, including formatting, layout changes, drawing and deleting media.
+- English and German interface, switchable at any time.
+- Animations are short, explain what moved, and can be turned off.
+</details>
 
-- **Tested mostly in a browser engine.** The interface is checked automatically in Chromium against the real Rust core. In the packaged macOS app only keyboard input and the window title were checked. File and folder dialogs, export through the save dialog, opening web links, media playback, drag-and-drop from the file manager, recording, and trackpad gestures have not been tried in the packaged app.
-- **Windows and Linux have not been built.** The release workflow for them exists but has never run. The macOS package is neither signed nor notarised.
-- **Interchange files were not opened in the reference tools.** BPMN and ArchiMate export passes round-trip and structure tests, but the files were not opened in Camunda Modeler, bpmn.io or Archi. The Anki export was not tried in Anki. The ArchiMate element icons are simplified drawings.
-- **Assistants.** The MCP server was tested by hand over HTTP and the stdio bridge, not with a real Claude Desktop or OpenCode.
-- **Projects.** Files changed outside the app are noticed only when the list is read again; there is no conflict detection.
-- **Notes** are Markdown with formatting buttons and a preview, not a what-you-see-is-what-you-get editor.
-- **Large maps.** Panning and zooming were measured with 5,000 topics; editing a map of that size has a noticeable delay per change.
-- **Accessibility.** Keyboard operation was not tested with a screen reader.
-- The full list of third-party licence texts has not been generated yet.
+---
+
+## How it is built
+
+<img src="docs/readme/img/architecture.png" alt="ArchiMate layered view of the app: a knowledge worker and an AI assistant use the desktop window; the interface talks to the Rust session, which is composed of the document core, layout and routing, the notation rules, and import and export; all runs on Tauri 2 with the system web view and the file system" width="100%">
+
+<sub>Drawn in D'arulee MindMap as an ArchiMate layered view.</sub>
+
+A few decisions shape everything else:
+
+- **All domain logic is Rust.** Document model, commands and undo, the formatting cascade, layouts and line routing, BPMN and ArchiMate rules, file formats, import and export live in a Rust workspace (`crates/`) that knows nothing about the window. It is fast and tested on its own: property tests replay random command sequences and check that undo restores every state exactly.
+- **Every change is a command.** The interface never edits the document directly; it sends a command, the core applies it and keeps the inverse. That is why undo, autosave and the assistant interface all work the same way.
+- **One drawing path.** The interface draws each sheet as SVG; the SVG export uses the same code, and PNG and PDF are rendered from that SVG in Rust with the same bundled fonts. Export cannot drift from the screen.
+- **Plain files.** A `.mindmap` file is a ZIP with a versioned `document.json` and content-addressed assets; notes are Markdown files. The format is described in [docs/FORMAT.md](docs/FORMAT.md).
+
+```
+crates/
+  core/       document model, commands, undo/redo, style cascade
+  layout/     automatic layouts, overlap separation, orthogonal routing
+  notation/   BPMN and ArchiMate catalogues, rule checks, XML exchange
+  io/         file format, migration, safe saving
+  export/     PNG, PDF, Markdown, OPML, FreeMind, HTML; importers for other apps
+  session/    the API the window and the assistants talk to
+  mcp/        Model Context Protocol server and development server
+src-tauri/    thin Tauri 2 shell: window, dialogs, menus
+ui/           React + TypeScript interface (Vite)
+docs/         format, decisions, progress, usability, tutorials
+```
+
+---
 
 ## Build from source
 
-You need [Rust](https://www.rust-lang.org/tools/install) (stable) and [Node.js](https://nodejs.org/) with npm, plus the [system packages Tauri 2 needs](https://tauri.app/start/prerequisites/) on your platform.
+You need [Rust](https://www.rust-lang.org/tools/install) (stable), [Node.js](https://nodejs.org/) with npm, and the [system packages Tauri 2 needs](https://tauri.app/start/prerequisites/) on your platform.
 
 ```sh
 npm --prefix ui install
-npm --prefix ui run tauri dev   # start the app
-./scripts/package.sh            # build the installer for the system you are on
+npm --prefix ui run tauri dev   # run the app
+./scripts/package.sh            # build an installer for the system you are on
 ```
 
 Installers end up in `target/release/bundle/`.
 
-### Checks
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (157 checks).
 
-```sh
-./scripts/check.sh
-```
-
-This runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface.
-
-### The interface in a browser
-
-For looking at the interface without the Tauri shell, the core can run as a small development server:
+**The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 
 ```sh
 cargo run -p mindmap-mcp --features devserver --bin devserver   # terminal 1
 npm --prefix ui run dev                                         # terminal 2
 ```
 
-The screenshots in this README and in the tutorials are made by [scripts/tutorial_shots.py](scripts/tutorial_shots.py) (Python, Playwright); its header says how to run it.
-
-### Layout of the repository
-
-```
-crates/      Rust: document model, commands, undo, layout, notations, file formats, export
-src-tauri/   the Tauri 2 shell: commands, dialogs, window
-ui/          the React interface
-docs/        format description, decisions, progress, tutorials
-```
-
-The file format is described in [docs/FORMAT.md](docs/FORMAT.md) (German).
-
-## Three ways of storing work
-
-- **A single file** (`.mindmap`): one map with all its pictures and recordings. Save with ⌘S.
-- **A project folder**: an ordinary folder with several maps and the Markdown notes that belong to them. The file `.darulee/project.json` makes it a project. Open it with the "Project" button at the lower left or ⌘K → "Open or create a project folder …".
-- **A project file** (`.mindproject`): the packed project folder, for handing over and archiving. Opening it unpacks it into an empty folder.
-
-Unsaved work is backed up automatically, and the app offers to recover it after a crash.
+---
 
 ## Keyboard shortcuts
 
-The symbols are shown as in the app on macOS. On Windows and Linux, Ctrl replaces ⌘.
+On macOS as shown; on Windows and Linux, Ctrl replaces ⌘. Press **?** in the app for the full list.
+
+<details>
+<summary>Show shortcuts</summary>
 
 | Action | Keys |
 |---|---|
@@ -155,39 +294,51 @@ The symbols are shown as in the app on macOS. On Windows and Linux, Ctrl replace
 | Pan the sheet | Space+drag, mouse wheel, middle mouse button |
 | Zoom in / out / 100 % | ⌘+ / ⌘− / ⌘0, ⌘+wheel, pinch |
 | Fit everything | ⇧1 |
+| Next / previous tab | ⌃Tab / ⌃⇧Tab |
+| Next / previous sheet | ⇧⌘] / ⇧⌘[ |
 | Outline / map | ⇧⌘O |
 | Presentation | ⇧⌘P |
 | Overview map | ⇧⌘M |
 | Sidebar | ⌘\ |
-| Next / previous sheet | ⇧⌘] / ⇧⌘[ |
 | Move between toolbar, map and sidebar | F6 |
 | Back to the map, clear selection | Esc |
 | All commands | ⌘K |
 | Search and filter | ⌘F |
 | Quick capture | ⇧⌘K |
-| New document / open or import / save | ⌘N / ⌘O / ⌘S |
+| New / open or import / save | ⌘N / ⌘O / ⌘S |
 | Export | ⌘E |
 | Notes | ⇧⌘N |
 | Help with all shortcuts | ? |
 
-Language and appearance are set through ⌘K → "Language" and "Appearance".
+</details>
 
-## Tutorials
+---
 
-Step by step, with screenshots: [docs/tutorials](docs/tutorials/README.md)
+## Status and limitations
 
-1. [Your first mind map](docs/tutorials/01-first-map.md)
-2. [Notes, tasks and people](docs/tutorials/02-notes-tasks-people.md)
-3. [Format and present](docs/tutorials/03-format-and-present.md)
-4. [BPMN and ArchiMate](docs/tutorials/04-bpmn-and-archimate.md)
-5. [Tables](docs/tutorials/05-tables.md)
-6. [Projects and the notes folder](docs/tutorials/06-projects-and-notes-folder.md)
-7. [Quick capture and the clipboard](docs/tutorials/07-quick-capture-and-clipboard.md)
+The app is in active development. These are the gaps known today, taken from [docs/PROGRESS.md](docs/PROGRESS.md) (section "Nicht geprüft", not verified):
+
+- **Tested mostly in browser engines.** The whole interface is checked automatically in Chromium against the real Rust core, the main workflows also in WebKit, the engine of the macOS app. In the packaged macOS app, file dialogs, export through the save dialog, media playback, drag and drop from Finder and recording have only partly been tried by hand.
+- **Pens and touch screens** have not been tested with real hardware. Pressure handling is verified by calculation and with simulated input; whether the macOS web view reports a graphics tablet's pressure is unknown.
+- **Windows and Linux have not been built.** The release workflow exists but has never run. The macOS package is neither signed nor notarised.
+- **Interchange files were not opened in the reference tools.** BPMN and ArchiMate exports pass round-trip and structure tests, but were not opened in Camunda Modeler, bpmn.io or Archi. The importers for other mind map apps were checked against sample files from other projects, not files from installed apps.
+- **Large maps.** Panning and zooming were measured with 5,000 topics; editing a map of that size has a noticeable delay per change.
+- **Accessibility.** Keyboard operation was not tested with a screen reader.
+- The full list of third-party licence texts has not been generated yet.
+
+---
+
+## Documentation
+
+- **Tutorials**, step by step with screenshots: [docs/tutorials](docs/tutorials/README.md) — your first map, notes, tasks and people, format and present, BPMN and ArchiMate, tables, projects and the notes folder, quick capture and the clipboard.
+- **File format:** [docs/FORMAT.md](docs/FORMAT.md) (German)
+- **Design decisions** and their reasons: [docs/DECISIONS.md](docs/DECISIONS.md) (German)
+- **Usability findings** and how they were addressed: [docs/USABILITY.md](docs/USABILITY.md) (German)
+
+---
 
 ## Licence
 
-D'arulee MindMap is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and government bodies are permitted. Any business or other commercial use requires a separate licence, available on request from the copyright holder (open an issue in this repository).
+D'arulee MindMap is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and public bodies are permitted. Any business or other commercial use needs a separate licence, available on request from the copyright holder — open an issue in this repository.
 
-The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding.
-
-Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
+The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding. Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).

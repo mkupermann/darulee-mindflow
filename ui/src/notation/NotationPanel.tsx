@@ -6,7 +6,7 @@ import type { NotationCatalog } from '../generated/NotationCatalog'
 import type { Problem } from '../generated/Problem'
 import type { Sheet } from '../generated/Sheet'
 import { locale, t } from '../i18n'
-import { labelOf, notationOf, searchText } from './notation'
+import { labelOf, notationOf, searchRank } from './notation'
 
 interface Props {
   sheet: Sheet
@@ -43,7 +43,14 @@ export function NotationPanel({ sheet, catalog, selectedNode, selectedEdge, prob
   const elements = catalog.elements.filter((e) => e.notation === notation)
   const relations = catalog.relations.filter((r) => r.notation === notation)
   const q = filter.trim().toLowerCase()
-  const shown = q ? elements.filter((e) => q.split(/\s+/).every((word) => searchText(e).includes(word))) : elements
+  // Best matches first; groups follow the order of their best element.
+  const shown = q
+    ? elements
+        .map((e, i) => ({ e, i, rank: searchRank(e, q) }))
+        .filter((x): x is { e: ElementInfo; i: number; rank: number } => x.rank !== null)
+        .sort((a, b) => a.rank - b.rank || a.i - b.i)
+        .map((x) => x.e)
+    : elements
   const groups = [...new Set(shown.map((e) => e.group))]
   const node = selectedNode ? sheet.nodes[selectedNode] : undefined
   const edge = selectedEdge ? sheet.edges[selectedEdge] : undefined

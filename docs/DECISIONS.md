@@ -431,3 +431,16 @@ Abschnitte werden über die Überschrift gefunden (Groß-/Kleinschreibung und Sa
 Exporte: `topic:`/`sheet:`/`note:`-Links an Themen erscheinen in Exporten als Adresse; sie sind innerhalb der App gedacht.
 
 Geprüft in WebKit und Chromium (21 Prüfungen: Reiterleiste, Wechsel per Klick und ⌃Tab, Notiz-Reiter öffnen und schließen, gemerkt nach Neuladen, Sprung zum Abschnitt, Thema aus Notiz verlinken und öffnen, Abschnitt an Thema verlinken und öffnen, Rückverweis, Verknüpfung kopieren).
+
+## 2026-12-03 – Englische README mit Bildern und Clips; vier Fehler, die dabei auffielen
+Wunsch des Auftraggebers: eine englische README mit allen Funktionen, Videos und Grafiken auf hohem Niveau.
+- Alle Bilder und Clips macht `scripts/readme_media.py`, indem es die echte Oberfläche gegen den echten Kern bedient (wie `scripts/tutorial_shots.py`). Clips werden als GIF (auf GitHub sofort sichtbar) und MP4 (volle Qualität) abgelegt, `docs/readme/`. Ein eingeblendeter Mauszeiger und die gedrückten Tasten machen die Clips verständlich; der Testbrowser zeigt beides sonst nicht.
+- Das Architekturbild ist eine ArchiMate-Schichtensicht, in der App selbst gezeichnet (nach der Vorgabe TOGAF/ArchiMate für Architekturdiagramme).
+- Das Startbild gibt es hell und dunkel; GitHub zeigt je nach Einstellung des Lesers das passende (`<picture>`).
+- Die deutsche README wurde nicht neu geschrieben.
+
+Beim Aufnehmen gefundene und behobene Fehler:
+- **Äste flackerten bei jeder Änderung.** Die Gleit-Animation (Linien kurz aus- und an der neuen Stelle wieder einblenden) lief bei jeder neuen Dokumentfassung, auch wenn sich kein Thema bewegte (ein Strich, ein Format). Jetzt nur, wenn sich die Lage von Themen ändert. Geprüft Bild für Bild: Strich verschieben gleitet nicht, Thema anlegen gleitet.
+- **⌘L auf BPMN- und ArchiMate-Blättern** legte Verbindungen ohne Beziehungstyp an (gestrichelt, keine Sequenzflüsse). Jetzt derselbe Standardtyp wie beim Ziehen vom Ankerpunkt.
+- **Palettensuche:** „End event“ zeigte zuerst die Zwischenereignisse, weil deren deutscher Name „eintretend“ das Wort „end“ enthält. Treffer werden jetzt gewichtet: Name gleich Suche, Name beginnt mit Suche, enthält Suche, Wörter irgendwo. Test in `ui/src/notation/notation.test.ts`.
+- **Aufgabenliste:** Titel, Status und Datum klebten ohne Abstand aneinander („BudgetIn progress12/12/2026“), weil eine spätere Regel `display: inline-block` setzte. Jetzt `inline-flex` mit Abstand; die Datumsangaben erledigter Aufgaben bleiben weiterhin undurchgestrichen.
