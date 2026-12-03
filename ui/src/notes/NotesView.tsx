@@ -4,7 +4,9 @@ import type { Document } from '../generated/Document'
 import type { NoteHit } from '../generated/NoteHit'
 import type { NoteInfo } from '../generated/NoteInfo'
 import { t } from '../i18n'
-import { Markdown } from '../knowledge/Markdown'
+import { EditablePreview } from './EditablePreview'
+import { Splitter } from './Splitter'
+import { DEFAULT_LAYOUT, parseLayout, type NotesLayout } from './editing'
 import { dailyName, leafName, linkAtCaret, suggest, vault, type NoteContent } from './vault'
 import { headingKey, markdownLink, parsePlace, sheetUrl, topicUrl } from '../knowledge/places'
 
@@ -46,6 +48,25 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
   const [renaming, setRenaming] = useState<string | null>(null)
   const [complete, setComplete] = useState<{ start: number; items: Suggestion[]; index: number } | null>(null)
   const readRef = useRef<HTMLDivElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
+  // Widths of the panes and what is shown, remembered between sessions.
+  const [layout, setLayoutState] = useState<NotesLayout>(() => {
+    try {
+      return parseLayout(localStorage.getItem('notes.layout'))
+    } catch {
+      return DEFAULT_LAYOUT
+    }
+  })
+  const setLayout = (change: Partial<NotesLayout>) =>
+    setLayoutState((old) => {
+      const next = { ...old, ...change }
+      try {
+        localStorage.setItem('notes.layout', JSON.stringify(next))
+      } catch {
+        // Without storage the layout lasts for this session.
+      }
+      return next
+    })
   const editor = useRef<HTMLTextAreaElement>(null)
   const draftRef = useRef({ name: null as string | null, text: '', dirty: false })
 
@@ -237,7 +258,7 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
 
   return (
     <div className="notes-view" onKeyDown={(e) => e.stopPropagation()}>
-      <aside className="notes-list">
+      <aside className="notes-list" style={{ width: layout.list }}>
         <header>
           <input placeholder={t('notes.filter')} aria-label={t('notes.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
           <button className="mini" onClick={create} title={t('notes.new')}>
@@ -263,6 +284,16 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
           {path}
         </footer>
       </aside>
+      <Splitter
+        value={layout.list}
+        min={160}
+        max={480}
+        step={16}
+        fromDrag={(start, dx) => start + dx}
+        onChange={(list) => setLayout({ list })}
+        onReset={() => setLayout({ list: DEFAULT_LAYOUT.list })}
+        label={t('notes.resizeList')}
+      />
 
       {note ? (
         <section className="note-pane">
@@ -299,6 +330,13 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
               {!note.exists && saved ? t('notes.notYet') : saved ? t('save.saved') : t('save.saving')}
             </span>
             <span className="spacer" />
+            <div className="segmented note-modes" role="group" aria-label={t('notes.modeLabel')}>
+              {(['text', 'both', 'preview'] as const).map((m) => (
+                <button key={m} type="button" className={layout.mode === m ? 'on' : ''} aria-pressed={layout.mode === m} onClick={() => setLayout({ mode: m })}>
+                  {t(`notes.mode.${m}`)}
+                </button>
+              ))}
+            </div>
             <button className="mini" onClick={() => setRenaming(note.name)}>
               {t('notes.rename')}
             </button>
@@ -322,8 +360,8 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
               {t('notes.toMap')}
             </button>
           </header>
-          <div className="note-body">
-            <div className="note-edit">
+          <div className={`note-body mode-${layout.mode}`} ref={bodyRef} style={{ ['--split' as string]: `${layout.split * 100}%` }}>
+            <div className="note-edit" hidden={layout.mode === 'preview'}>
               <textarea
                 ref={editor}
                 aria-label={t('notes.text')}
@@ -358,8 +396,20 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
                 </ul>
               )}
             </div>
-            <div className="note-read" ref={readRef}>
-              {draft.trim() ? <Markdown source={draft} onLink={follow} /> : <p className="muted">{t('notes.previewEmpty')}</p>}
+            {layout.mode === 'both' && (
+              <Splitter
+                value={layout.split}
+                min={0.2}
+                max={0.8}
+                step={0.05}
+                fromDrag={(start, dx) => start + dx / Math.max(1, bodyRef.current?.clientWidth ?? 1)}
+                onChange={(split) => setLayout({ split })}
+                onReset={() => setLayout({ split: DEFAULT_LAYOUT.split })}
+                label={t('notes.resizeSplit')}
+              />
+            )}
+            <div className="note-read" ref={readRef} hidden={layout.mode === 'text'}>
+              <EditablePreview source={draft} onChange={(text) => edit(text, 0)} onLink={follow} t={t} />
               {missing.length > 0 && (
                 <p className="muted small">
                   {t('notes.missing')} {missing.map((m) => `[[${m}]]`).join(', ')}

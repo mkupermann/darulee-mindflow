@@ -938,5 +938,15 @@
   "link.missing": "The target of this link no longer exists.",
   "menu.newMarkdown": "Add new Markdown note",
   "notes.folderSuffix": "Notes",
-  "notes.folderCreated": "Notes folder created next to the map"
+  "notes.folderCreated": "Notes folder created next to the map",
+  "notes.editPart": "Edit this part (Esc or ⌘↵ ends)",
+  "notes.clickToEdit": "Click to edit",
+  "notes.continue": "+ Continue writing",
+  "notes.startWriting": "Click here and start writing",
+  "notes.modeLabel": "Note view",
+  "notes.mode.text": "Text",
+  "notes.mode.both": "Both",
+  "notes.mode.preview": "Preview",
+  "notes.resizeList": "Resize the list of notes (drag or ← →, double-click resets)",
+  "notes.resizeSplit": "Resize text and preview (drag or ← →, double-click resets)"
 }

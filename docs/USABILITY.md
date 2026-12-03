@@ -83,6 +83,13 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Palettensuche „End event“ zeigt zuerst Zwischenereignisse | 2 Übereinstimmung mit der Welt | 2 | behoben |
 | Aufgabenliste: Titel, Status und Datum ohne Abstand | 8 Ästhetik | 2 | behoben |
 
+## Notizansicht (03.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Vorschau der Notiz nicht bearbeitbar (Meldung des Auftraggebers) | 7 Flexibilität, 3 Kontrolle | 3 | behoben: blockweise Bearbeitung, Kästchen abhakbar |
+| Breite von Liste, Text und Vorschau fest (Meldung des Auftraggebers) | 7 Flexibilität | 2 | behoben: verschiebbare Linien, Ansicht Text/Beides/Vorschau |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

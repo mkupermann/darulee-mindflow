@@ -938,5 +938,15 @@
   "link.missing": "Das Ziel dieser Verknüpfung gibt es nicht mehr.",
   "menu.newMarkdown": "Neue Markdown-Notiz hinzufügen",
   "notes.folderSuffix": "Notizen",
-  "notes.folderCreated": "Notizordner neben der Karte angelegt"
+  "notes.folderCreated": "Notizordner neben der Karte angelegt",
+  "notes.editPart": "Abschnitt bearbeiten (Esc oder ⌘↵ beendet)",
+  "notes.clickToEdit": "Klicken zum Bearbeiten",
+  "notes.continue": "+ Weiterschreiben",
+  "notes.startWriting": "Hier klicken und losschreiben",
+  "notes.modeLabel": "Ansicht der Notiz",
+  "notes.mode.text": "Text",
+  "notes.mode.both": "Beides",
+  "notes.mode.preview": "Vorschau",
+  "notes.resizeList": "Breite der Notizliste ändern (ziehen oder ← →, Doppelklick setzt zurück)",
+  "notes.resizeSplit": "Breite von Text und Vorschau ändern (ziehen oder ← →, Doppelklick setzt zurück)"
 }

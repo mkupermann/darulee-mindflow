@@ -452,3 +452,10 @@ Wunsch des Auftraggebers: Rechtsklick auf Knoten oder Ast, „Neue Markdown hinz
 - **Verbindung.** Ohne eigene Notizdatei wird die neue Datei die Notiz des Themas (`note_ref`, die Notiz am Thema wandert hinein, wie bei „Als Datei“). Hat das Thema schon eine, bekommt es einen Link (`note:Name`). Name aus dem Titel; ist er vergeben, mit Nummer.
 - Die Notiz öffnet sich in einem eigenen Reiter. Rückgängig nimmt die Verbindung zurück; die Datei bleibt (Dateien werden durch Rückgängig nicht gelöscht).
 Geprüft in WebKit und Chromium (gespeicherte Karte ohne Notizordner, zweite Notiz am selben Thema, Rückgängig). Nicht eigens geprüft: Projektordner (derselbe Weg über den offenen Notizordner).
+
+## 2026-12-03 – Notizen: in der Vorschau bearbeiten, Bereiche verschiebbar
+Meldung des Auftraggebers: In der Notizansicht lässt sich rechts (Vorschau) nicht bearbeiten, und die Breite der Bereiche soll sich mit den senkrechten Linien verschieben lassen.
+- **Bearbeiten in der Vorschau, blockweise.** Ein Klick auf eine Überschrift, einen Absatz oder eine Liste öffnet genau diese Zeilen als Markdown an Ort und Stelle; was man tippt, steht sofort auch links und wird wie gewohnt gespeichert. Esc oder ⌘↵ beendet. Kontrollkästchen lassen sich in der Vorschau abhaken (schreibt `[x]`/`[ ]`). „+ Weiterschreiben“ hängt einen Absatz an. Bewusst kein WYSIWYG-Editor, der HTML zurück in Markdown übersetzt: Das verändert erfahrungsgemäß Formatierung und Leerzeilen; so bleibt die Datei genau so, wie sie geschrieben wurde (auch für Obsidian).
+- **Verschiebbare Trennlinien** zwischen Notizliste und Notiz sowie zwischen Text und Vorschau, mit Maus, Pfeiltasten (wenn die Linie den Fokus hat) und Doppelklick zum Zurücksetzen. Dazu „Text / Beides / Vorschau“. Breiten und Ansicht werden gemerkt.
+- Der Parser kennt jetzt die Quellzeilen jedes Blocks (`parseLocated`); die bisherige Ausgabe von `parseBlocks` ist unverändert.
+Geprüft in WebKit und Chromium (12 Prüfungen: Absatz öffnen, live links, Speichern, Kästchen, Weiterschreiben, beide Linien ziehen, Pfeiltasten, Ansichten, Breiten gemerkt).

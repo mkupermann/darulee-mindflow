@@ -1,41 +1,54 @@
 import { headingKey } from './places'
 import type { ReactNode } from 'react'
 
-type Block =
+export type Block =
   | { kind: 'h'; level: number; text: string }
   | { kind: 'p'; text: string }
   | { kind: 'ul' | 'ol'; items: { text: string; checked: boolean | null }[] }
 
-export function parseBlocks(source: string): Block[] {
-  const blocks: Block[] = []
+/** A block with the lines of the source it comes from (`to` excluded) and, for lists, the line of each item. */
+export type LocatedBlock = { block: Block; from: number; to: number; itemLines: number[] }
+
+export function parseLocated(source: string): LocatedBlock[] {
+  const out: LocatedBlock[] = []
   let para: string[] = []
-  const flush = () => {
-    if (para.length) blocks.push({ kind: 'p', text: para.join(' ') })
+  let paraFrom = 0
+  const flush = (at: number) => {
+    if (para.length) out.push({ block: { kind: 'p', text: para.join(' ') }, from: paraFrom, to: at, itemLines: [] })
     para = []
   }
-  for (const raw of source.replace(/\r\n?/g, '\n').split('\n')) {
+  const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  lines.forEach((raw, i) => {
     const line = raw.trimEnd()
     const h = /^(#{1,3})\s+(.*)$/.exec(line)
     const ul = /^\s*[-*]\s+(?:\[( |x|X)\]\s+)?(.*)$/.exec(line)
     const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line)
     if (!line.trim()) {
-      flush()
+      flush(i)
     } else if (h) {
-      flush()
-      blocks.push({ kind: 'h', level: h[1].length, text: h[2] })
+      flush(i)
+      out.push({ block: { kind: 'h', level: h[1].length, text: h[2] }, from: i, to: i + 1, itemLines: [] })
     } else if (ul || ol) {
-      flush()
+      flush(i)
       const kind = ul ? 'ul' : 'ol'
       const item = ul ? { text: ul[2], checked: ul[1] === undefined ? null : ul[1] !== ' ' } : { text: ol![1], checked: null }
-      const last = blocks[blocks.length - 1]
-      if (last && last.kind === kind) last.items.push(item)
-      else blocks.push({ kind, items: [item] })
+      const last = out[out.length - 1]
+      if (last && last.block.kind === kind && last.to === i) {
+        last.block.items.push(item)
+        last.itemLines.push(i)
+        last.to = i + 1
+      } else out.push({ block: { kind, items: [item] }, from: i, to: i + 1, itemLines: [i] })
     } else {
+      if (!para.length) paraFrom = i
       para.push(line.trim())
     }
-  }
-  flush()
-  return blocks
+  })
+  flush(lines.length)
+  return out
+}
+
+export function parseBlocks(source: string): Block[] {
+  return parseLocated(source).map((b) => b.block)
 }
 
 // Web, e-mail, and places inside the app (topics, sheets, notes and their sections).
@@ -100,7 +113,12 @@ export function renderInline(text: string, onLink?: (url: string) => void, key =
 }
 
 export function renderBlocks(source: string, onLink?: (url: string) => void): ReactNode[] {
-  return parseBlocks(source).map((b, i) => {
+  return parseBlocks(source).map((b, i) => renderBlock(b, i, onLink))
+}
+
+/** One block; `onCheck` makes the boxes of a check list clickable (item index). */
+export function renderBlock(b: Block, i: number, onLink?: (url: string) => void, onCheck?: (item: number) => void): ReactNode {
+  {
     if (b.kind === 'h') {
       const Tag = (['h3', 'h4', 'h5'] as const)[b.level - 1]
       // A link to `note:Name#Heading` finds the section by this key.
@@ -116,11 +134,16 @@ export function renderBlocks(source: string, onLink?: (url: string) => void): Re
       <List key={i}>
         {b.items.map((item, j) => (
           <li key={j} className={item.checked === null ? undefined : 'check'}>
-            {item.checked !== null && <input type="checkbox" checked={item.checked} readOnly tabIndex={-1} />}
+            {item.checked !== null &&
+              (onCheck ? (
+                <input type="checkbox" checked={item.checked} onChange={() => onCheck(j)} onClick={(e) => e.stopPropagation()} aria-label={item.text} />
+              ) : (
+                <input type="checkbox" checked={item.checked} readOnly tabIndex={-1} />
+              ))}
             {renderInline(item.text, onLink, `b${i}l${j}`)}
           </li>
         ))}
       </List>
     )
-  })
+  }
 }

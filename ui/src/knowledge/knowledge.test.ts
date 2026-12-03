@@ -131,3 +131,17 @@ describe('people responsible for topics and branches', () => {
     expect(responsibleFor(sheet, 'b')).toEqual({ owners: [], from: null })
   })
 })
+
+describe('markdown blocks know their lines', () => {
+  it('paragraphs, headings and lists with their source lines', async () => {
+    const { parseLocated } = await import('./markdownRender')
+    const located = parseLocated('# Titel\nZeile eins\nZeile zwei\n\n- [x] fertig\n- [ ] offen\n\nSchluss')
+    expect(located.map((b) => [b.block.kind, b.from, b.to])).toEqual([
+      ['h', 0, 1],
+      ['p', 1, 3],
+      ['ul', 4, 6],
+      ['p', 7, 8],
+    ])
+    expect(located[2].itemLines).toEqual([4, 5])
+  })
+})
