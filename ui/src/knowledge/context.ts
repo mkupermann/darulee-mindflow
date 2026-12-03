@@ -20,6 +20,10 @@ export interface KnowledgeCtx {
   showPeople?: () => void
   /** Maps of the open project (relative paths), to link to. */
   projectMaps?: string[]
+  /** Names of the notes in the note folder, to link to. */
+  notes?: string[]
+  /** Headings of a note, to link to one of its sections. */
+  noteHeadings?: (name: string) => Promise<string[]>
 }
 
 /** Where a node lives, across all sheets. */

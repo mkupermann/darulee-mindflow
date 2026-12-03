@@ -38,6 +38,9 @@ import { finishPages } from './export/pages'
 import type { Study } from './generated/Study'
 import type { StudyCard } from './generated/StudyCard'
 import { NotesView } from './notes/NotesView'
+import { TabBar } from './tabs/TabBar'
+import { afterClosing, parseNoteTabs, stepTab, tabKey, tabsFor, withNote, type Tab } from './tabs/tabs'
+import { headingsOf, markdownLink, parsePlace, sheetUrl, topicUrl } from './knowledge/places'
 import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing } from './notes/vault'
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
@@ -170,6 +173,10 @@ export default function App() {
   const [vault, setVault] = useState<VaultListing>({ path: null, notes: [] })
   const [notesOpen, setNotesOpen] = useState(false)
   const [currentNote, setCurrentNote] = useState<string | null>(null)
+  /** Section of the current note a link asked for. */
+  const [noteAnchor, setNoteAnchor] = useState<string | null>(null)
+  /** Notes open as tabs, for the document in hand (remembered per file). */
+  const [noteTabs, setNoteTabs] = useState<string[]>([])
   const [welcome, setWelcome] = useState(() => localStorage.getItem('welcome') !== 'done')
   const closeWelcome = () => {
     localStorage.setItem('welcome', 'done')
@@ -1506,9 +1513,71 @@ export default function App() {
     }
   }
 
-  /** Shows the notes, on one note if given; asks for the folder the first time. */
-  const openNotes = async (name?: string) => {
+  // ----- tabs: every sheet and the notes opened -----
+
+  /** Where the note tabs of the document in hand are remembered. */
+  const tabsStore = `tabs.notes:${doc?.path ?? 'untitled'}`
+  useEffect(() => {
+    try {
+      setNoteTabs(parseNoteTabs(localStorage.getItem(tabsStore)))
+    } catch {
+      setNoteTabs([])
+    }
+  }, [tabsStore])
+  useEffect(() => {
+    try {
+      localStorage.setItem(tabsStore, JSON.stringify(noteTabs))
+    } catch {
+      // Without storage the tabs last for this session.
+    }
+  }, [tabsStore, noteTabs])
+  // A note that is shown gets a tab.
+  useEffect(() => {
+    if (notesOpen && currentNote) setNoteTabs((list) => withNote(list, currentNote))
+  }, [notesOpen, currentNote])
+  // Tabs of notes that were deleted go too. Without a folder (not yet
+  // reopened at start, or closed) the tabs are only hidden, not forgotten.
+  useEffect(() => {
+    if (!vault.path) return
+    const names = new Set(vault.notes.map((n) => n.name))
+    setNoteTabs((list) => (list.every((n) => names.has(n)) ? list : list.filter((n) => names.has(n))))
+  }, [vault])
+  const tabs: Tab[] = doc ? tabsFor(doc.document.sheets, vault.path ? noteTabs : []) : []
+  const activeTab = notesOpen && currentNote ? tabKey({ kind: 'note', id: currentNote }) : sheet ? tabKey({ kind: 'sheet', id: sheet.id }) : null
+  const pickTab = (tab: Tab) => {
+    if (tab.kind === 'note') return void openNotes(tab.id)
+    setNotesOpen(false)
+    setView('map')
+    if (tab.id !== sheet?.id) {
+      setFitPending(true)
+      setSheetId(tab.id)
+      setSelection(EMPTY_SELECTION)
+    }
+  }
+  const closeTab = (tab: Tab) => {
+    if (tab.kind !== 'note') return
+    const key = tabKey(tab)
+    const next = key === activeTab ? afterClosing(tabs, key) : null
+    setNoteTabs((list) => list.filter((n) => n !== tab.id))
+    if (next) pickTab(next)
+    else if (key === activeTab) setNotesOpen(false)
+  }
+  const stepTabs = (step: number) => {
+    const next = stepTab(tabs, activeTab, step)
+    if (next) pickTab(next)
+  }
+  /** Puts a Markdown link on the clipboard, to paste into a note. */
+  const copyLink = (link: string) => {
+    navigator.clipboard?.writeText(link).then(
+      () => toast(t('link.copied')),
+      () => warn(t('error.generic'), link),
+    )
+  }
+
+  /** Shows the notes, on one note if given (and one of its sections); asks for the folder the first time. */
+  const openNotes = async (name?: string, heading: string | null = null) => {
     if (name !== undefined) setCurrentNote(name)
+    setNoteAnchor(heading)
     // Without a folder the notes view explains what it is and offers to choose one.
     if (vault.path) await refreshVault()
     setNotesOpen(true)
@@ -1554,7 +1623,20 @@ export default function App() {
   }
 
   const openUrl = (url: string) => {
-    if (url.startsWith('note:')) return void openNotes(url.slice(5))
+    // Places inside the app: topics, sheets, notes and their sections.
+    const place = parsePlace(url)
+    if (place?.kind === 'note') return void openNotes(place.name, place.heading)
+    if (place?.kind === 'topic' || place?.kind === 'sheet') {
+      const target = doc?.document.sheets.find((s) => s.id === place.sheet)
+      if (!target || (place.kind === 'topic' && !target.nodes[place.node])) return warn(t('link.missing'))
+      setNotesOpen(false)
+      setView('map')
+      if (place.kind === 'topic') return goTo(place.sheet, place.node)
+      setFitPending(true)
+      setSheetId(place.sheet)
+      setSelection(EMPTY_SELECTION)
+      return
+    }
     if (url.startsWith('map:')) return void (project ? openProjectMap(url.slice(4)) : warn(t('project.linkNeedsProject')))
     if (isTauri) import('@tauri-apps/plugin-opener').then(({ openUrl: open }) => open(url)).catch((e) => report(e))
     else window.open(url, '_blank', 'noopener')
@@ -1769,6 +1851,7 @@ export default function App() {
       { label: t('menu.attach'), icon: 'paperclip', run: () => openDetails(node, 'attach') },
       ...(n?.size && !n.kind ? [{ label: t('menu.autoSize'), run: () => void exec({ type: 'set_node_size', sheet: sheet!.id, node, size: null }) }] : []),
       { label: t('menu.addLink'), icon: 'link', run: () => openDetails(node, 'links') },
+      { label: t('menu.copyLink'), run: () => sheet && n && copyLink(markdownLink(n.text.split('\n')[0], topicUrl(sheet.id, node))) },
       { label: t('menu.tags'), icon: 'tag', run: () => openDetails(node, 'tags') },
       {
         label: n?.table ? t('table.edit') : t('table.add'),
@@ -1993,6 +2076,11 @@ export default function App() {
         e.preventDefault()
         return stepSheet(e.code === 'BracketRight' ? 1 : -1)
       }
+      // ⌃Tab and ⌃⇧Tab move through the tabs (sheets and open notes), as in browsers.
+      if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab') {
+        e.preventDefault()
+        return stepTabs(e.shiftKey ? -1 : 1)
+      }
       if (e.ctrlKey && (e.key === 'PageDown' || e.key === 'PageUp')) {
         e.preventDefault()
         return stepSheet(e.key === 'PageDown' ? 1 : -1)
@@ -2153,7 +2241,17 @@ export default function App() {
     return <div className="fatal">{t('app.loading')}</div>
   }
 
-  const knowledge: KnowledgeCtx = { doc: doc.document, sheet, exec, update, goTo, openUrl, linkNote: linkTopicToNote, hasVault: !!vault.path, projectMaps: project?.maps.filter((m) => !doc.path || !doc.path.replace(/\\/g, '/').endsWith(`/${m}`)), showPeople: () => (setPanelOpen(true), setSideTab('people')) }
+  const knowledge: KnowledgeCtx = {
+    doc: doc.document,
+    sheet,
+    exec,
+    update,
+    goTo,
+    openUrl,
+    linkNote: linkTopicToNote,
+    hasVault: !!vault.path,
+    notes: vault.path ? vault.notes.map((n) => n.name) : undefined,
+    noteHeadings: async (name: string) => headingsOf((await vaultApi.read(name)).content).map((h) => h.text), projectMaps: project?.maps.filter((m) => !doc.path || !doc.path.replace(/\\/g, '/').endsWith(`/${m}`)), showPeople: () => (setPanelOpen(true), setSideTab('people')) }
 
   const plain = (key: MessageKey) => t(key).replace(/ \(.*\)$/, '').replace(/ …$/, '')
   const actions: Action[] = [
@@ -2212,6 +2310,9 @@ export default function App() {
     },
     { id: 'autosave', label: autosaveFile ? t('autosave.turnOff') : t('autosave.turnOn'), keywords: 'autosave speichern automatisch', run: () => setAutosaveFile(!autosaveFile) },
     ...ALIGN_MODES.map((m) => ({ id: `arrange-${m}`, label: t(`arrange.${m}`), keywords: 'ausrichten verteilen align distribute', disabled: !canArrange || (m.startsWith('distribute') && selection.nodes.length < 3), run: () => arrangeSelection(m) })),
+    { id: 'tab-next', label: t('tabs.next'), shortcut: '⌃⇥', keywords: 'reiter tab nächster blatt notiz next', run: () => stepTabs(1) },
+    { id: 'tab-prev', label: t('tabs.prev'), shortcut: '⌃⇧⇥', keywords: 'reiter tab vorheriger blatt notiz previous', run: () => stepTabs(-1) },
+    { id: 'tab-close', label: t('tabs.closeCurrent'), disabled: !(notesOpen && currentNote), keywords: 'reiter tab schließen notiz close', run: () => currentNote && closeTab({ kind: 'note', id: currentNote, name: currentNote }) },
     { id: 'notes', label: t('notes.open'), shortcut: '⌘⇧N', keywords: 'notizen vault obsidian markdown ordner notes', run: () => openNotes() },
     { id: 'notes-daily', label: t('notes.daily'), keywords: 'tagesnotiz daily journal heute', run: () => openNotes(dailyName(new Date(), t('notes.dailyFolder'))) },
     { id: 'notes-folder', label: t('notes.chooseFolder'), keywords: 'notizordner vault wechseln', run: () => chooseVault() },
@@ -2487,17 +2588,30 @@ export default function App() {
         <SearchBar ref={searchRef} doc={doc.document} query={query} onQuery={setQuery} mode={filterMode} onMode={setFilterMode} hits={hits} onGo={(h) => goTo(h.sheet, h.node)} />
       </header>
 
+      {tabs.length > 1 && <TabBar tabs={tabs} active={activeTab} onPick={pickTab} onClose={closeTab} t={t} />}
       <div className="workspace">
       {notesOpen && vault.path && (
         <NotesView
           path={vault.path}
           notes={vault.notes}
           current={currentNote}
-          onOpen={setCurrentNote}
+          onOpen={(name) => {
+            setCurrentNote(name)
+            setNoteAnchor(null)
+          }}
+          anchor={noteAnchor}
+          onOpenSection={(name, heading) => {
+            setCurrentNote(name)
+            setNoteAnchor(heading)
+          }}
           onChanged={refreshVault}
           document={doc.document}
           onGoToTopic={(s, n) => (setNotesOpen(false), goTo(s, n))}
-          onRename={async (name, to) => !!(await apply(() => api.call<DocState>('vault_rename', { name, to })))}
+          onRename={async (name, to) => {
+            const ok = !!(await apply(() => api.call<DocState>('vault_rename', { name, to })))
+            if (ok) setNoteTabs((list) => list.map((n) => (n === name ? to : n)))
+            return ok
+          }}
           onMap={async (name) => {
             const next = await apply(() => api.call<DocState>('vault_map', { name }))
             const made = next?.document.sheets[next.document.sheets.length - 1]
@@ -3056,6 +3170,16 @@ export default function App() {
             </button>
             <button role="menuitem" onClick={() => (moveSheet(sheetMenu.id, 1), setSheetMenu(null))}>
               {t('sheet.moveRight')}
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                const s = doc.document.sheets.find((x) => x.id === sheetMenu.id)
+                if (s) copyLink(markdownLink(s.name, sheetUrl(s.id)))
+                setSheetMenu(null)
+              }}
+            >
+              {t('sheet.copyLink')}
             </button>
             <button role="menuitem" disabled={doc.document.sheets.length < 2} onClick={() => (removeSheet(sheetMenu.id), setSheetMenu(null))}>
               {t('sheet.delete')}

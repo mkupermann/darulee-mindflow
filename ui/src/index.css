@@ -3951,3 +3951,130 @@ button.layer-name {
   user-select: none;
   -webkit-user-select: none;
 }
+
+/* ---------- Tabs: sheets and open notes ---------- */
+
+.app:has(> .tabbar) {
+  grid-template-rows: auto auto 1fr auto;
+}
+
+.tabbar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  min-width: 0;
+  padding: 4px 8px 0;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg);
+  scrollbar-width: thin;
+}
+
+.tabbar .tab {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  min-width: 0;
+  max-width: 220px;
+  margin-bottom: -1px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 8px 8px 0 0;
+  color: var(--muted);
+}
+
+.tabbar .tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.tabbar .tab.on {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--fg);
+}
+
+.tabbar .tab > button[role='tab'] {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px 10px 7px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.tabbar .tab.on > button[role='tab'] {
+  font-weight: 600;
+}
+
+.tabbar .tab-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tabbar .tab.note .tab-name {
+  font-style: italic;
+}
+
+.tabbar .tab-close {
+  width: 20px;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.tabbar .tab-close:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+/* Links to topics, sheets and notes inside notes */
+.markdown a.placelink {
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--selection) 10%, transparent);
+  text-decoration: none;
+}
+
+.markdown a.placelink:hover {
+  text-decoration: underline;
+}
+
+.markdown [data-heading].flash {
+  animation: heading-flash 1.6s ease-out;
+}
+
+@keyframes heading-flash {
+  0%,
+  40% {
+    background: color-mix(in srgb, var(--selection) 22%, transparent);
+  }
+  100% {
+    background: transparent;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .markdown [data-heading].flash {
+    animation: none;
+    outline: 2px solid var(--selection);
+  }
+}
+
+.note-complete li.topic small,
+.note-complete li.sheet small {
+  color: var(--selection);
+}

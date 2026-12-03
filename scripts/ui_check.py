@@ -608,7 +608,7 @@ def knowledge_scenario(page, errors):
     # Links: web address and topic.
     page.get_by_label("Webadresse oder E-Mail").fill("example.com")
     page.keyboard.press("Enter")
-    page.get_by_label("Mit Thema verknüpfen: suchen …").fill("budg")
+    page.get_by_label("Mit Thema, Blatt oder Notiz verknüpfen: suchen …").fill("budg")
     page.locator(".candidates button").first.click()
     page.wait_for_timeout(300)
     links = nodes()["Konzept"]["links"]

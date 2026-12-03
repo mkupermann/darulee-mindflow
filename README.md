@@ -25,6 +25,8 @@ There are no releases yet. To use the app, [build it from source](#build-from-so
 - Drag a topic onto another one to move it there. Copy, cut, paste and duplicate whole branches.
 - Search (⌘F) over titles, notes, tags and table cells, with filters such as `#tag`, `@name`, `owner:name`, `is:open`, `due:week`. Topics that do not match can be dimmed or hidden.
 - Outline view (⇧⌘O) as a second view of the same data.
+- Tabs under the toolbar for every sheet and every open note; ⌃Tab moves through them.
+- Links between maps and notes in both directions: a note links to a topic or sheet (type `[[` or paste a copied link), a topic links to a note or one of its sections; backlinks show both.
 - Connections between any two topics, frames around groups, several sheets per document.
 
 **Present**

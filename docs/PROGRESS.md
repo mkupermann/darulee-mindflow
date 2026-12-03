@@ -160,6 +160,10 @@
 ### Bilder und Dateien auf der Fläche (2026-12-03)
 - Themen mit Bild lassen sich am Bild ziehen; Themen mit Bild oder Datei haben einen Griff zum Ändern der Größe, das Bild wächst mit.
 
+### Reiter und Verknüpfungen (2026-12-03)
+- Reiterleiste für Blätter und geöffnete Notizen, ⌃Tab/⌃⇧Tab, Notiz-Reiter schließen und merken.
+- Notizen verlinken Themen und Blätter (`[[` schlägt sie vor, „Verknüpfung kopieren“); Themen verlinken Notizen und deren Abschnitte; Sprung zum Abschnitt; Rückverweise.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

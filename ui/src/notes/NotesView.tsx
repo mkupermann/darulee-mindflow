@@ -6,6 +6,7 @@ import type { NoteInfo } from '../generated/NoteInfo'
 import { t } from '../i18n'
 import { Markdown } from '../knowledge/Markdown'
 import { dailyName, leafName, linkAtCaret, suggest, vault, type NoteContent } from './vault'
+import { headingKey, markdownLink, parsePlace, sheetUrl, topicUrl } from '../knowledge/places'
 
 interface Props {
   path: string
@@ -23,10 +24,17 @@ interface Props {
   onOpenUrl: (url: string) => void
   onError: (e: unknown) => void
   onClose: () => void
+  /** Section of the current note to show (its heading). */
+  anchor?: string | null
+  /** A link to a section of a note: `onOpen` with the heading. */
+  onOpenSection?: (name: string, heading: string) => void
 }
 
+/** A suggestion while typing `[[`: a note, or a topic or sheet of the open document. */
+type Suggestion = { key: string; label: string; sub: string; kind: 'note' | 'topic' | 'sheet'; note?: string; url?: string }
+
 /** The note folder: list on the left, Markdown editor and preview, links back to the note. */
-export function NotesView({ path, notes, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose }: Props) {
+export function NotesView({ path, notes, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection }: Props) {
   const [filter, setFilter] = useState('')
   const [foundHits, setHits] = useState<NoteHit[] | null>(null)
   const [loaded, setNote] = useState<NoteContent | null>(null)
@@ -36,7 +44,8 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
   const [draft, setDraft] = useState('')
   const [saved, setSaved] = useState(true)
   const [renaming, setRenaming] = useState<string | null>(null)
-  const [complete, setComplete] = useState<{ start: number; items: string[]; index: number } | null>(null)
+  const [complete, setComplete] = useState<{ start: number; items: Suggestion[]; index: number } | null>(null)
+  const readRef = useRef<HTMLDivElement>(null)
   const editor = useRef<HTMLTextAreaElement>(null)
   const draftRef = useRef({ name: null as string | null, text: '', dirty: false })
 
@@ -113,13 +122,32 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
     setSaved(false)
     draftRef.current = { name: note?.name ?? current, text, dirty: true }
     const link = linkAtCaret(text, caret)
-    const items = link ? suggest(notes, link.query).filter((n) => n !== note?.name) : []
+    const noteItems: Suggestion[] = link
+      ? suggest(notes, link.query)
+          .filter((n) => n !== note?.name)
+          .map((n) => ({ key: `n:${n}`, label: leafName(n), sub: n.includes('/') ? n.slice(0, n.lastIndexOf('/')) : '', kind: 'note', note: n }))
+      : []
+    // Topics and sheets of the open document join once two letters are typed.
+    const q = link ? link.query.trim().toLowerCase() : ''
+    const places: Suggestion[] = []
+    if (q.length >= 2) {
+      for (const s of doc.sheets) {
+        if (s.name.toLowerCase().includes(q)) places.push({ key: `s:${s.id}`, label: s.name, sub: t('notes.sheet'), kind: 'sheet', url: sheetUrl(s.id) })
+        for (const n of Object.values(s.nodes)) {
+          const text = n.text.split('\n')[0]
+          if (text.toLowerCase().includes(q)) places.push({ key: `t:${n.id}`, label: text, sub: `${t('notes.topic')} · ${s.name}`, kind: 'topic', url: topicUrl(s.id, n.id) })
+        }
+      }
+    }
+    const items = [...noteItems, ...places.slice(0, 6)]
     setComplete(link && items.length ? { start: link.start, items, index: 0 } : null)
   }
 
-  const pick = (name: string) => {
+  const pick = (item: Suggestion) => {
     const el = editor.current
     if (!el || !complete) return
+    if (item.kind !== 'note') return pickPlace(item)
+    const name = item.note!
     const caret = el.selectionStart
     // Short name when it is unique, like Obsidian.
     const short = notes.filter((n) => leafName(n.name).toLowerCase() === leafName(name).toLowerCase()).length === 1 ? leafName(name) : name
@@ -135,10 +163,40 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
     el.setSelectionRange(at, at)
   }
 
-  const follow = (url: string) => {
-    if (!url.startsWith('note:')) return onOpenUrl(url)
-    flush().then(() => onOpen(url.slice(5)))
+  /** A topic or sheet replaces the typed `[[…` by a Markdown link to it. */
+  const pickPlace = (item: Suggestion) => {
+    const el = editor.current
+    if (!el || !complete) return
+    const caret = el.selectionStart
+    const closed = draft.slice(caret, caret + 2) === ']]'
+    const link = markdownLink(item.label, item.url!)
+    const start = complete.start - 2
+    const text = draft.slice(0, start) + link + draft.slice(closed ? caret + 2 : caret)
+    const at = start + link.length
+    flushSync(() => {
+      edit(text, at)
+      setComplete(null)
+    })
+    el.focus()
+    el.setSelectionRange(at, at)
   }
+
+  const follow = (url: string) => {
+    const place = parsePlace(url)
+    if (place?.kind !== 'note') return flush().then(() => onOpenUrl(url))
+    flush().then(() => (place.heading && onOpenSection ? onOpenSection(place.name, place.heading) : onOpen(place.name)))
+  }
+
+  // Show the section a link asked for, once the note is on screen.
+  useEffect(() => {
+    if (!anchor || !note || !readRef.current) return
+    const el = readRef.current.querySelector(`[data-heading="${CSS.escape(headingKey(anchor))}"]`)
+    if (!el) return
+    el.scrollIntoView({ block: 'start' })
+    el.classList.add('flash')
+    const timer = setTimeout(() => el.classList.remove('flash'), 1600)
+    return () => clearTimeout(timer)
+  }, [anchor, note])
 
   const create = async () => {
     const base = t('notes.untitled')
@@ -163,7 +221,12 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
       for (const n of Object.values(s.nodes)) {
         const ref = n.note_ref?.toLowerCase()
         const inNote = [...n.note.matchAll(/\[\[([^\]|#\n]+)/g)].some((m) => [name, leaf].includes(m[1].trim().toLowerCase()))
-        if (ref === name || inNote) out.push({ sheet: s.id, sheetName: s.name, node: n.id, text: n.text.split('\n')[0] })
+        // Topics that link to the note or one of its sections.
+        const linked = n.links.some((l) => {
+          const p = l.target.type === 'url' ? parsePlace(l.target.url) : null
+          return p?.kind === 'note' && [name, leaf].includes(p.name.toLowerCase())
+        })
+        if (ref === name || inNote || linked) out.push({ sheet: s.id, sheetName: s.name, node: n.id, text: n.text.split('\n')[0] })
       }
     }
     return out
@@ -285,16 +348,17 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
               />
               {complete && (
                 <ul className="note-complete" role="listbox" aria-label={t('notes.linkTo')}>
-                  {complete.items.map((n, i) => (
-                    <li key={n} role="option" aria-selected={i === complete.index} className={i === complete.index ? 'active' : ''} onMouseDown={(e) => (e.preventDefault(), pick(n))}>
-                      {leafName(n)}
-                      {n.includes('/') && <small> {n.slice(0, n.lastIndexOf('/'))}</small>}
+                  {complete.items.map((item, i) => (
+                    <li key={item.key} role="option" aria-selected={i === complete.index} className={`${i === complete.index ? 'active' : ''} ${item.kind}`} onMouseDown={(e) => (e.preventDefault(), pick(item))}>
+                      {item.kind === 'topic' ? '◉ ' : item.kind === 'sheet' ? '▦ ' : ''}
+                      {item.label}
+                      {item.sub && <small> {item.sub}</small>}
                     </li>
                   ))}
                 </ul>
               )}
             </div>
-            <div className="note-read">
+            <div className="note-read" ref={readRef}>
               {draft.trim() ? <Markdown source={draft} onLink={follow} /> : <p className="muted">{t('notes.previewEmpty')}</p>}
               {missing.length > 0 && (
                 <p className="muted small">
@@ -308,7 +372,7 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
                 {note.backlinks.map((b, i) => (
                   <button key={`n${i}`} onClick={() => follow(`note:${b.note}`)}>
                     <strong>{leafName(b.note)}</strong>
-                    <span>{b.snippet}</span>
+                    <span>{b.snippet.replace(/\[([^\]]+)\]\([^)\s]+\)/g, '$1')}</span>
                   </button>
                 ))}
                 {topics.map((x) => (

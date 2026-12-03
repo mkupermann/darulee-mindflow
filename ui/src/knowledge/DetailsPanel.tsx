@@ -11,6 +11,7 @@ import type { Attachment } from '../generated/Attachment'
 import { newId } from '../api'
 import type { Command } from '../generated/Command'
 import type { LinkTarget } from '../generated/LinkTarget'
+import { noteUrl, parsePlace } from './places'
 import type { Node } from '../generated/Node'
 import type { Task } from '../generated/Task'
 import type { TaskStatus } from '../generated/TaskStatus'
@@ -172,6 +173,30 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
         if (n.id !== node.id && normalize(n.text).includes(q)) out.push({ sheet: sh.id, sheetName: sh.name, node: n.id, text: n.text })
     return out.slice(0, 8)
   }, [linkSearch, doc, node.id])
+  const sheetCandidates = useMemo(() => {
+    const q = normalize(linkSearch.trim())
+    return q ? doc.sheets.filter((sh) => normalize(sh.name).includes(q)).slice(0, 4) : []
+  }, [linkSearch, doc])
+  const noteCandidates = useMemo(() => {
+    const q = normalize(linkSearch.trim())
+    return q && ctx.notes ? ctx.notes.filter((n) => normalize(n).includes(q)).slice(0, 5) : []
+  }, [linkSearch, ctx.notes])
+  /** Sections of the notes found, loaded when the search settles. */
+  const [sections, setSections] = useState<{ note: string; heading: string }[]>([])
+  useEffect(() => {
+    const list = noteCandidates.slice(0, 3)
+    if (!list.length || !ctx.noteHeadings) return
+    let cancelled = false
+    const timer = setTimeout(async () => {
+      const found = await Promise.all(list.map(async (note) => ((await ctx.noteHeadings!(note).catch(() => [])) as string[]).map((heading) => ({ note, heading }))))
+      if (!cancelled) setSections(found.flat().slice(0, 8))
+    }, 200)
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [noteCandidates, ctx])
+  const shownSections = noteCandidates.length ? sections.filter((s) => noteCandidates.includes(s.note)) : []
 
   const personChip = (id: string, onRemove: () => void) => {
     const p = doc.people[id]
@@ -462,7 +487,9 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
             let broken = false
             let open = () => {}
             if (target.type === 'url') {
-              label ||= target.url
+              const place = parsePlace(target.url)
+              label ||= place?.kind === 'note' ? (place.heading ? `${place.name} › ${place.heading}` : place.name) : target.url
+              broken = place?.kind === 'note' && !!ctx.notes && !ctx.notes.some((n) => n.toLowerCase() === place.name.toLowerCase())
               open = () => ctx.openUrl(target.url)
             } else if (target.type === 'node') {
               const found = findNode(doc, target.node)
@@ -478,7 +505,7 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
             return (
               <li key={l.id} className={broken ? 'broken' : undefined}>
                 <button className="link" onClick={open} disabled={broken} title={broken ? t('details.brokenLink') : label}>
-                  {target.type === 'url' ? '↗' : '→'} {label}
+                  {target.type === 'url' ? (parsePlace(target.url)?.kind === 'note' ? '📝' : '↗') : target.type === 'sheet' ? '▦' : '→'} {label}
                 </button>
                 {broken && <span className="muted small">{t('details.brokenLink')}</span>}
                 <button className="x" aria-label={`${t('details.remove')} ${label}`} onClick={() => exec({ type: 'remove_link', sheet: s, node: node.id, link: l.id })}>
@@ -535,8 +562,44 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
             ))}
           </select>
         )}
-        {linkCandidates.length > 0 && (
+        {(linkCandidates.length > 0 || sheetCandidates.length > 0 || noteCandidates.length > 0) && (
           <ul className="candidates">
+            {sheetCandidates.map((sh) => (
+              <li key={`s${sh.id}`}>
+                <button
+                  onClick={() => {
+                    addLink({ type: 'sheet', sheet: sh.id }, '')
+                    setLinkSearch('')
+                  }}
+                >
+                  ▦ {sh.name} <span className="muted">· {t('details.linkSheet')}</span>
+                </button>
+              </li>
+            ))}
+            {noteCandidates.map((n) => (
+              <li key={`n${n}`}>
+                <button
+                  onClick={() => {
+                    addLink({ type: 'url', url: noteUrl(n) }, n.slice(n.lastIndexOf('/') + 1))
+                    setLinkSearch('')
+                  }}
+                >
+                  📝 {n.slice(n.lastIndexOf('/') + 1)} <span className="muted">· {t('details.linkNote')}</span>
+                </button>
+              </li>
+            ))}
+            {shownSections.map((s) => (
+              <li key={`h${s.note}#${s.heading}`}>
+                <button
+                  onClick={() => {
+                    addLink({ type: 'url', url: noteUrl(s.note, s.heading) }, `${s.note.slice(s.note.lastIndexOf('/') + 1)} › ${s.heading}`)
+                    setLinkSearch('')
+                  }}
+                >
+                  § {s.heading} <span className="muted">· {s.note.slice(s.note.lastIndexOf('/') + 1)}</span>
+                </button>
+              </li>
+            ))}
             {linkCandidates.map((c) => (
               <li key={c.node}>
                 <button

@@ -416,3 +416,18 @@ Wunsch des Auftraggebers: ein Bild mit ⌘V an der Mausposition einfügen und es
 - Steht der Zeiger nicht auf der Fläche (etwa in der Seitenleiste): wie bisher an das ausgewählte Thema, sonst in die Mitte.
 - Bilder, die nur als Element der Zwischenablage ankommen, nicht als Datei, werden ebenfalls angenommen. „Einfügen“ aus Befehlspalette und Menü liest jetzt auch Bilder aus der Zwischenablage (sofern die Webansicht den Zugriff erlaubt), vorher meldete es bei einem Bild „leer“.
 Geprüft in WebKit und Chromium mit einem simulierten Einfügen. Nicht geprüft: Einfügen aus der echten macOS-Zwischenablage in der echten App.
+
+## 2026-12-03 – Reiter für Blätter und Notizen, Verknüpfungen zwischen Karten und Notizen
+Wunsch des Auftraggebers: Reiter unter der Werkzeugleiste, um zwischen Blättern und (Markdown-)Notizen zu wechseln, und Bereiche zwischen Blättern und Notizen verknüpfen.
+
+**Reiter.** Eine Leiste unter der Werkzeugleiste zeigt jedes Blatt und jede geöffnete Notiz, sobald es mehr als einen Reiter gibt. Blätter haben immer einen Reiter (verwaltet werden sie weiter in der Leiste unten: anlegen, umbenennen, verschieben, löschen); Notizen bekommen einen, wenn sie geöffnet werden, und lassen sich schließen (×, mittlere Maustaste, Befehlspalette). ⌃Tab und ⌃⇧Tab wechseln reihum. Die offenen Notizen werden je Datei im Browser-Speicher gemerkt. Bei fehlendem Notizordner (beim Start noch nicht geöffnet) bleiben sie gemerkt und sind nur ausgeblendet.
+
+**Verknüpfungen.** Ohne Modelländerung, über Adressen als Zeichenketten (`ui/src/knowledge/places.ts`):
+- `topic:<Blatt>/<Thema>` und `sheet:<Blatt>` in Notizen: beim Tippen von `[[` schlägt die Notiz ab zwei Buchstaben auch Themen und Blätter des Dokuments vor und schreibt einen Markdown-Link. „Verknüpfung kopieren (für Notizen)“ im Kontextmenü eines Themas oder Blatts legt denselben Link in die Zwischenablage. Ein Klick in der Vorschau öffnet das Blatt und wählt das Thema.
+- `note:<Name>#<Überschrift>` an Themen: Die Link-Suche eines Themas findet jetzt auch Blätter, Notizen und deren Abschnitte (Überschriften Ebene 1 bis 3). Ein Klick öffnet die Notiz und springt zum Abschnitt, der kurz aufleuchtet.
+- `[[Notiz#Abschnitt]]` in Notizen springt jetzt ebenfalls zum Abschnitt; vorher wurde der Abschnitt verworfen.
+- Rückverweise einer Notiz nennen auch Themen, die auf sie oder einen ihrer Abschnitte verweisen.
+Abschnitte werden über die Überschrift gefunden (Groß-/Kleinschreibung und Satzzeichen egal). Wird eine Überschrift umbenannt, führt der Link nur noch zur Notiz. Links auf Themen tragen Kennungen und überleben Umbenennen; ein gelöschtes Thema meldet „Ziel gibt es nicht mehr“. Links zwischen Dateien (Themen anderer Karten) gibt es nicht; dafür bleibt `map:` im Projekt.
+Exporte: `topic:`/`sheet:`/`note:`-Links an Themen erscheinen in Exporten als Adresse; sie sind innerhalb der App gedacht.
+
+Geprüft in WebKit und Chromium (21 Prüfungen: Reiterleiste, Wechsel per Klick und ⌃Tab, Notiz-Reiter öffnen und schließen, gemerkt nach Neuladen, Sprung zum Abschnitt, Thema aus Notiz verlinken und öffnen, Abschnitt an Thema verlinken und öffnen, Rückverweis, Verknüpfung kopieren).

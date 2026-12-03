@@ -1,3 +1,4 @@
+import { headingKey } from './places'
 import type { ReactNode } from 'react'
 
 type Block =
@@ -37,7 +38,8 @@ export function parseBlocks(source: string): Block[] {
   return blocks
 }
 
-const SAFE_URL = /^(https?:\/\/|mailto:)/i
+// Web, e-mail, and places inside the app (topics, sheets, notes and their sections).
+const SAFE_URL = /^(https?:\/\/|mailto:|topic:|sheet:|note:)/i
 
 /** Inline formatting: `code`, **bold**, *italic* / _italic_, [text](url). */
 export function renderInline(text: string, onLink?: (url: string) => void, key = 'i'): ReactNode[] {
@@ -56,7 +58,7 @@ export function renderInline(text: string, onLink?: (url: string) => void, key =
     else if (m[5]) {
       // [[Note]], [[Note|shown text]], [[Note#heading]]: a link into the note folder.
       const inner = tok.slice(2, -2)
-      const target = inner.split('|')[0].split('#')[0].trim()
+      const target = inner.split('|')[0].trim()
       const label = inner.includes('|') ? inner.slice(inner.indexOf('|') + 1) : inner
       out.push(
         <a
@@ -65,7 +67,7 @@ export function renderInline(text: string, onLink?: (url: string) => void, key =
           className="wikilink"
           onClick={(e) => {
             e.preventDefault()
-            onLink?.(`note:${target}`)
+            onLink?.(`note:${target.split('#')[0].trim()}${target.includes('#') ? `#${target.slice(target.indexOf('#') + 1).trim()}` : ''}`)
           }}
         >
           {label}
@@ -78,6 +80,7 @@ export function renderInline(text: string, onLink?: (url: string) => void, key =
           <a
             key={k}
             href={url}
+            className={/^(topic|sheet|note):/i.test(url) ? 'placelink' : undefined}
             onClick={(e) => {
               e.preventDefault()
               onLink?.(url)
@@ -100,7 +103,12 @@ export function renderBlocks(source: string, onLink?: (url: string) => void): Re
   return parseBlocks(source).map((b, i) => {
     if (b.kind === 'h') {
       const Tag = (['h3', 'h4', 'h5'] as const)[b.level - 1]
-      return <Tag key={i}>{renderInline(b.text, onLink, `b${i}`)}</Tag>
+      // A link to `note:Name#Heading` finds the section by this key.
+      return (
+        <Tag key={i} data-heading={headingKey(b.text)}>
+          {renderInline(b.text, onLink, `b${i}`)}
+        </Tag>
+      )
     }
     if (b.kind === 'p') return <p key={i}>{renderInline(b.text, onLink, `b${i}`)}</p>
     const List = b.kind
