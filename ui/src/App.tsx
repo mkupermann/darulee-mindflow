@@ -75,7 +75,7 @@ import { applyAppearance, setAppearance, storedAppearance, type Appearance } fro
 import type { RecoveryEntry } from './generated/RecoveryEntry'
 import { McpDialog } from './assistants/McpDialog'
 import { mcpStatus, watchExternalChanges, type McpStatus } from './assistants/mcp'
-import { EXTENSIONS, runExport, type ExportSettings } from './export/exporter'
+import { EXTENSIONS, runExport, type ExportFormat, type ExportSettings } from './export/exporter'
 import { Outline } from './knowledge/Outline'
 import { PeoplePanel } from './knowledge/PeoplePanel'
 import { isEmpty, parseQuery, search, withAncestors, type Hit } from './knowledge/query'
@@ -164,7 +164,8 @@ export default function App() {
   const setEditing = editingStore.set
   const [panMode, setPanMode] = useState(false)
   const [toasts, setToasts] = useState<Toast[]>([])
-  const [exportOpen, setExportOpen] = useState(false)
+  /** Open export dialog; a format opens it with that format chosen. */
+  const [exportOpen, setExportOpen] = useState<boolean | ExportFormat>(false)
   // Learning: cards of the chosen scope, the running session, mastery colours.
   const [learnScope, setLearnScope] = useState<LearnScope>('all')
   const [learnMixed, setLearnMixed] = useState(false)
@@ -2530,6 +2531,7 @@ export default function App() {
       run: () => focused && (exec({ type: 'set_study', sheet: sheet.id, node: focused, study: !sheet.nodes[focused].study }), setPanelOpen(true), setSideTab('learn')),
     },
     { id: 'export', label: t('export.title'), shortcut: '⌘E', keywords: 'export pdf png jpg bild markdown drucken print svg', run: () => setExportOpen(true) },
+    { id: 'export-pptx', label: t('export.asPptx'), keywords: 'powerpoint pptx präsentation presentation folien slides keynote vortrag export', run: () => setExportOpen('pptx') },
     { id: 'save-as', label: t('palette.saveAs'), shortcut: '⇧⌘S', run: () => saveDocument(true) },
     { id: 'undo', label: plain('toolbar.undo'), shortcut: '⌘Z', disabled: !doc.can_undo, run: () => apply(api.undo) },
     { id: 'redo', label: plain('toolbar.redo'), shortcut: '⇧⌘Z', disabled: !doc.can_redo, run: () => apply(api.redo) },
@@ -3208,7 +3210,7 @@ export default function App() {
           />
         )}
         {exportOpen && sheet && doc && (
-          <ExportDialog ctx={{ doc, sheet, routes, focused, selected: selection.nodes }} onExport={exportTo} onClose={() => setExportOpen(false)} />
+          <ExportDialog ctx={{ doc, sheet, routes, focused, selected: selection.nodes }} format={typeof exportOpen === 'string' ? exportOpen : undefined} onExport={exportTo} onClose={() => setExportOpen(false)} />
         )}
         {recording && (
           <RecordingBar

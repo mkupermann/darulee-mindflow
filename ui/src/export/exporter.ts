@@ -10,10 +10,10 @@ import { locale } from '../i18n'
 import { detailPages, finishPages, mapPages, type Page, type PageSetup } from './pages'
 import { drawSheet } from './render'
 
-export type ExportFormat = 'pdf' | 'png' | 'jpg' | 'svg' | 'markdown' | 'html' | 'opml' | 'freemind' | 'text' | 'bpmn' | 'archimate'
+export type ExportFormat = 'pdf' | 'png' | 'jpg' | 'svg' | 'markdown' | 'html' | 'opml' | 'freemind' | 'text' | 'bpmn' | 'archimate' | 'pptx'
 
 /** Formats written from the outline, not from the drawing. */
-export const isOutlineFormat = (f: ExportFormat) => f === 'markdown' || f === 'html' || f === 'opml' || f === 'freemind' || f === 'text' || f === 'bpmn' || f === 'archimate'
+export const isOutlineFormat = (f: ExportFormat) => f === 'markdown' || f === 'html' || f === 'opml' || f === 'freemind' || f === 'text' || f === 'bpmn' || f === 'archimate' || f === 'pptx'
 export type ExportScope = 'sheet' | 'all' | 'branch' | 'selection'
 
 export interface ExportSettings {
@@ -45,7 +45,7 @@ export const DEFAULT_SETTINGS: ExportSettings = {
   transparent: false,
 }
 
-export const EXTENSIONS: Record<ExportFormat, string> = { pdf: 'pdf', png: 'png', jpg: 'jpg', svg: 'svg', markdown: 'md', html: 'html', opml: 'opml', freemind: 'mm', text: 'txt', bpmn: 'bpmn', archimate: 'xml' }
+export const EXTENSIONS: Record<ExportFormat, string> = { pdf: 'pdf', png: 'png', jpg: 'jpg', svg: 'svg', markdown: 'md', html: 'html', opml: 'opml', freemind: 'mm', text: 'txt', bpmn: 'bpmn', archimate: 'xml', pptx: 'pptx' }
 
 export interface ExportContext {
   doc: DocState
@@ -123,9 +123,10 @@ export async function runExport(s: ExportSettings, ctx: ExportContext, path: str
     return (await api.exportFile({ format: s.format, path, sheets: chosen.map((x) => x.id), sizes, routes: s.format === 'bpmn' ? ctx.routes : {} })).files
   }
   if (isOutlineFormat(s.format)) {
-    // The HTML page shows each sheet's map above its outline.
+    // The HTML page shows each sheet's map above its outline; a presentation
+    // puts it on the title slide of each sheet.
     const pages: string[] = []
-    if (s.format === 'html' && s.map) {
+    if ((s.format === 'html' && s.map) || s.format === 'pptx') {
       for (const sheet of sheets) pages.push((await drawing(sheet, s, ctx))?.svg ?? '')
     }
     return (

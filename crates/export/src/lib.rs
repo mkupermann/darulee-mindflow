@@ -9,6 +9,7 @@
 pub mod foreign;
 pub mod interchange;
 mod markdown;
+pub mod pptx;
 
 use std::sync::Arc;
 

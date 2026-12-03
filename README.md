@@ -32,7 +32,7 @@ Most mind map tools stop where the real work starts. You collect ideas in one ap
 - **Enrich** each topic with notes, tasks, people, links, pictures, recordings and tables.
 - **Sketch** over everything with seven pressure-sensitive drawing tools on layers.
 - **Model** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints — or let a branch turn itself into one.
-- **Hand over** as PDF, PNG, SVG, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
+- **Hand over** as PDF, PNG, SVG, PowerPoint, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
 
 It is written for people who think on paper first and formalise later: knowledge workers, consultants, business analysts and enterprise architects.
 
@@ -235,6 +235,7 @@ BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to yo
 - Three ways to keep work: a single `.mindmap` file, a project folder with several maps and their notes, or a packed `.mindproject` file.
 - Automatic backup of unsaved work and recovery after a crash; saving writes to a temporary file first, so a crash never destroys a file.
 - Export: PDF (one sheet, all sheets, or tiled for large prints), PNG (any resolution, transparent background), JPG, SVG, Markdown, HTML with embedded media, OPML, FreeMind, plain text, BPMN 2.0 XML, ArchiMate exchange file — for the sheet, all sheets or just the selected branch.
+- PowerPoint (⌘K → “Export as PowerPoint”): a title slide per sheet with the map as a picture, then one slide per main branch with its subtopics as bullets in the branch colour, notes as speaker notes. Opens in PowerPoint, Keynote and Google Slides.
 - Import: XMind, MindManager, FreeMind and Freeplane, SimpleMind, iThoughts, Markdown, OPML, plain text, BPMN 2.0 XML, ArchiMate exchange file.
 </details>
 
@@ -276,7 +277,7 @@ crates/
   layout/     automatic layouts, overlap separation, orthogonal routing
   notation/   BPMN and ArchiMate catalogues, rule checks, XML exchange
   io/         file format, migration, safe saving
-  export/     PNG, PDF, Markdown, OPML, FreeMind, HTML; importers for other apps
+  export/     PNG, PDF, PowerPoint, Markdown, OPML, FreeMind, HTML; importers for other apps
   session/    the API the window and the assistants talk to
   mcp/        Model Context Protocol server and development server
 src-tauri/    thin Tauri 2 shell: window, dialogs, menus

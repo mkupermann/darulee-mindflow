@@ -984,5 +984,8 @@
   "sketch.long": "Skizze in Struktur umwandeln (Kästen → Themen, Pfeile → Verbindungen)",
   "sketch.done": "Aus der Skizze: {topics} Themen · Verbindungen: {lines}. ⌘Z nimmt es zurück.",
   "sketch.noStrokes": "Auf diesem Blatt gibt es keine Striche, die sich umwandeln lassen.",
-  "error.sketch_empty": "In der Skizze wurde keine Form erkannt. Zeichne geschlossene Kästen, Kreise oder Rauten; Linien zwischen zwei Formen werden Verbindungen."
+  "error.sketch_empty": "In der Skizze wurde keine Form erkannt. Zeichne geschlossene Kästen, Kreise oder Rauten; Linien zwischen zwei Formen werden Verbindungen.",
+  "export.fmt.pptx": "PowerPoint",
+  "export.hint.pptx": "Eine Präsentation zum Vortragen: je Blatt eine Titelfolie mit der Karte als Bild, danach eine Folie je Hauptast mit den Unterthemen als Aufzählung (drei Ebenen). Notizen werden zu Sprechernotizen. Lange Äste gehen auf der nächsten Folie weiter. Öffnet in PowerPoint, Keynote und Google Präsentationen.",
+  "export.asPptx": "Als PowerPoint-Präsentation exportieren"
 }

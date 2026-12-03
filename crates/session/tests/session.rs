@@ -586,3 +586,34 @@ fn a_sketch_becomes_topics_and_connections() {
     .unwrap();
     assert_eq!(e.code, "sketch_empty");
 }
+
+/// A presentation with the map as a picture on the title slide.
+#[test]
+fn exports_a_presentation_with_the_map_as_picture() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = session();
+    let sheet = s.state().document.sheets[0].id;
+    add_child(&mut s);
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="300" height="120"><rect width="300" height="120" fill="#ffeecc"/></svg>"##;
+    let path = dir.path().join("Karte.pptx");
+    mindmap_session::dispatch(
+        &mut s,
+        "export",
+        json!({ "format": "pptx", "path": path, "sheets": [sheet], "pages": [svg], "locale": "de",
+            "content": { "notes": true, "attachments": true, "tasks": true, "people": true, "links": true, "tags": true, "collapsed": true } }),
+    )
+    .unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(&bytes[..2], b"PK");
+    let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+    let names: Vec<String> = zip.file_names().map(|n| n.unwrap().to_string()).collect();
+    assert!(names.contains(&"ppt/media/map1.png".to_string()));
+    assert!(
+        names.contains(&"ppt/slides/slide2.xml".to_string()),
+        "title slide plus the branch"
+    );
+    let mut pic = Vec::new();
+    std::io::Read::read_to_end(&mut zip.by_name("ppt/media/map1.png").unwrap(), &mut pic).unwrap();
+    // Drawn at twice the size.
+    assert_eq!(u32::from_be_bytes(pic[16..20].try_into().unwrap()), 600);
+}

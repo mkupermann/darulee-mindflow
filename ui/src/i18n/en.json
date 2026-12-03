@@ -984,5 +984,8 @@
   "sketch.long": "Turn sketch into structure (boxes → topics, arrows → connections)",
   "sketch.done": "From the sketch: {topics} topics · connections: {lines}. ⌘Z takes it back.",
   "sketch.noStrokes": "There are no strokes on this sheet that could be turned into structure.",
-  "error.sketch_empty": "No shape was recognised in the sketch. Draw closed boxes, circles or diamonds; lines between two shapes become connections."
+  "error.sketch_empty": "No shape was recognised in the sketch. Draw closed boxes, circles or diamonds; lines between two shapes become connections.",
+  "export.fmt.pptx": "PowerPoint",
+  "export.hint.pptx": "A presentation to give: per sheet a title slide with the map as a picture, then one slide per main branch with its subtopics as bullets (three levels). Notes become speaker notes. Long branches continue on the next slide. Opens in PowerPoint, Keynote and Google Slides.",
+  "export.asPptx": "Export as PowerPoint presentation"
 }

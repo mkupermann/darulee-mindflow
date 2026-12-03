@@ -13,12 +13,14 @@ interface Props {
   ctx: ExportContext
   onExport: (s: ExportSettings) => void
   onClose: () => void
+  /** Start with this format instead of the last one used. */
+  format?: ExportFormat
 }
 
 /** Choose format, scope, paper and contents; shows a preview of the first page. */
-export function ExportDialog({ ctx, onExport, onClose }: Props) {
+export function ExportDialog({ ctx, onExport, onClose, format }: Props) {
   const [s, setS] = useState<ExportSettings>(() => {
-    const stored = loadSettings()
+    const stored = format ? { ...loadSettings(), format } : loadSettings()
     // The diagram formats only fit their own kind of sheet.
     const loaded = (stored.format === 'bpmn' || stored.format === 'archimate') && stored.format !== ctx.sheet.kind ? { ...stored, format: 'pdf' as const } : stored
     // A branch export needs a selected topic.
@@ -120,7 +122,7 @@ export function ExportDialog({ ctx, onExport, onClose }: Props) {
             <Segmented<ExportFormat>
               label={t('export.formatMore')}
               value={s.format}
-              options={([...(ctx.sheet.kind === 'bpmn' ? (['bpmn'] as const) : ctx.sheet.kind === 'archimate' ? (['archimate'] as const) : []), 'html', 'opml', 'freemind', 'text'] as const).map((v) => ({ value: v, label: t(`export.fmt.${v}`) }))}
+              options={([...(ctx.sheet.kind === 'bpmn' ? (['bpmn'] as const) : ctx.sheet.kind === 'archimate' ? (['archimate'] as const) : []), 'pptx', 'html', 'opml', 'freemind', 'text'] as const).map((v) => ({ value: v, label: t(`export.fmt.${v}`) }))}
               onChange={(v) => set({ format: v })}
             />
 

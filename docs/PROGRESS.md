@@ -176,6 +176,9 @@
 ### Skizze → Struktur (2026-12-03)
 - Knopf „Struktur“ in der Zeichenleiste und ⌘K: gezeichnete Kästen, Kreise, Rauten werden Themen (auf BPMN-Blättern Ereignis, Aufgabe, Gateway), Linien und Pfeile zwischen zwei Formen Verbindungen; ein Rückgängig-Schritt. Geprüft: 9 Rust-Tests, 1 Sitzungstest, mit der Maus gezeichnet in WebKit und Chromium (10 Prüfungen). Nicht geprüft: mit echtem Stift und echter Handzeichnung verschiedener Menschen; die Schwellen sind an synthetischen, leicht verwackelten Formen eingestellt.
 
+### Präsentation als PowerPoint (2026-12-03)
+- Export „PowerPoint“ im Exportdialog und ⌘K: Titelfolie je Blatt mit der Karte als Bild, eine Folie je Hauptast (drei Ebenen Aufzählung, Fortsetzungsfolien ab 12 Zeilen), Notizen als Sprechernotizen. Geprüft: 5 Rust-Tests (alle Teile wohlgeformt, alle Beziehungen aufgelöst, Inhalte), 1 Sitzungstest, Browser in WebKit und Chromium mit Prüfung der Datei durch python-pptx, Darstellung über die macOS-Schnellansicht. Nicht geprüft: Öffnen in PowerPoint selbst, Keynote und Google Präsentationen.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

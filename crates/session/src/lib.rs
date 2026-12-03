@@ -980,6 +980,7 @@ enum ExportFormat {
     Freemind,
     Bpmn,
     Archimate,
+    Pptx,
 }
 
 #[derive(Deserialize)]
@@ -1692,6 +1693,35 @@ fn export(session: &Session, p: ExportParams) -> Result<Vec<PathBuf>, ApiError> 
                 }
             };
             write(&p.path, out.as_bytes())?;
+        }
+        ExportFormat::Pptx => {
+            // One picture per sheet, from the same drawing as the screen.
+            let pictures: Vec<Option<mindmap_export::pptx::Picture>> = p
+                .pages
+                .iter()
+                .map(|svg| {
+                    if svg.is_empty() {
+                        return None;
+                    }
+                    let png = renderer().raster(svg, &assets, 2.0, Raster::Png).ok()?;
+                    // Width and height stand in the PNG header (IHDR).
+                    let dim = |at: usize| -> Option<u32> {
+                        Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?))
+                    };
+                    let (width, height) = (dim(16)?, dim(20)?);
+                    Some(mindmap_export::pptx::Picture { png, width, height })
+                })
+                .collect();
+            let bytes = mindmap_export::pptx::pptx(
+                session.editor.document(),
+                &p.sheets,
+                p.branch,
+                &p.content,
+                &pictures,
+                &p.locale,
+            )
+            .map_err(|e| fail(&e))?;
+            write(&p.path, &bytes)?;
         }
         ExportFormat::Bpmn | ExportFormat::Archimate => {
             let doc = session.editor.document();

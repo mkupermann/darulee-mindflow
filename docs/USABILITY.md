@@ -108,6 +108,13 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Handschrift in Kästen wird nicht gelesen | 2 Übereinstimmung mit der Wirklichkeit | 2 | bewusst offen: ehrlich im Hinweis genannt; die Schrift bleibt als Zeichnung stehen, das Thema bekommt dann keinen Platzhalter |
 | Schrift bewegt sich beim Verschieben des Themas nicht mit | 1 Sichtbarkeit | 2 | offen |
 
+## PowerPoint-Export (03.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Format im Exportdialog nicht zu finden, wenn man „PowerPoint“ sucht | 6 Wiedererkennen | 2 | behoben: eigener ⌘K-Eintrag, öffnet den Dialog mit PowerPoint gewählt |
+| Hauptast ohne Unterthemen ergibt eine fast leere Folie | 8 Ästhetik | 1 | offen, bewusst: die Folie trägt den Titel und die Sprechernotiz |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.
