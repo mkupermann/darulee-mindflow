@@ -802,3 +802,15 @@ proptest! {
         prop_assert!(arrange_separated(&sheet, kind, &map, &[], NONE).is_empty(), "{:?} is not stable", kind);
     }
 }
+
+/// Regression: a sheet without topics crashed the app (index into an empty
+/// list of blocks) when a change asked for its layout.
+#[test]
+fn a_sheet_without_topics_is_no_problem() {
+    let sheet = Sheet::new(SheetId(Uuid::from_u128(1)), "leer", SheetKind::Mindmap);
+    let map = HashMap::new();
+    for kind in KINDS.into_iter().chain([LayoutKind::Free]) {
+        assert!(arrange_separated(&sheet, kind, &map, &[], NONE).is_empty());
+        assert!(arrange_separated(&sheet, kind, &map, &[nid(5)], NONE).is_empty());
+    }
+}

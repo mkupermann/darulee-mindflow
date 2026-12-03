@@ -31,7 +31,25 @@ fn rpc(
     let mut session = state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    let result = dispatch(&mut session, &method, params);
+    // A bug in one operation must not take the app down with the user's
+    // document: inside the system's event loop a panic cannot unwind and
+    // aborts the process. Catch it here and report it as an error instead.
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        dispatch(&mut session, &method, params)
+    }))
+    .unwrap_or_else(|panic| {
+        let detail = panic
+            .downcast_ref::<String>()
+            .map(String::as_str)
+            .or_else(|| panic.downcast_ref::<&str>().copied())
+            .unwrap_or("unknown")
+            .to_string();
+        log::error!("rpc {method}: internal error: {detail}");
+        Err(ApiError {
+            code: "internal_error".into(),
+            message: format!("{method}: {detail}"),
+        })
+    });
     match &result {
         Ok(s) => log::debug!("rpc {method}: ok, revision {}", s["revision"]),
         Err(e) => log::warn!("rpc {method}: {} {}", e.code, e.message),

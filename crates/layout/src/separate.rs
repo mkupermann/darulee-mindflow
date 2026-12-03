@@ -277,6 +277,10 @@ pub(crate) fn separate(
             merged.entry(r).or_default().extend(ids);
         }
         blocks = merged.into_values().collect();
+        // A sheet without topics has nothing to keep apart.
+        if blocks.is_empty() {
+            return false;
+        }
         // The central tree first; then the others, those just moved or
         // created last.
         let central = blocks.remove(0);

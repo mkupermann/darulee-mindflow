@@ -918,5 +918,6 @@
   "draw.eraser.partHint": "Nur entfernen, was der Radierer berührt",
   "draw.eraser.whole": "Ganze Striche",
   "draw.eraser.wholeHint": "Jeden berührten Strich ganz entfernen",
-  "draw.eraser.size": "Größe des Radierers"
+  "draw.eraser.size": "Größe des Radierers",
+  "error.internal_error": "Bei dieser Aktion ist ein Programmfehler aufgetreten. Sie wurde nicht ausgeführt; dein Dokument ist erhalten. Sichere zur Vorsicht und melde, was du gerade getan hast."
 }

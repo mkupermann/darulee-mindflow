@@ -192,6 +192,7 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Stil, Notizen, Schlagworte, Anhänge fehlen im Modell noch; kommen mit Meilenstein 3, 5, 6 inklusive Formatversion 2 und Migration.
 
 ## Bekannte Fehler
+- Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine
 
 ## Nicht geprüft
