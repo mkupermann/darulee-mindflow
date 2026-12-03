@@ -101,6 +101,8 @@ interface Props {
   onDrawRefused?: (() => void) | null
   selectedStrokes?: string[]
   onSelectStrokes?: (ids: string[]) => void
+  /** Where the pointer is over the canvas (sheet and window coordinates), or null when it left. */
+  onPointerAt?: (at: { world: Vec; client: Vec } | null) => void
   /** The selected strokes were dragged to new places. */
   onMoveStrokes?: (moves: { stroke: string; origin: Vec }[]) => void
   /** A stroke was drawn: where it lies and its points relative to that (flat triples x, y, pressure). */
@@ -549,6 +551,7 @@ export function Canvas(props: Props) {
   const onPointerMove = (e: ReactPointerEvent) => {
     const it = interaction.current
     const p = local(e)
+    props.onPointerAt?.({ world: toWorld(vp, p), client: { x: e.clientX, y: e.clientY } })
     if (!it && props.draw === 'eraser' && e.pointerType !== 'touch') setEraserAt(p)
     if (!it) {
       const el = e.target as Element
@@ -988,6 +991,7 @@ export function Canvas(props: Props) {
       onPointerCancel={finish}
       onPointerLeave={() => {
         setHovered(null)
+        props.onPointerAt?.(null)
         if (!interaction.current) setEraserAt(null)
       }}
       onDoubleClick={onDoubleClick}

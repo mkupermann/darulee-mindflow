@@ -919,5 +919,6 @@
   "draw.eraser.whole": "Whole strokes",
   "draw.eraser.wholeHint": "Remove every stroke touched as a whole",
   "draw.eraser.size": "Eraser size",
-  "error.internal_error": "A program error occurred during this action. It was not carried out; your document is kept. Save to be safe and report what you just did."
+  "error.internal_error": "A program error occurred during this action. It was not carried out; your document is kept. Save to be safe and report what you just did.",
+  "media.picture": "Picture"
 }

@@ -409,3 +409,10 @@ Geprüft: in WebKit und Chromium, dass ein `dragstart` am Bild abgefangen wird u
 Die App stürzte beim Auftraggeber ab (Absturzbericht: `separate.rs:282`, „removal index (is 0) should be < len (is 0)“). Ursache: Der am selben Tag eingeführte Ausweich-Durchgang setzte voraus, dass ein Mindmap-Blatt mindestens ein Thema hat. Wurde das letzte Thema gelöscht, griff er auf den nicht vorhandenen zentralen Baum zu. Gegenprobe mit dem alten Kern: Löschen des letzten Themas bringt ihn mit derselben Meldung zu Fall. Behoben, mit Test für leere Blätter in allen Layouts.
 
 Zweite Lehre: Ein Fehler in einem einzelnen Aufruf beendete die ganze App, weil eine Rust-Panik innerhalb der Ereignisschleife von macOS nicht abgewickelt werden kann („failed to initiate panic“). Der Eingang aller Dokumentaufrufe in der App fängt Paniken jetzt ab und meldet sie als Fehler (`internal_error`, Meldung in beiden Sprachen); das Dokument bleibt geöffnet und kann gesichert werden.
+
+## 2026-12-03 – Bilder dort einfügen, wo die Maus ist
+Wunsch des Auftraggebers: ein Bild mit ⌘V an der Mausposition einfügen und es dann verschieben und in der Größe ändern. Bisher ging ein eingefügtes Bild an das ausgewählte Thema (und saß dann im Baum fest) oder in die Mitte des Fensters.
+- Steht der Zeiger auf der Zeichenfläche: über einem Thema wird das Bild an dieses Thema gehängt, auf freier Fläche entsteht ein eigenes Thema „Bild“ genau dort. Die Auswahl spielt dann keine Rolle mehr.
+- Steht der Zeiger nicht auf der Fläche (etwa in der Seitenleiste): wie bisher an das ausgewählte Thema, sonst in die Mitte.
+- Bilder, die nur als Element der Zwischenablage ankommen, nicht als Datei, werden ebenfalls angenommen. „Einfügen“ aus Befehlspalette und Menü liest jetzt auch Bilder aus der Zwischenablage (sofern die Webansicht den Zugriff erlaubt), vorher meldete es bei einem Bild „leer“.
+Geprüft in WebKit und Chromium mit einem simulierten Einfügen. Nicht geprüft: Einfügen aus der echten macOS-Zwischenablage in der echten App.

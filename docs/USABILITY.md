@@ -63,6 +63,7 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Bild im Thema: Klick öffnet Details, Ziehen am Bild unmöglich (Meldung des Auftraggebers) | 3 Kontrolle und Freiheit | 3 | behoben |
 | Bild oder Datei auf der Fläche lässt sich nicht in der Größe ändern | 7 Flexibilität | 3 | behoben: Eckgriff, „Größe automatisch“ im Kontextmenü |
 | Auswahlrahmen verdeckt den Größengriff | 1 Sichtbarkeit | 3 | behoben |
+| Eingefügtes Bild landet am ausgewählten Thema oder in der Fenstermitte statt an der Maus (Meldung des Auftraggebers) | 2 Übereinstimmung mit der Welt | 3 | behoben: Einfügen an der Mausposition |
 | Echte App: Bild im Thema weiter weder verschiebbar noch vergrößerbar (zweite Meldung) | 3 Kontrolle und Freiheit | 4 | Systemziehen unterbunden, Griff größer; Bestätigung durch den Auftraggeber steht aus |
 | Zeichnen: Striche lassen sich nach dem Zeichnen nicht auswählen, verschieben oder umfärben | 3 Kontrolle und Freiheit | 2 | behoben: Auswahlwerkzeug |
 | Ebenen sind nur über die Zeichenleiste und ⌘K erreichbar, nicht über einen eigenen Knopf in der Werkzeugleiste | 6 Wiedererkennen | 2 | offen; die Werkzeugleiste ist bei 1440 px voll |

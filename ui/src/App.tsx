@@ -1014,6 +1014,15 @@ export default function App() {
 
   /** Paste from a menu: the clipboard is read on request there. */
   const pasteFromMenu = async () => {
+    // A picture in the clipboard comes first; reading it may be refused.
+    try {
+      for (const item of (await navigator.clipboard?.read?.()) ?? []) {
+        const type = item.types.find((ty) => ty.startsWith('image/'))
+        if (type) return void placeFiles([new File([await item.getType(type)], 'image.png', { type })])
+      }
+    } catch {
+      // No access to pictures in the clipboard: try text.
+    }
     const text = await navigator.clipboard?.readText().catch(() => '')
     if (clip && (!text || text === clip.text)) return void pasteTopics()
     if (text) return void pasteText(text)
@@ -1697,15 +1706,39 @@ export default function App() {
   }
 
   /** Files dropped or pasted without a target topic get a new floating topic. */
-  const attachToNewTopic = async (files: File[], world: Vec) => {
+  const attachToNewTopic = async (files: File[], world: Vec, title?: string) => {
     if (!sheet || !files.length) return
     const id = newId()
-    const text = files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '') : `${files.length} ${t('media.files')}`
+    const text = title ?? (files.length === 1 ? files[0].name.replace(/\.[^.]+$/, '') : `${files.length} ${t('media.files')}`)
     const command: Command = { type: 'add_node', sheet: sheet.id, node: id, parent: null, index: sheet.roots.length, text, position: world }
     if (await exec(command)) {
       setSelection({ nodes: [id], edges: [], frames: [] })
       await attachFiles(sheet.id, id, files)
     }
+  }
+
+  /** Where the pointer is over the canvas; pasted pictures go there. */
+  const pointerAt = useRef<{ world: Vec; client: Vec } | null>(null)
+  /**
+   * Puts pasted files where the pointer is: onto the topic under it, or as a
+   * new topic of their own on empty canvas. Without the pointer on the canvas
+   * they go to the selected topic or the middle of the view.
+   */
+  const placeFiles = (files: File[]) => {
+    if (!sheet || !files.length) return
+    // Pictures from the clipboard have no name of their own.
+    const unnamed = files.every((f) => !f.name || f.name === 'image.png' || f.name.startsWith(`${t('media.pasted')} `))
+    const named = files.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `${t('media.pasted')} ${new Date().toLocaleString().replace(/[/:]/g, '-')}${i ? `-${i}` : ''}.${f.type.split('/')[1] ?? 'bin'}`, { type: f.type })))
+    const title = unnamed && files.every((f) => f.type.startsWith('image/')) ? t('media.picture') : undefined
+    const at = pointerAt.current
+    if (at && view === 'map') {
+      const under = document.elementsFromPoint(at.client.x, at.client.y)
+      const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean)
+      if (node) return void attachFiles(sheet.id, node, named)
+      return void attachToNewTopic(named, at.world, title)
+    }
+    if (focused) attachFiles(sheet.id, focused, named)
+    else attachToNewTopic(named, { x: viewport.cx, y: viewport.cy }, title)
   }
 
   const saveAsset = async (a: Attachment) => {
@@ -1810,7 +1843,9 @@ export default function App() {
     const onPaste = (e: ClipboardEvent) => {
       const target = e.target as HTMLElement
       if (target.closest?.('input, textarea, [contenteditable]')) return
-      const files = [...(e.clipboardData?.files ?? [])]
+      // Some systems hand pictures over only as items, not as files.
+      let files = [...(e.clipboardData?.files ?? [])]
+      if (!files.length) files = [...(e.clipboardData?.items ?? [])].filter((i) => i.kind === 'file').map((i) => i.getAsFile()).filter((f): f is File => !!f)
       if (!sheet) return
       if (!files.length) {
         // Topics copied here, or text from elsewhere (one topic per line).
@@ -1826,9 +1861,7 @@ export default function App() {
         return
       }
       e.preventDefault()
-      const named = files.map((f, i) => (f.name && f.name !== 'image.png' ? f : new File([f], `${t('media.pasted')} ${new Date().toLocaleString().replace(/[/:]/g, '-')}${i ? `-${i}` : ''}.${f.type.split('/')[1] ?? 'bin'}`, { type: f.type })))
-      if (focused) attachFiles(sheet.id, focused, named)
-      else attachToNewTopic(named, { x: viewport.cx, y: viewport.cy })
+      placeFiles(files)
     }
     window.addEventListener('paste', onPaste)
     return () => window.removeEventListener('paste', onPaste)
@@ -2613,6 +2646,9 @@ export default function App() {
             setMenu({ x, y, items: node ? nodeMenu(node) : canvasMenu(world) })
           }}
           onDropFiles={(files, node, world) => (node ? attachFiles(sheet.id, node, files) : attachToNewTopic(files, world))}
+          onPointerAt={(at) => {
+            pointerAt.current = at
+          }}
           filter={canvasFilter}
           editingFrame={editingFrame}
           onEditFrame={setEditingFrame}
