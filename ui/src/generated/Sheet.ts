@@ -3,6 +3,7 @@ import type { Edge } from "./Edge";
 import type { EdgeId } from "./EdgeId";
 import type { Frame } from "./Frame";
 import type { FrameId } from "./FrameId";
+import type { Layer } from "./Layer";
 import type { LayoutKind } from "./LayoutKind";
 import type { Node } from "./Node";
 import type { NodeId } from "./NodeId";
@@ -33,4 +34,9 @@ frames: { [key in FrameId]: Frame },
 /**
  * Freehand drawing, in drawing order (later strokes lie on top).
  */
-strokes: Array<Stroke>, };
+strokes: Array<Stroke>, 
+/**
+ * Layers from the bottom up. Empty means the two a sheet starts with:
+ * the content below, one drawing layer above it.
+ */
+layers: Array<Layer>, };

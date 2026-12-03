@@ -66,6 +66,10 @@ id_type!(
     /// Identifies a freehand stroke within a sheet.
     StrokeId
 );
+id_type!(
+    /// Identifies a layer within a sheet.
+    LayerId
+);
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
 #[ts(export)]
@@ -219,6 +223,57 @@ pub struct Sheet {
     /// Freehand drawing, in drawing order (later strokes lie on top).
     #[serde(default)]
     pub strokes: Vec<Stroke>,
+    /// Layers from the bottom up. Empty means the two a sheet starts with:
+    /// the content below, one drawing layer above it.
+    #[serde(default)]
+    pub layers: Vec<Layer>,
+}
+
+/// A layer of a sheet. One layer holds the content (topics, lines, frames);
+/// every other layer holds freehand strokes. Layers can be hidden, faded,
+/// locked and stacked in any order.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Layer {
+    pub id: LayerId,
+    pub name: String,
+    pub visible: bool,
+    /// What is on a locked layer cannot be changed with the pointer.
+    pub locked: bool,
+    /// 0 to 1, applied to the layer as a whole.
+    pub opacity: f64,
+    /// True for the one layer of topics, lines and frames.
+    pub content: bool,
+}
+
+impl Layer {
+    /// Most layers a sheet may have.
+    pub const MAX: usize = 64;
+
+    /// `Err` names what is wrong with a list of layers.
+    pub fn validate(layers: &[Layer]) -> Result<(), &'static str> {
+        if layers.is_empty() {
+            return Ok(());
+        }
+        if layers.len() > Self::MAX {
+            return Err("too many layers");
+        }
+        if layers.iter().filter(|l| l.content).count() != 1 {
+            return Err("exactly one layer holds the content");
+        }
+        for (i, l) in layers.iter().enumerate() {
+            if layers[..i].iter().any(|o| o.id == l.id) {
+                return Err("layer listed twice");
+            }
+            if l.name.trim().is_empty() || l.name.trim() != l.name || l.name.chars().count() > 80 {
+                return Err("invalid layer name");
+            }
+            if !(l.opacity.is_finite() && (0.0..=1.0).contains(&l.opacity)) {
+                return Err("layer opacity out of range");
+            }
+        }
+        Ok(())
+    }
 }
 
 /// The drawing tools. A tool decides how a stroke reacts to pressure and how
@@ -251,6 +306,10 @@ pub struct Stroke {
     pub width: f64,
     /// 0 to 1, on top of what the tool itself brings.
     pub opacity: f64,
+    /// The drawing layer the stroke is on. `None`, or a layer that no longer
+    /// exists, stands for the lowest drawing layer.
+    #[serde(default)]
+    pub layer: Option<LayerId>,
     /// Where the stroke lies; moving a stroke changes only this.
     pub origin: Point,
     /// The path as flat triples `dx, dy, pressure`: offsets from `origin`
@@ -314,6 +373,7 @@ impl Sheet {
             layout: LayoutKind::Free,
             frames: BTreeMap::new(),
             strokes: Vec::new(),
+            layers: Vec::new(),
         }
     }
 

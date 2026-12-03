@@ -367,3 +367,17 @@ Meldung des Auftraggebers: Eingefügte Bilder oder Dokumente lassen sich nicht v
 - **Größe:** Es gab keinen Griff. Jetzt haben Themen mit Bild oder Datei den Eckgriff der Diagrammelemente; das Bild füllt das Thema und behält sein Seitenverhältnis. „Größe automatisch“ im Kontextmenü stellt die Größe nach Inhalt wieder her. Der Auswahlrahmen lag über dem Griff und fing die Zeiger ab; er lässt sie jetzt durch.
 - Einfache Themen ohne Anhang bekommen keinen Griff: ihre Größe folgt dem Text.
 Geprüft in WebKit und Chromium (Ziehen am Bild, Griff ziehen, Rückgängig, Doppelklick).
+
+## 2026-12-03 – Ebenen und Auswahl von Strichen
+Auftrag: Striche auswählen, verschieben, umfärben; dazu Ebenen „mit allen üblichen Reglern wie Ausblenden und Transparenz“.
+
+- **Was eine Ebene trägt.** Eine Ebene ist der Inhalt des Blatts (Themen, Linien, Rahmen), alle anderen sind Zeichenebenen für Striche. Themen auf mehrere Ebenen zu verteilen hätte Layout, Linienführung und Auswahl überall berührt; der Nutzen läge fast nur bei Diagrammen. So lässt sich der Inhalt als Ganzes ausblenden, abblenden und sperren, und Zeichnungen liegen wahlweise darunter (Skizze, Hintergrund) oder darüber (Anmerkungen).
+- **Regler:** ein- und ausblenden, sperren, Deckkraft je Ebene, umbenennen, Reihenfolge, neue Ebene, duplizieren, nach unten vereinen, löschen, Auswahl auf die aktive Ebene legen. Nicht umgesetzt: Mischmodi je Ebene, Ebenengruppen, Masken.
+- **Ein Befehl für die Liste.** `set_layers` ersetzt die Ebenenliste; Hinzufügen, Löschen, Umordnen und jeder Regler sind eine neue Liste und damit ein Rückgängig-Schritt. `set_stroke_layers` legt Striche auf andere Ebenen. Ein gezogener Regler wird zu einem Schritt zusammengefasst.
+- **Zwei Ebenen ohne Speicherung.** Ein Blatt ohne gespeicherte Ebenen verhält sich wie Inhalt plus eine Zeichenebene darüber. Erst die erste Änderung speichert die Liste und trägt jedem Strich seine Ebene ein, damit späteres Umordnen ihn nicht verschiebt.
+- **Ausgeblendet heißt nicht gezeichnet,** auch nicht im Export. Auf eine ausgeblendete oder gesperrte Ebene lässt sich nicht zeichnen; eine Meldung sagt warum. Der Radierer und die Auswahl lassen gesperrte Ebenen in Ruhe. Themen einer gesperrten Inhaltsebene lassen sich mit dem Zeiger nicht greifen.
+- **Deckkraft der Ebene** wirkt auf die Ebene als Ganzes (Gruppe im SVG). Nebenwirkung: Ein Marker auf einer abgeblendeten Ebene dunkelt nur noch Striche derselben Ebene ab, nicht die Ebenen darunter.
+- **Auswahlwerkzeug** in der Zeichenleiste: Klick wählt den obersten Strich, Umschalt nimmt dazu, ein aufgezogener Rahmen wählt alle berührten. Ziehen verschiebt (`move_strokes`), Farbe, Stärke und Deckkraft der Leiste wirken auf die Auswahl (`set_stroke_style`), Entf löscht. Der Rahmen ist ein Rechteck, kein Freihand-Lasso.
+- **Reihenfolge der Änderungen.** Schnelle Reglerschritte gingen als einzelne Aufrufe an den Kern und konnten sich überholen (ein Schritt ging verloren). Ebenen- und Stiländerungen laufen jetzt wie Striche durch eine Warteschlange, jede auf dem Ergebnis der vorigen; Regler zeigen ihren Wert sofort. ⌘Z wirkt auch, wenn ein Regler den Fokus hat.
+
+Geprüft in WebKit und Chromium (31 Prüfungen: Auswahl, Verschieben, Umfärben, Löschen, alle Ebenenregler, Zeichnen auf aktiver Ebene, Verweigerung bei ausgeblendeter Ebene, Export ohne ausgeblendeten Inhalt, Rückgängig). Nicht geprüft: Export einer abgeblendeten Ebene als PNG und PDF im Bildvergleich; echter Stift.

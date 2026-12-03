@@ -12,7 +12,7 @@ pub mod style;
 pub mod theme;
 
 pub use command::{
-    Command, CommandError, NodeMove, StrokeMove, StyleTarget, apply, validate_document,
+    Command, CommandError, NodeMove, StrokeLayer, StrokeMove, StyleTarget, apply, validate_document,
 };
 pub use history::{Editor, Outcome};
 pub use learn::{Card, Grade, Mastery, Review};

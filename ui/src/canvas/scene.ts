@@ -12,6 +12,7 @@ import type { MeasureFn } from './text'
 import { subtasks } from '../knowledge/tasks'
 import { unionRects, type Rect } from './viewport'
 import { strokeBounds } from '../draw/strokes'
+import { visibleStrokes } from '../draw/layers'
 import type { Stroke } from '../generated/Stroke'
 
 /** A resolved style: the core guarantees every property is set. */
@@ -118,7 +119,7 @@ export interface Scene {
   /** Draw order: parents before children. */
   order: SceneNode[]
   sheetStyle: Full
-  /** Freehand strokes of the sheet; they count as content. */
+  /** Freehand strokes on the layers that are shown; they count as content. */
   strokes: Stroke[]
 }
 
@@ -368,7 +369,7 @@ export function buildScene(sheet: Sheet, resolved: ResolvedSheet | undefined, me
   }
 
   sheet.roots.forEach((root) => visit(root, 0, false))
-  return { nodes, order, sheetStyle, strokes: sheet.strokes }
+  return { nodes, order, sheetStyle, strokes: visibleStrokes(sheet) }
 }
 
 /**

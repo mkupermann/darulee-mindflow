@@ -20,7 +20,7 @@ const doc: Document = {
   people: { p1: { id: 'p1', name: 'Anna Schmidt', email: '', role: '', color: '' } },
   sheets: [
     {
-      id: 's', name: 'S', kind: 'mindmap', style: {}, layout: 'free', edges: {}, frames: {}, strokes: [],
+      id: 's', name: 'S', kind: 'mindmap', style: {}, layout: 'free', edges: {}, frames: {}, strokes: [], layers: [],
       roots: ['root'],
       nodes: {
         root: node('root', null, ['a', 'b', 'c']),

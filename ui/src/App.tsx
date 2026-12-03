@@ -42,6 +42,9 @@ import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
 import { DrawBar } from './draw/DrawBar'
+import { LayerPanel } from './draw/LayerPanel'
+import { activeLayer, added, CONTENT, DRAWING, drawingBelow, freeName, layerCommands, layerOfStroke, layersOf, patched, shifted, stored, strokesByLayer } from './draw/layers'
+import type { Layer } from './generated/Layer'
 import { currentPen, loadDraw, storeDraw, type DrawState, type DrawTool } from './draw/pens'
 import { TOOLS } from './draw/strokes'
 import type { Stroke } from './generated/Stroke'
@@ -300,10 +303,13 @@ export default function App() {
   // do not contain them yet, so they are laid over every answer until confirmed.
   const [pendingAdds] = useState(() => new Map<string, AddNodeCommand>())
 
+  /** The newest state the core has sent, for changes that are worked out one after the other. */
+  const latestDoc = useRef<DocState | null>(null)
   const apply = useCallback(
     async (call: () => Promise<DocState>): Promise<DocState | null> => {
       try {
         const next = await call()
+        latestDoc.current = next
         setDoc(withPreviews(next, pendingAdds.values()))
         return next
       } catch (error) {
@@ -451,6 +457,7 @@ export default function App() {
   const strokeCounts = useRef(new Map<string, number>())
   useEffect(() => {
     strokeCounts.current = new Map(doc?.document.sheets.map((s) => [s.id, s.strokes.length]))
+    latestDoc.current = doc
   }, [doc])
   const startDrawing = (tool?: DrawTool) => {
     if (tool) changeDraw({ ...drawState, tool })
@@ -458,11 +465,100 @@ export default function App() {
     setSelection(EMPTY_SELECTION)
     setDrawing(true)
   }
+
+  // Layers: the content and any number of drawing layers. New strokes go to the active one.
+  const [layersOpen, setLayersOpen] = useState(false)
+  const [wantedLayer, setWantedLayer] = useState<string | null>(null)
+  const [selectedStrokeIds, setSelectedStrokes] = useState<string[]>([])
+  const layerNames = { content: t('layers.content'), drawing: `${t('layers.drawing')} 1` }
+  const sheetLayers = sheet ? layersOf(sheet, layerNames) : []
+  const drawLayer = activeLayer(sheetLayers, wantedLayer)
+  const selectedStrokes = sheet && selectedStrokeIds.length ? sheet.strokes.filter((s) => selectedStrokeIds.includes(s.id)) : []
+  useEffect(() => setSelectedStrokes([]), [sheetId])
+  useEffect(() => {
+    if (!drawing || drawState.tool !== 'select') setSelectedStrokes([])
+  }, [drawing, drawState.tool])
+  /** Why drawing is not possible right now, or null. */
+  const drawRefusal = !drawLayer ? t('draw.refused.none') : !drawLayer.visible ? t('draw.refused.hidden') : drawLayer.locked ? t('draw.refused.locked') : null
+  /**
+   * Changes the layers as one undo step. The first change of a sheet stores
+   * its two starting layers; `make` gets the stored list and a function
+   * that turns the id of a starting layer into its stored one.
+   */
+  const changeLayers = (make: (layers: Layer[], real: (id: string) => string) => { layers: Layer[]; moves?: { stroke: string; layer: string }[]; more?: Command[]; active?: string } | null, step?: string) => {
+    if (!sheet) return
+    const sheetId = sheet.id
+    const wanted = drawLayer?.id ?? null
+    // One change after the other, each worked out from the result of the one
+    // before: quick steps of a slider must not overtake each other.
+    strokeQueue.current = strokeQueue.current.then(async () => {
+      const current = latestDoc.current?.document.sheets.find((s) => s.id === sheetId) ?? sheet
+      const base = stored(current, layerNames, newId)
+      // Ids of the two starting layers as the panel still shows them.
+      const real = (id: string) => base.ids.get(id) ?? (id === CONTENT ? (base.layers.find((l) => l.content)?.id ?? id) : id === DRAWING ? (base.layers.find((l) => !l.content)?.id ?? id) : id)
+      const result = make(base.layers, real)
+      if (!result) return
+      const moves = new Map(base.moves.map((m) => [m.stroke, m.layer]))
+      for (const m of result.moves ?? []) moves.set(m.stroke, m.layer)
+      const kept = new Set(result.layers.map((l) => l.id))
+      const list = [...moves].filter(([, layer]) => kept.has(layer)).map(([stroke, layer]) => ({ stroke, layer }))
+      setWantedLayer(result.active ?? (wanted ? real(wanted) : null))
+      // Hidden or locked topics cannot stay selected.
+      const content = result.layers.find((l) => l.content)
+      if (content && (!content.visible || content.locked)) setSelection(EMPTY_SELECTION)
+      await apply(() => api.execute(layerCommands(current, result.layers, list, result.more), step))
+    })
+  }
+  /** Strokes of a layer, given by the id it has in `sheetLayers`. */
+  const strokesOn = (id: string) => (sheet ? sheet.strokes.filter((s) => layerOfStroke(s, sheetLayers) === id) : [])
+  const layerActions = {
+    onPatch: (id: string, change: Partial<Pick<Layer, 'name' | 'visible' | 'locked' | 'opacity'>>, step?: string) => changeLayers((layers, real) => ({ layers: patched(layers, real(id), change) }), step),
+    onShift: (id: string, by: 1 | -1) => changeLayers((layers, real) => ({ layers: shifted(layers, real(id), by) })),
+    onAdd: () =>
+      changeLayers((layers, real) => {
+        const layer: Layer = { id: newId(), name: freeName(layers, t('layers.drawing')), visible: true, locked: false, opacity: 1, content: false }
+        return { layers: added(layers, layer, drawLayer ? real(drawLayer.id) : null), active: layer.id }
+      }),
+    onRemove: (id: string) => {
+      const gone = strokesOn(id)
+      changeLayers((layers, real) => {
+        const target = layers.find((l) => l.id === real(id))
+        if (!target || target.content || !sheet) return null
+        return { layers: layers.filter((l) => l !== target), more: gone.map((s) => ({ type: 'remove_stroke', sheet: sheet.id, stroke: s.id })) }
+      })
+      toast(t('layers.removed'))
+    },
+    onDuplicate: (id: string) => {
+      const source = strokesOn(id)
+      changeLayers((layers, real) => {
+        const from = layers.find((l) => l.id === real(id))
+        if (!from || from.content || !sheet) return null
+        const layer: Layer = { ...from, id: newId(), name: `${from.name} ${t('layers.copy')}`.slice(0, 80) }
+        const more: Command[] = source.map((s, i) => ({ type: 'add_stroke', sheet: sheet.id, stroke: { ...s, id: newId(), layer: layer.id }, index: sheet.strokes.length + i }))
+        return { layers: added(layers, layer, from.id), more, active: layer.id }
+      })
+    },
+    onMergeDown: (id: string) => {
+      const source = strokesOn(id)
+      changeLayers((layers, real) => {
+        const from = layers.find((l) => l.id === real(id))
+        const into = from && drawingBelow(layers, from.id)
+        if (!from || from.content || !into) return null
+        return { layers: layers.filter((l) => l !== from), moves: source.map((s) => ({ stroke: s.id, layer: into.id })), active: into.id }
+      })
+    },
+    onMoveSelection: (id: string) => changeLayers((layers, real) => ({ layers, moves: selectedStrokeIds.map((stroke) => ({ stroke, layer: real(id) })) })),
+  }
+  const styleSelection = (change: { color?: string; width?: number; opacity?: number }, step?: string) => {
+    if (!sheet || !selectedStrokes.length) return
+    const commands: Command[] = selectedStrokes.map((s) => ({ type: 'set_stroke_style', sheet: sheet.id, stroke: s.id, tool: s.tool, color: change.color ?? s.color, width: change.width ?? s.width, opacity: change.opacity ?? s.opacity }))
+    strokeQueue.current = strokeQueue.current.then(() => apply(() => api.execute({ type: 'batch', commands }, step)))
+  }
   const addStroke = (path: { origin: { x: number; y: number }; points: number[] }) => {
     const pen = currentPen(drawState)
     if (!sheet || !pen) return
     const sheetId = sheet.id
-    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, origin: path.origin, points: path.points }
+    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, layer: sheet.layers.length ? (drawLayer?.id ?? null) : null, origin: path.origin, points: path.points }
     setPendingStrokes((list) => [...list, stroke])
     strokeQueue.current = strokeQueue.current.then(async () => {
       const index = strokeCounts.current.get(sheetId) ?? 0
@@ -1128,7 +1224,7 @@ export default function App() {
       edges: {},
       style: diagram ? { fill: { type: 'solid', color: '#ffffffff' }, grid: 'dots', snap_to_grid: true, grid_spacing: 10 } : {},
       layout: diagram ? 'free' : 'mindmap',
-      frames: {}, strokes: [],
+      frames: {}, strokes: [], layers: [],
     }
     if (await exec({ type: 'add_sheet', sheet: sheetData, index: doc.document.sheets.length })) {
       setFitPending(true)
@@ -1836,9 +1932,17 @@ export default function App() {
       }
       if (drawing && e.key === 'Escape' && !target.closest('[role=dialog], [role=alertdialog], [role=menu]')) {
         e.preventDefault()
+        // The first Escape drops the selection of strokes, the next ends drawing.
+        if (selectedStrokeIds.length) return setSelectedStrokes([])
         return setDrawing(false)
       }
-      if (target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]')) return
+      if (drawing && selectedStrokeIds.length && (e.key === 'Delete' || e.key === 'Backspace') && !target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]')) {
+        e.preventDefault()
+        return eraseStrokes(selectedStrokeIds)
+      }
+      // A slider has no undo of its own: ⌘Z there takes back the change in the document.
+      const sliderUndo = target instanceof HTMLInputElement && target.type === 'range' && isMod(e) && ['z', 'y'].includes(e.key.toLowerCase())
+      if (!sliderUndo && target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]')) return
       if (view === 'outline') return
       // The keys of the map (Tab, Enter, typing, arrows, Delete) act only while the map
       // has the focus. On a button, Tab moves on and Enter presses it; Escape returns to the map.
@@ -1992,7 +2096,8 @@ export default function App() {
     ...recent.map((path, i) => ({ id: `recent-${i}`, label: `${t('recent.open')}: ${fileLabel(path)}`, keywords: `zuletzt recent ${path}`, run: () => openRecent(path) })),
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
     { id: 'draw', label: t('menu.draw'), keywords: 'zeichnen malen stift pen draw paint sketch skizze markieren highlight freihand', run: () => (drawing ? setDrawing(false) : startDrawing()) },
-    ...([...TOOLS, 'eraser'] as DrawTool[]).map((tool) => ({
+    { id: 'layers', label: t('menu.layers'), keywords: 'ebenen layer ausblenden einblenden transparenz deckkraft sperren hide show opacity lock', run: () => { setView('map'); setLayersOpen((open) => !open) } },
+    ...([...TOOLS, 'select', 'eraser'] as DrawTool[]).map((tool) => ({
       id: `draw-${tool}`,
       label: `${t('menu.draw')}: ${t(`draw.tool.${tool}`)}`,
       keywords: 'zeichnen malen stift draw paint bleistift buntstift füller fineliner pinsel marker copic airbrush radierer pencil crayon pen brush eraser',
@@ -2368,7 +2473,11 @@ export default function App() {
           routes={routes}
           viewport={viewport}
           onViewport={setViewport}
-          draw={drawing ? (currentPen(drawState) ?? 'eraser') : null}
+          draw={drawing ? (currentPen(drawState) ?? (drawState.tool === 'select' ? 'select' : 'eraser')) : null}
+          onDrawRefused={drawRefusal ? () => warn(drawRefusal) : null}
+          selectedStrokes={selectedStrokeIds}
+          onSelectStrokes={setSelectedStrokes}
+          onMoveStrokes={(moves) => void apply(() => api.execute({ type: 'move_strokes', sheet: sheet.id, moves }))}
           onStroke={addStroke}
           onErase={eraseStrokes}
           pendingStrokes={pendingStrokes}
@@ -2561,7 +2670,33 @@ export default function App() {
             }}
           />
         )}
-        {drawing && sheet && view === 'map' && present === null && <DrawBar state={drawState} onChange={changeDraw} onClose={() => setDrawing(false)} t={t} />}
+        {drawing && sheet && view === 'map' && present === null && (
+          <DrawBar
+            state={drawState}
+            onChange={changeDraw}
+            onClose={() => setDrawing(false)}
+            selection={selectedStrokes}
+            onStyle={styleSelection}
+            onDeleteSelection={() => eraseStrokes(selectedStrokeIds)}
+            layersOpen={layersOpen}
+            onToggleLayers={() => setLayersOpen((open) => !open)}
+            layerName={drawLayer?.name ?? '–'}
+            t={t}
+          />
+        )}
+        {layersOpen && sheet && view === 'map' && present === null && (
+          <LayerPanel
+            layers={sheetLayers}
+            counts={new Map([...strokesByLayer(sheet)].map(([id, list]) => [id, list.length]))}
+            active={drawLayer?.id ?? null}
+            selected={selectedStrokes.length}
+            onActive={setWantedLayer}
+            belowBar={drawing}
+            onClose={() => setLayersOpen(false)}
+            t={t}
+            {...layerActions}
+          />
+        )}
         {sheet && catalog && present === null && (
           <NotationPanel
             // Re-created when opened from the toolbar, so it starts open.

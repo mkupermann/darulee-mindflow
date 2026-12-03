@@ -13,6 +13,7 @@ import { NodeView } from './NodeView'
 import { softBlur, strokeBase, StrokeDefs, StrokeLayer, strokeTransform, textureFilter } from './StrokeLayer'
 import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simulatedPressure, strokeBounds, strokeOpacity } from '../draw/strokes'
 import type { Stroke } from '../generated/Stroke'
+import { editableStrokes, layersOf, strokesByLayer } from '../draw/layers'
 import type { StrokeTool } from '../generated/StrokeTool'
 import { paint } from './paint'
 import { measureWithCanvas } from './text'
@@ -93,8 +94,14 @@ interface Props {
   animate?: boolean
   /** Drawing for a file: no grid, optionally no background. */
   forExport?: { transparent: boolean }
-  /** Drawing mode: the pointer draws with this pen, or erases, instead of selecting. */
-  draw?: Pen | 'eraser' | null
+  /** Drawing mode: the pointer draws with this pen, erases, or picks strokes, instead of selecting topics. */
+  draw?: Pen | 'eraser' | 'select' | null
+  /** Set while the layer to draw on is hidden or locked: called instead of drawing. */
+  onDrawRefused?: (() => void) | null
+  selectedStrokes?: string[]
+  onSelectStrokes?: (ids: string[]) => void
+  /** The selected strokes were dragged to new places. */
+  onMoveStrokes?: (moves: { stroke: string; origin: Vec }[]) => void
   /** A stroke was drawn: where it lies and its points relative to that (flat triples x, y, pressure). */
   onStroke?: (path: { origin: Vec; points: number[] }) => void
   /** The eraser went over these strokes. */
@@ -120,6 +127,8 @@ type Interaction =
   /** `world`: the path so far in sheet coordinates (flat triples x, y, pressure). */
   | { kind: 'draw'; pointer: number; world: number[]; last: Vec; pressure: number; frame: number }
   | { kind: 'erase'; pointer: number }
+  | { kind: 'stroke-drag'; pointer: number; start: Vec; ids: string[]; active: boolean }
+  | { kind: 'stroke-marquee'; pointer: number; start: Vec; base: string[] }
 
 const DRAG_THRESHOLD = 4
 const CULL_MARGIN_PX = 240
@@ -145,6 +154,8 @@ export function Canvas(props: Props) {
   const [guides, setGuides] = useState<Guide[]>([])
   /** Strokes the eraser has touched in the current gesture. */
   const [erasing, setErasing] = useState<Set<string>>(new Set())
+  /** How far the selected strokes are being dragged (sheet units). */
+  const [strokeOffset, setStrokeOffset] = useState<{ dx: number; dy: number } | null>(null)
   const previewRef = useRef<SVGPathElement>(null)
   /** Once a pen has drawn, fingers move the canvas instead of drawing (palm rejection). */
   const penSeen = useRef(false)
@@ -309,6 +320,24 @@ export function Canvas(props: Props) {
         return
       }
       e.preventDefault()
+      if (props.draw === 'select') {
+        const additive = e.shiftKey || e.metaKey || e.ctrlKey
+        const current = props.selectedStrokes ?? []
+        const hit = strokeAt(toWorld(vp, p))
+        setStrokeOffset(null)
+        if (hit) {
+          let ids = current
+          if (additive) ids = current.includes(hit) ? current.filter((id) => id !== hit) : [...current, hit]
+          else if (!current.includes(hit)) ids = [hit]
+          if (ids !== current) props.onSelectStrokes?.(ids)
+          if (ids.includes(hit)) interaction.current = { kind: 'stroke-drag', pointer: e.pointerId, start: p, ids, active: false }
+        } else {
+          interaction.current = { kind: 'stroke-marquee', pointer: e.pointerId, start: p, base: additive ? current : [] }
+          if (!additive && current.length) props.onSelectStrokes?.([])
+        }
+        return
+      }
+      if (props.draw !== 'eraser' && props.onDrawRefused) return props.onDrawRefused()
       if (props.draw === 'eraser') {
         interaction.current = { kind: 'erase', pointer: e.pointerId }
         eraseAt(p)
@@ -428,7 +457,7 @@ export function Canvas(props: Props) {
   /** Adds the position of a pointer event to the stroke being drawn. */
   const addPoint = (it: Extract<Interaction, { kind: 'draw' }>, ev: PointerEvent) => {
     const pen = props.draw
-    if (!pen || pen === 'eraser') return
+    if (!pen || typeof pen !== 'object') return
     const s = local(ev)
     const dist = Math.hypot(s.x - it.last.x, s.y - it.last.y)
     if (it.world.length && dist < 0.5) return
@@ -442,7 +471,7 @@ export function Canvas(props: Props) {
   const showPreview = (it: Extract<Interaction, { kind: 'draw' }>) => {
     const pen = props.draw
     const el = previewRef.current
-    if (!el || !pen || pen === 'eraser') return
+    if (!el || !pen || typeof pen !== 'object') return
     const base = strokeBase(vp)
     const rel = it.world.slice()
     for (let i = 0; i < rel.length; i += 3) {
@@ -454,8 +483,17 @@ export function Canvas(props: Props) {
   }
   const eraseAt = (p: Vec) => {
     const w = toWorld(vp, p)
-    const hit = sheet.strokes.filter((s) => !erasing.has(s.id) && hitStroke(s, w, 8 / vp.zoom))
+    const hit = editable.filter((s) => !erasing.has(s.id) && hitStroke(s, w, 8 / vp.zoom))
     if (hit.length) setErasing((old) => new Set([...old, ...hit.map((s) => s.id)]))
+  }
+  /** The topmost stroke at a place that can be picked. */
+  const strokeAt = (w: Vec): string | null => {
+    const open = new Set(editable.map((s) => s.id))
+    for (let i = layers.length - 1; i >= 0; i--) {
+      const list = byLayer.get(layers[i].id) ?? []
+      for (let k = list.length - 1; k >= 0; k--) if (open.has(list[k].id) && hitStroke(list[k], w, 6 / vp.zoom)) return list[k].id
+    }
+    return null
   }
 
   const onPointerMove = (e: ReactPointerEvent) => {
@@ -482,6 +520,20 @@ export function Canvas(props: Props) {
       return
     }
     if (it.kind === 'erase') return eraseAt(p)
+    if (it.kind === 'stroke-drag') {
+      const d = { x: p.x - it.start.x, y: p.y - it.start.y }
+      if (!it.active && Math.hypot(d.x, d.y) < DRAG_THRESHOLD) return
+      it.active = true
+      return setStrokeOffset({ dx: d.x / vp.zoom, dy: d.y / vp.zoom })
+    }
+    if (it.kind === 'stroke-marquee') {
+      const r: Rect = { x: Math.min(it.start.x, p.x), y: Math.min(it.start.y, p.y), w: Math.abs(p.x - it.start.x), h: Math.abs(p.y - it.start.y) }
+      setMarquee(r)
+      const tl = toWorld(vp, r)
+      const world: Rect = { x: tl.x, y: tl.y, w: r.w / vp.zoom, h: r.h / vp.zoom }
+      const hits = editable.filter((s) => intersects(strokeBounds(s), world)).map((s) => s.id)
+      return props.onSelectStrokes?.([...new Set([...it.base, ...hits])])
+    }
 
     if (it.kind === 'pan') {
       const d = { x: p.x - it.last.x, y: p.y - it.last.y }
@@ -536,7 +588,7 @@ export function Canvas(props: Props) {
       setMarquee(r)
       const tl = toWorld(vp, r)
       const world: Rect = { x: tl.x, y: tl.y, w: r.w / vp.zoom, h: r.h / vp.zoom }
-      const hits = scene.order.filter((n) => !isHidden(n) && intersects(nodeBounds(n), world)).map((n) => n.id)
+      const hits = contentOff ? [] : scene.order.filter((n) => !isHidden(n) && intersects(nodeBounds(n), world)).map((n) => n.id)
       const nodes = [...new Set([...it.base.nodes, ...hits])]
       onSelection({ nodes, edges: it.base.edges, frames: [] })
     }
@@ -557,6 +609,17 @@ export function Canvas(props: Props) {
       if (erasing.size) props.onErase?.([...erasing])
       return
     }
+    if (it.kind === 'stroke-drag') {
+      const off = strokeOffset
+      if (!it.active || !off) return setStrokeOffset(null)
+      const r2 = (n: number) => Math.round(n * 100) / 100
+      const moves = sheet.strokes.filter((s) => it.ids.includes(s.id)).map((s) => ({ stroke: s.id, origin: { x: r2(s.origin.x + off.dx), y: r2(s.origin.y + off.dy) } }))
+      // The offset stays until the core has moved the strokes, so that they do not jump back in between.
+      if (moves.length) props.onMoveStrokes?.(moves)
+      else setStrokeOffset(null)
+      return
+    }
+    if (it.kind === 'stroke-marquee') return setMarquee(null)
     if ((it.kind === 'connect' || it.kind === 'reconnect') && draft) {
       const target = draft.target
       const anchor = (target?.anchor ?? null) as Anchor | null
@@ -599,7 +662,7 @@ export function Canvas(props: Props) {
   }
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    if (props.draw) return
+    if (props.draw || contentOff) return
     // The first click captures the pointer (for a possible drag), so the
     // browser reports the canvas as target. Look at what is under the pointer.
     const under = document.elementsFromPoint(e.clientX, e.clientY)
@@ -812,17 +875,32 @@ export function Canvas(props: Props) {
   const dotR = Math.min(1.4, Math.max(0.8, px / 24))
   const gridColor = css(sheetStyle.grid_color)
 
-  const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : props.draw === 'eraser' ? 'cell' : props.draw ? 'crosshair' : 'default'
-  const pen = props.draw && props.draw !== 'eraser' ? props.draw : null
+  const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : props.draw === 'eraser' ? 'cell' : props.draw === 'select' ? 'default' : props.draw ? 'crosshair' : 'default'
+  const pen = props.draw && typeof props.draw === 'object' ? props.draw : null
   const strokes = useMemo(() => {
     const known = new Set(sheet.strokes.map((s) => s.id))
     const waiting = (props.pendingStrokes ?? []).filter((s) => !known.has(s.id))
     return waiting.length ? [...sheet.strokes, ...waiting] : sheet.strokes
   }, [sheet.strokes, props.pendingStrokes])
-  // Erased strokes fade until the core has removed them.
+  // Erased strokes fade, and dragged ones keep their offset, until the core has changed them.
   useEffect(() => {
-    if (!interaction.current) setErasing((old) => (old.size ? new Set() : old))
+    if (interaction.current) return
+    setErasing((old) => (old.size ? new Set() : old))
+    setStrokeOffset(null)
   }, [sheet.strokes])
+  const layers = useMemo(() => layersOf(sheet), [sheet])
+  const byLayer = useMemo(() => strokesByLayer({ layers: sheet.layers, strokes }), [sheet.layers, strokes])
+  const editable = useMemo(() => editableStrokes(sheet), [sheet])
+  const contentLayer = layers.find((l) => l.content) ?? layers[0]
+  /** Topics cannot be picked while their layer is hidden or locked. */
+  const contentOff = !contentLayer.visible || contentLayer.locked
+  const selectedStrokes = useMemo(() => new Set(props.selectedStrokes ?? []), [props.selectedStrokes])
+  const strokeLayers = (side: 'below' | 'above') => {
+    const at = layers.indexOf(contentLayer)
+    return (side === 'below' ? layers.slice(0, at) : layers.slice(at + 1))
+      .filter((l) => l.visible)
+      .map((l) => <StrokeLayer key={l.id} strokes={byLayer.get(l.id) ?? []} viewport={vp} fading={erasing} opacity={l.opacity} selected={selectedStrokes} offset={strokeOffset} />)
+  }
 
   return (
     <div
@@ -882,6 +960,10 @@ export function Canvas(props: Props) {
         {!props.forExport?.transparent && <rect width={vp.width} height={vp.height} fill={background === 'none' ? '#ffffff' : background} />}
         {sheetStyle.grid !== 'none' && !props.forExport && <rect width={vp.width} height={vp.height} fill="url(#grid)" />}
 
+        {strokeLayers('below')}
+        <g className={`content-layer ${contentLayer.locked ? 'locked' : ''}`} opacity={contentLayer.opacity < 1 ? contentLayer.opacity : undefined} >
+        {contentLayer.visible && (
+        <>
         <g className="frames">
           {frames.map(({ f, style, screen, titleH }) => {
             const key = f.id.replace(/[^a-zA-Z0-9]/g, '')
@@ -1006,7 +1088,10 @@ export function Canvas(props: Props) {
           })}
         </g>
 
-        <StrokeLayer strokes={strokes} viewport={vp} fading={erasing} />
+        </>
+        )}
+        </g>
+        {strokeLayers('above')}
         {pen &&
           (() => {
             const view = visibleWorld(vp, 200)

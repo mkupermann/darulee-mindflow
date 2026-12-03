@@ -1246,9 +1246,107 @@ fn stroke(id: u128) -> Stroke {
         color: Color("#1a73e8".into()),
         width: 4.0,
         opacity: 1.0,
+        layer: None,
         origin: Point { x: 10.0, y: 20.0 },
         points: vec![0.0, 0.0, 0.2, 5.0, 1.0, 0.8, 9.5, -2.0, 1.0],
     }
+}
+
+fn layer(id: u128, name: &str, content: bool) -> Layer {
+    Layer {
+        id: LayerId(Uuid::from_u128(id)),
+        name: name.into(),
+        visible: true,
+        locked: false,
+        opacity: 1.0,
+        content,
+    }
+}
+
+#[test]
+fn layers() {
+    let list = vec![
+        layer(6000, "Skizze", false),
+        layer(6001, "Inhalt", true),
+        layer(6002, "Notizen", false),
+    ];
+    let set = |layers: Vec<Layer>| Command::SetLayers {
+        sheet: sid(S),
+        layers,
+    };
+    let d = roundtrip(set(list.clone()));
+    assert_eq!(sheet(&d).layers, list);
+
+    let mut doc = fixture();
+    apply(&mut doc, set(list.clone())).unwrap();
+    apply(
+        &mut doc,
+        Command::AddStroke {
+            sheet: sid(S),
+            stroke: stroke(5000),
+            index: 0,
+        },
+    )
+    .unwrap();
+    let before = doc.clone();
+
+    // Hiding, fading, locking, renaming and re-ordering are one new list.
+    let mut changed = list.clone();
+    changed[0].visible = false;
+    changed[2].opacity = 0.4;
+    changed[2].locked = true;
+    changed[2].name = "Anmerkungen".into();
+    changed.swap(0, 1);
+    let undo = apply(&mut doc, set(changed.clone())).unwrap();
+    assert_eq!(sheet(&doc).layers, changed);
+    apply(&mut doc, undo).unwrap();
+    assert_eq!(doc, before);
+
+    // A stroke moves to another drawing layer and back.
+    let to = |l: Option<u128>| Command::SetStrokeLayers {
+        sheet: sid(S),
+        moves: vec![StrokeLayer {
+            stroke: stroke(5000).id,
+            layer: l.map(|l| LayerId(Uuid::from_u128(l))),
+        }],
+    };
+    let undo = apply(&mut doc, to(Some(6002))).unwrap();
+    assert_eq!(sheet(&doc).strokes[0].layer, Some(list[2].id));
+    apply(&mut doc, undo).unwrap();
+    assert_eq!(doc, before);
+    // Not onto the content layer, and not onto a layer that does not exist.
+    assert!(apply(&mut doc, to(Some(6001))).is_err());
+    assert!(apply(&mut doc, to(Some(1))).is_err());
+    assert_eq!(doc, before);
+
+    // Back to the two layers a sheet starts with.
+    let undo = apply(&mut doc, set(vec![])).unwrap();
+    validate_document(&doc).unwrap();
+    apply(&mut doc, undo).unwrap();
+    assert_eq!(doc, before);
+}
+
+#[test]
+fn invalid_layers_are_rejected() {
+    let set = |layers: Vec<Layer>| {
+        rejected(Command::SetLayers {
+            sheet: sid(S),
+            layers,
+        })
+    };
+    set(vec![layer(1, "Zeichnung", false)]);
+    set(vec![
+        layer(1, "Inhalt", true),
+        layer(2, "Noch ein Inhalt", true),
+    ]);
+    set(vec![layer(1, "Inhalt", true), layer(1, "Zeichnung", false)]);
+    set(vec![layer(1, "Inhalt", true), layer(2, " ", false)]);
+    set(vec![layer(1, "Inhalt", true), layer(2, " Rand", false)]);
+    let mut faded = layer(2, "Zeichnung", false);
+    faded.opacity = 1.5;
+    set(vec![layer(1, "Inhalt", true), faded]);
+    let many = (0..65).map(|i| layer(100 + i, "Ebene", i == 0)).collect();
+    set(many);
 }
 
 #[test]

@@ -1,9 +1,11 @@
 // The bar of drawing tools shown above the canvas while drawing.
 
 import { useMemo } from 'react'
+import type { Stroke } from '../generated/Stroke'
 import type { StrokeTool } from '../generated/StrokeTool'
 import type { MessageKey } from '../i18n'
 import { currentPen, withPen, type DrawState, type DrawTool } from './pens'
+import { SmoothRange } from './SmoothRange'
 import { LOOKS, outline, PALETTE, strokeOpacity, TOOLS } from './strokes'
 
 /** A short wavy line with swelling pressure, to show what a tool does. */
@@ -26,14 +28,26 @@ interface Props {
   state: DrawState
   onChange: (state: DrawState) => void
   onClose: () => void
+  /** The strokes picked with the selection tool. */
+  selection: Stroke[]
+  /** Changes colour, width or opacity of the selected strokes; `step` names a change that continues the one before. */
+  onStyle: (change: { color?: string; width?: number; opacity?: number }, step?: string) => void
+  onDeleteSelection: () => void
+  layersOpen: boolean
+  onToggleLayers: () => void
+  /** Name of the layer new strokes go to. */
+  layerName: string
   t: (key: MessageKey) => string
 }
 
-export function DrawBar({ state, onChange, onClose, t }: Props) {
-  const pen = currentPen(state)
+export function DrawBar({ state, onChange, onClose, selection, onStyle, onDeleteSelection, layersOpen, onToggleLayers, layerName, t }: Props) {
+  const selecting = state.tool === 'select'
+  // With the selection tool the controls show and change the selected strokes.
+  const first = selecting ? (selection[0] ?? null) : null
+  const pen = first ?? currentPen(state)
   const look = pen ? LOOKS[pen.tool] : null
   const pick = (tool: DrawTool) => onChange({ ...state, tool })
-  const set = (change: { color?: string; width?: number; opacity?: number }) => onChange(withPen(state, change, PALETTE))
+  const set = (change: { color?: string; width?: number; opacity?: number }, step?: string) => (selecting ? onStyle(change, step) : onChange(withPen(state, change, PALETTE)))
   const swatch = (color: string) => (
     <button
       key={color}
@@ -61,11 +75,25 @@ export function DrawBar({ state, onChange, onClose, t }: Props) {
           </button>
         ))}
         <span className="draw-sep" />
+        <button type="button" className={`draw-tool ${selecting ? 'on' : ''}`} aria-pressed={selecting} title={t('draw.tool.select.hint')} onClick={() => pick('select')}>
+          <svg width="40" height="26" viewBox="0 0 40 26" aria-hidden="true">
+            <rect x="7" y="4" width="22" height="15" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.4" strokeDasharray="3.5 2.5" />
+            <path d="M24 12l9.5 4-4 1.5-1.5 4z" fill="currentColor" stroke="#ffffff" strokeWidth="0.8" strokeLinejoin="round" />
+          </svg>
+          <span>{t('draw.tool.select')}</span>
+        </button>
         <button type="button" className={`draw-tool ${state.tool === 'eraser' ? 'on' : ''}`} aria-pressed={state.tool === 'eraser'} title={t('draw.tool.eraser.hint')} onClick={() => pick('eraser')}>
           <svg width="40" height="26" viewBox="0 0 40 26" aria-hidden="true">
             <path d="M14 20l-5-5a1.6 1.6 0 0 1 0-2.3L18.7 3a1.6 1.6 0 0 1 2.3 0l6 6a1.6 1.6 0 0 1 0 2.3L18 20zM13 9l8 8M12 20h18" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span>{t('draw.tool.eraser')}</span>
+        </button>
+        <span className="draw-sep" />
+        <button type="button" className={`draw-tool ${layersOpen ? 'on' : ''}`} aria-pressed={layersOpen} title={t('draw.layers.hint')} onClick={onToggleLayers}>
+          <svg width="40" height="26" viewBox="0 0 40 26" aria-hidden="true">
+            <path d="M20 4l11 5-11 5-11-5zM9 13.5l11 5 11-5M9 18l11 5 11-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>{t('draw.layers')}</span>
         </button>
         <button type="button" className="draw-close" title={t('draw.close')} aria-label={t('draw.close')} onClick={onClose}>
           ×
@@ -88,8 +116,7 @@ export function DrawBar({ state, onChange, onClose, t }: Props) {
                 <span style={{ width: 5 + i * 4, height: 5 + i * 4, background: pen.color }} />
               </button>
             ))}
-            <input
-              type="range"
+            <SmoothRange
               className="draw-slider"
               min={look.widths[0] / 2}
               max={look.widths[look.widths.length - 1] * 2}
@@ -97,19 +124,32 @@ export function DrawBar({ state, onChange, onClose, t }: Props) {
               value={pen.width}
               aria-label={t('draw.width')}
               title={`${t('draw.width')} ${pen.width}`}
-              onChange={(e) => set({ width: Number(e.target.value) })}
+              onValue={(width) => set({ width }, 'stroke-width')}
             />
           </div>
           <span className="draw-sep" />
           <label className="draw-opacity" title={t('draw.opacity')}>
             <span>{Math.round(pen.opacity * 100)} %</span>
-            <input type="range" className="draw-slider" min={0.1} max={1} step={0.05} value={pen.opacity} aria-label={t('draw.opacity')} onChange={(e) => set({ opacity: Number(e.target.value) })} />
+            <SmoothRange className="draw-slider" min={0.1} max={1} step={0.05} value={pen.opacity} aria-label={t('draw.opacity')} onValue={(opacity) => set({ opacity }, 'stroke-opacity')} />
           </label>
+          {selecting && (
+            <>
+              <span className="draw-sep" />
+              <span className="draw-selected">
+                {selection.length} {t('draw.select.count')}
+              </span>
+              <button type="button" className="mini" title={t('draw.select.deleteHint')} onClick={onDeleteSelection}>
+                {t('draw.select.delete')}
+              </button>
+            </>
+          )}
         </div>
       ) : (
-        <div className="draw-row draw-options draw-hint">{t('draw.eraser.note')}</div>
+        <div className="draw-row draw-options draw-hint">{selecting ? t('draw.select.none') : t('draw.eraser.note')}</div>
       )}
-      <div className="draw-hint">{t('draw.hint')}</div>
+      <div className="draw-hint">
+        {t('draw.onLayer')}: <strong>{layerName}</strong> · {t('draw.hint')}
+      </div>
     </div>
   )
 }

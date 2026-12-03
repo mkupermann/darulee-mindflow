@@ -140,3 +140,15 @@ Blätter haben `strokes`: eine Liste in Zeichenreihenfolge (spätere liegen oben
 - `tool`: `pencil`, `crayon`, `pen` (Füller), `fineliner`, `airbrush`, `brush`, `marker`. Das Werkzeug bestimmt, wie der Strich auf Druck reagiert und wie er gezeichnet wird; die Kontur selbst wird nicht gespeichert, sondern beim Zeichnen berechnet.
 - `color`: konkrete Farbe (`#rrggbb` oder `#rrggbbaa`), `width` über 0 bis 500, `opacity` 0 bis 1.
 - `points`: flache Dreiergruppen `dx, dy, Druck`, Versatz zu `origin` in Blatteinheiten, Druck 0 bis 1. Mindestens ein Punkt, höchstens 20 000. Verschieben ändert nur `origin`.
+
+## Ebenen
+
+Blätter haben `layers`: die Ebenen von unten nach oben. Fehlt das Feld oder ist es leer, hat das Blatt die zwei Ebenen, mit denen jedes Blatt beginnt: den Inhalt unten und eine Zeichenebene darüber. Gespeichert wird die Liste erst, wenn der Nutzer sie ändert. Eine neue Formatversion war dafür nicht nötig.
+
+```json
+{ "id": "…", "name": "Skizze", "visible": true, "locked": false, "opacity": 0.6, "content": false }
+```
+
+- Genau eine Ebene hat `content: true`; sie trägt Themen, Linien und Rahmen. Alle anderen tragen Striche.
+- `opacity` 0 bis 1 gilt für die Ebene als Ganzes. Namen sind getrimmt, nicht leer, höchstens 80 Zeichen. Höchstens 64 Ebenen.
+- Striche haben `layer` (Ebenen-Id oder `null`). `null` oder eine Ebene, die es nicht mehr gibt, steht für die unterste Zeichenebene.

@@ -151,7 +151,9 @@
 ### Zeichnen und Markieren (2026-12-03)
 - Werkzeugleiste „Zeichnen“ mit Bleistift, Buntstift, Füller, Fineliner, Pinsel, Marker, Airbrush und Radierer; je Werkzeug eigene Farbe, Stärke und Deckkraft (bleiben erhalten). Erreichbar über die Werkzeugleiste und ⌘K, Esc beendet.
 - Striche sind Befehle im Kern (`add_stroke`, `remove_stroke`, `move_strokes`, `set_stroke_style`) und Vektorobjekte im Dateiformat; Export wie am Bildschirm.
-- Offen: Striche auswählen, verschieben, umfärben; Striche an Themen hängen; Teilstücke radieren. Siehe `docs/DECISIONS.md` (2026-12-03).
+- Auswahlwerkzeug: Striche anklicken oder per Rahmen wählen, verschieben, umfärben, Stärke und Deckkraft ändern, löschen.
+- Ebenen (Palette über die Zeichenleiste oder ⌘K „Ebenen“): Inhalt und beliebig viele Zeichenebenen; ein- und ausblenden, sperren, Deckkraft, umbenennen, Reihenfolge, duplizieren, nach unten vereinen, löschen. Befehle `set_layers`, `set_stroke_layers`.
+- Offen: Striche an Themen hängen; Teilstücke radieren; Mischmodi und Gruppen für Ebenen; Freihand-Lasso. Siehe `docs/DECISIONS.md` (2026-12-03).
 
 ### Bilder und Dateien auf der Fläche (2026-12-03)
 - Themen mit Bild lassen sich am Bild ziehen; Themen mit Bild oder Datei haben einen Griff zum Ändern der Größe, das Bild wächst mit.

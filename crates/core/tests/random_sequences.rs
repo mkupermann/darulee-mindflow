@@ -445,7 +445,7 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                 StrokeTool::Marker,
             ];
             let tool = tools[usize::from(*b) % tools.len()];
-            match k % 5 {
+            match k % 8 {
                 0 | 1 => Command::AddStroke {
                     sheet: s,
                     stroke: Stroke {
@@ -454,6 +454,7 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                         color: Color("#336699".into()),
                         width: f64::from(*a % 9),
                         opacity: f64::from(*b % 5) / 4.0,
+                        layer: None,
                         origin: Point {
                             x: f64::from(*a),
                             y: -f64::from(*b),
@@ -473,13 +474,43 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                         },
                     }],
                 },
-                _ => Command::SetStrokeStyle {
+                4 => Command::SetStrokeStyle {
                     sheet: s,
                     stroke,
                     tool,
                     color: Color(if b % 7 == 0 { "branch" } else { "#ff0000aa" }.into()),
                     width: f64::from(*b % 12),
                     opacity: f64::from(*a % 3) / 2.0,
+                },
+                // Two or three layers; now and then a list without content
+                // layer or with a doubled id, which is refused.
+                5 | 6 => {
+                    let layer = |n: u8, content: bool| Layer {
+                        id: LayerId(Uuid::from_u128(9000 + u128::from(n))),
+                        name: format!("L{n}"),
+                        visible: a % 2 == 0,
+                        locked: b % 3 == 0,
+                        opacity: f64::from(*b % 6) / 4.0,
+                        content,
+                    };
+                    Command::SetLayers {
+                        sheet: s,
+                        layers: match a % 5 {
+                            0 => vec![],
+                            1 => vec![layer(1, false)],
+                            2 => vec![layer(1, true), layer(1, false)],
+                            3 => vec![layer(1, false), layer(2, true)],
+                            _ => vec![layer(1, true), layer(2, false), layer(3, false)],
+                        },
+                    }
+                }
+                _ => Command::SetStrokeLayers {
+                    sheet: s,
+                    moves: vec![StrokeLayer {
+                        stroke,
+                        layer: (b % 4 != 0)
+                            .then(|| LayerId(Uuid::from_u128(9000 + u128::from(*b % 4)))),
+                    }],
                 },
             }
         }

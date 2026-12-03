@@ -5,9 +5,9 @@ use thiserror::Error;
 use ts_rs::TS;
 
 use crate::model::{
-    Anchor, Attachment, AttachmentId, Document, Edge, EdgeId, Frame, FrameId, LayoutKind, Link,
-    LinkId, Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Stroke, StrokeId, StrokeTool,
-    Table, Task, Template,
+    Anchor, Attachment, AttachmentId, Document, Edge, EdgeId, Frame, FrameId, Layer, LayerId,
+    LayoutKind, Link, LinkId, Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Stroke,
+    StrokeId, StrokeTool, Table, Task, Template,
 };
 use crate::spans;
 use crate::style::{Color, ShapeKind, SpanStyle, Style, TextSpan};
@@ -373,10 +373,28 @@ pub enum Command {
         width: f64,
         opacity: f64,
     },
+    /// Puts strokes on other layers.
+    SetStrokeLayers {
+        sheet: SheetId,
+        moves: Vec<StrokeLayer>,
+    },
+    /// Replaces the layers of a sheet: adding, removing, renaming, hiding,
+    /// fading, locking and re-ordering are all a new list.
+    SetLayers {
+        sheet: SheetId,
+        layers: Vec<Layer>,
+    },
     /// Applies all commands in order, atomically.
     Batch {
         commands: Vec<Command>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StrokeLayer {
+    pub stroke: StrokeId,
+    pub layer: Option<LayerId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
@@ -524,7 +542,9 @@ impl Command {
             | AddStroke { sheet, .. }
             | RemoveStroke { sheet, .. }
             | MoveStrokes { sheet, .. }
-            | SetStrokeStyle { sheet, .. } => {
+            | SetStrokeStyle { sheet, .. }
+            | SetStrokeLayers { sheet, .. }
+            | SetLayers { sheet, .. } => {
                 out.insert(*sheet);
             }
         }
@@ -1337,6 +1357,39 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
             sheet.strokes[index] = changed;
             Ok(old)
         }
+        SetStrokeLayers { moves, .. } => {
+            let mut seen = BTreeSet::new();
+            for m in &moves {
+                stroke_index(sheet, m.stroke)?;
+                if !seen.insert(m.stroke) {
+                    return Err(CommandError::InvalidValue("stroke listed twice"));
+                }
+                if let Some(layer) = m.layer
+                    && !sheet.layers.iter().any(|l| l.id == layer && !l.content)
+                {
+                    return Err(CommandError::InvalidValue("not a drawing layer"));
+                }
+            }
+            let mut old = Vec::with_capacity(moves.len());
+            for m in moves {
+                let index = stroke_index(sheet, m.stroke)?;
+                old.push(StrokeLayer {
+                    stroke: m.stroke,
+                    layer: std::mem::replace(&mut sheet.strokes[index].layer, m.layer),
+                });
+            }
+            Ok(SetStrokeLayers {
+                sheet: sheet_id,
+                moves: old,
+            })
+        }
+        SetLayers { layers, .. } => {
+            Layer::validate(&layers).map_err(CommandError::InvalidValue)?;
+            Ok(SetLayers {
+                sheet: sheet_id,
+                layers: std::mem::replace(&mut sheet.layers, layers),
+            })
+        }
         SetTemplate { target, template } => {
             if let Some(t) = &template {
                 refs.template(t)?;
@@ -1731,6 +1784,7 @@ fn validate_sheet(sheet: &Sheet, refs: &Refs) -> CommandResult<()> {
         }
         validate_style(&f.style)?;
     }
+    Layer::validate(&sheet.layers).map_err(CommandError::InvalidValue)?;
     let mut strokes = BTreeSet::new();
     for s in &sheet.strokes {
         s.validate().map_err(CommandError::InvalidValue)?;

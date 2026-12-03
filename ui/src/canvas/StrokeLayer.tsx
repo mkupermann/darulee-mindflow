@@ -50,13 +50,14 @@ export function textureFilter(tool: StrokeTool, softId: string): string | undefi
   return undefined
 }
 
-const StrokeView = memo(function StrokeView({ stroke, dx, dy, faded }: { stroke: Stroke; dx: number; dy: number; faded: boolean }) {
+const StrokeView = memo(function StrokeView({ stroke, dx, dy, faded, selected, zoom }: { stroke: Stroke; dx: number; dy: number; faded: boolean; selected: boolean; zoom: number }) {
   const look = LOOKS[stroke.tool]
   const key = `stk-${stroke.id.replace(/[^a-zA-Z0-9]/g, '')}`
   const soft = look.texture === 'soft'
   // The blur needs room around the outline; the region is given in the
   // units of the stroke, because a share of a thin outline would be too little.
   const b = soft ? strokeBounds(stroke) : null
+  const box = selected ? strokeBounds(stroke) : null
   return (
     <g transform={`translate(${dx},${dy})`} data-stroke={stroke.id} opacity={faded ? 0.25 : undefined}>
       {b && (
@@ -71,6 +72,19 @@ const StrokeView = memo(function StrokeView({ stroke, dx, dy, faded }: { stroke:
         filter={textureFilter(stroke.tool, key)}
         style={look.multiply ? { mixBlendMode: 'multiply' } : undefined}
       />
+      {box && (
+        <rect
+          className="stroke-selection"
+          x={box.x - stroke.origin.x}
+          y={box.y - stroke.origin.y}
+          width={box.w}
+          height={box.h}
+          fill="none"
+          stroke="var(--selection)"
+          strokeWidth={1.5 / zoom}
+          strokeDasharray={`${5 / zoom} ${3 / zoom}`}
+        />
+      )}
     </g>
   )
 })
@@ -82,9 +96,15 @@ interface Props {
   fading?: Set<string>
   /** Everything is drawn, not only what is in view (export). */
   all?: boolean
+  /** Opacity of the layer as a whole (0 to 1). */
+  opacity?: number
+  /** Strokes shown as selected. */
+  selected?: Set<string>
+  /** The selected strokes are being dragged by this much (sheet units). */
+  offset?: { dx: number; dy: number } | null
 }
 
-export function StrokeLayer({ strokes, viewport: vp, fading, all }: Props) {
+export function StrokeLayer({ strokes, viewport: vp, fading, all, opacity = 1, selected, offset }: Props) {
   if (!strokes.length) return null
   const base = strokeBase(vp)
   const view = visibleWorld(vp)
@@ -96,10 +116,12 @@ export function StrokeLayer({ strokes, viewport: vp, fading, all }: Props) {
         return b.x - m < view.x + view.w && b.x + b.w + m > view.x && b.y - m < view.y + view.h && b.y + b.h + m > view.y
       })
   return (
-    <g className="strokes" transform={strokeTransform(vp)}>
-      {shown.map((s) => (
-        <StrokeView key={s.id} stroke={s} dx={s.origin.x - base.x} dy={s.origin.y - base.y} faded={fading?.has(s.id) ?? false} />
-      ))}
+    <g className="strokes" transform={strokeTransform(vp)} opacity={opacity < 1 ? opacity : undefined}>
+      {shown.map((s) => {
+        const sel = selected?.has(s.id) ?? false
+        const move = sel && offset ? offset : null
+        return <StrokeView key={s.id} stroke={s} dx={s.origin.x - base.x + (move?.dx ?? 0)} dy={s.origin.y - base.y + (move?.dy ?? 0)} faded={fading?.has(s.id) ?? false} selected={sel} zoom={vp.zoom} />
+      })}
     </g>
   )
 }

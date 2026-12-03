@@ -63,7 +63,10 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Bild im Thema: Klick öffnet Details, Ziehen am Bild unmöglich (Meldung des Auftraggebers) | 3 Kontrolle und Freiheit | 3 | behoben |
 | Bild oder Datei auf der Fläche lässt sich nicht in der Größe ändern | 7 Flexibilität | 3 | behoben: Eckgriff, „Größe automatisch“ im Kontextmenü |
 | Auswahlrahmen verdeckt den Größengriff | 1 Sichtbarkeit | 3 | behoben |
-| Zeichnen: Striche lassen sich nach dem Zeichnen nicht auswählen, verschieben oder umfärben | 3 Kontrolle und Freiheit | 2 | offen; bisher nur Radierer und Rückgängig |
+| Zeichnen: Striche lassen sich nach dem Zeichnen nicht auswählen, verschieben oder umfärben | 3 Kontrolle und Freiheit | 2 | behoben: Auswahlwerkzeug |
+| Ebenen sind nur über die Zeichenleiste und ⌘K erreichbar, nicht über einen eigenen Knopf in der Werkzeugleiste | 6 Wiedererkennen | 2 | offen; die Werkzeugleiste ist bei 1440 px voll |
+| Regler verloren bei schneller Bedienung Schritte; ⌘Z wirkte nicht, solange ein Regler den Fokus hatte | 1 Sichtbarkeit, 3 Kontrolle | 3 | behoben |
+| Zeichnen auf ausgeblendeter oder gesperrter Ebene: wird verweigert, Meldung nennt den Grund und den Ausweg | 9 Fehler erkennen und beheben | – | umgesetzt |
 | Zeichnen: der Radierer löscht ganze Striche, Teilstücke nicht; die Leiste sagt das | 2 Übereinstimmung mit der Welt | 1 | offen |
 | Werkzeugleiste bei 1440 px mit offener Seitenleiste: Suchfeld zeigt den Platzhalter gekürzt, seit „Zeichnen“ dazukam | 8 Ästhetik | 1 | offen |
 | Zeichenwerkzeuge zeigen als Symbol einen Probestrich in der eigenen Farbe; Name darunter, Erklärung im Tooltip | 6 Wiedererkennen | – | umgesetzt |

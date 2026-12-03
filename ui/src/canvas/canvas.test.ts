@@ -48,7 +48,7 @@ function sheet(): Sheet {
     edges: { e: { id: 'e', source: 'a1', target: 'b', label: '', source_anchor: null, target_anchor: null, kind: null, template: null, style: {} } },
     style: {},
     layout: 'free',
-    frames: {}, strokes: [],
+    frames: {}, strokes: [], layers: [],
   }
 }
 

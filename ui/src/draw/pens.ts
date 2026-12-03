@@ -5,7 +5,9 @@ import type { Pen } from '../canvas/Canvas'
 import type { StrokeTool } from '../generated/StrokeTool'
 import { LOOKS, TOOLS } from './strokes'
 
-export type DrawTool = StrokeTool | 'eraser'
+export type DrawTool = StrokeTool | 'eraser' | 'select'
+
+const isPen = (tool: DrawTool): tool is StrokeTool => tool !== 'eraser' && tool !== 'select'
 
 export interface DrawState {
   tool: DrawTool
@@ -29,7 +31,7 @@ export function parseDraw(raw: string | null): DrawState {
   if (!raw) return state
   try {
     const saved = JSON.parse(raw) as Partial<DrawState>
-    if (saved.tool === 'eraser' || TOOLS.includes(saved.tool as StrokeTool)) state.tool = saved.tool as DrawTool
+    if (saved.tool === 'eraser' || saved.tool === 'select' || TOOLS.includes(saved.tool as StrokeTool)) state.tool = saved.tool as DrawTool
     for (const tool of TOOLS) {
       const pen = saved.pens?.[tool]
       if (!pen) continue
@@ -60,14 +62,14 @@ export function storeDraw(state: DrawState) {
   }
 }
 
-/** The pen in hand, or null while erasing. */
+/** The pen in hand, or null while erasing or selecting. */
 export function currentPen(state: DrawState): Pen | null {
-  return state.tool === 'eraser' ? null : state.pens[state.tool]
+  return isPen(state.tool) ? state.pens[state.tool] : null
 }
 
 /** The state with a change to the pen in hand. A colour from outside the palette joins the recent ones. */
 export function withPen(state: DrawState, change: Partial<Omit<Pen, 'tool'>>, palette: string[]): DrawState {
-  if (state.tool === 'eraser') return state
+  if (!isPen(state.tool)) return state
   const pen = { ...state.pens[state.tool], ...change }
   let recent = state.recent
   if (change.color && !palette.includes(change.color.toLowerCase())) recent = [change.color, ...recent.filter((c) => c !== change.color)].slice(0, 6)
