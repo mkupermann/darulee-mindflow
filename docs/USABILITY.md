@@ -135,6 +135,15 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Stifte im schmalen Detailbereich wirkten sehr dünn | 8 Ästhetik | 1 | behoben: kräftigere Breiten im Schreibblock |
 | Der Schreibblock hat kein Zoom-Fenster | 7 Flexibilität | 1 | offen: dafür gibt es die Notiz auf eigenem Blatt |
 
+## Board (03.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Freihand-Formen ließen sich nur verschieben, nicht vergrößern (Meldung des Auftraggebers) | 7 Flexibilität | 3 | behoben: Ecken skalieren, Knauf dreht |
+| Neue Objekte (Haftnotiz, Form, Text) brauchten Umwege über Menüs | 7 Flexibilität, 6 Wiedererkennen | 2 | behoben: Leiste links, ein Klick oder Aufziehen |
+| Einzelbuchstaben als Werkzeugkürzel würden mit „direktes Tippen bearbeitet“ kollidieren | 5 Fehlervermeidung | 2 | bewusst: keine Einzelbuchstaben, dafür ⌘K-Einträge |
+| Themen und Formen lassen sich nicht drehen | 7 Flexibilität | 2 | offen |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

@@ -7,7 +7,7 @@ import { Icon } from './canvas/Icons'
 import type { IconName } from './canvas/iconPaths'
 import { InlineEditor, type AfterCommit, type TextFormatKey } from './canvas/InlineEditor'
 import { neighbour, placeChild, placeSiblingBelow, SIBLING_GAP_Y, type Direction } from './canvas/navigation'
-import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, shapeSizes, topmost, withContained, withDescendants } from './canvas/scene'
+import { buildScene, contentBounds, estimateSize, FALLBACK_STYLE, nodeRect, nodeSizes, shapeSizes, STICKY, topmost, withContained, withDescendants } from './canvas/scene'
 import { clearMeasureCache, measureWithCanvas } from './canvas/text'
 import {
   fitTo,
@@ -49,6 +49,10 @@ import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
 import { touchedNodes } from './canvas/touched'
 import { ZoomWriter } from './draw/ZoomWriter'
+import { BoardBar } from './board/BoardBar'
+import { STICKY_COLORS, type BoardTool } from './board/tools'
+import type { ShapeKind } from './generated/ShapeKind'
+import type { Style } from './generated/Style'
 import { inkEmbed, inkSvg } from './draw/inkfile'
 import { leafName } from './notes/vault'
 import { firstBox, STRIP_HEIGHT, type ZoomBox } from './draw/zoombox'
@@ -168,6 +172,10 @@ export default function App() {
   const editing = useStore(editingStore)
   const setEditing = editingStore.set
   const [panMode, setPanMode] = useState(false)
+  /** The board tool in hand, the shape it draws and the colour of new sticky notes. */
+  const [boardTool, setBoardTool] = useState<BoardTool>('select')
+  const [boardShape, setBoardShape] = useState<ShapeKind>('rounded_rectangle')
+  const [stickyColor, setStickyColor] = useState(STICKY_COLORS[0])
   const [toasts, setToasts] = useState<Toast[]>([])
   /** Open export dialog; a format opens it with that format chosen. */
   const [exportOpen, setExportOpen] = useState<boolean | ExportFormat>(false)
@@ -1018,6 +1026,30 @@ export default function App() {
     [sheet, scene, focused, addTopic, addChild],
   )
 
+  /** The next sticky note right of `id`, in the same colour and size, opened for typing (Tab while writing). */
+  const nextSticky = useCallback(
+    (from: string) => {
+    const n = latestDoc.current?.document.sheets.find((s) => s.id === sheet?.id)?.nodes[from]
+    if (!sheet || !n) return
+    const id = newId()
+    const w = n.size?.x ?? 180
+    void exec({
+      type: 'batch',
+      commands: [
+        { type: 'add_node', sheet: sheet.id, node: id, parent: null, index: sheet.roots.length, text: '', position: { x: n.position.x + w + 24, y: n.position.y } },
+        { type: 'set_node_size', sheet: sheet.id, node: id, size: n.size ?? { x: 180, y: 180 } },
+        { type: 'set_node_kind', sheet: sheet.id, node: id, kind: STICKY },
+        { type: 'set_style', target: { type: 'node', sheet: sheet.id, node: id }, style: n.style },
+      ],
+    }).then((next) => {
+      if (!next) return
+      setSelection({ nodes: [id], edges: [], frames: [] })
+      setEditing({ kind: 'node', id, draft: '', original: '', selectAll: true, mergeKey: null })
+    })
+  },
+    [sheet, exec, setEditing],
+  )
+
   const commitEdit = useCallback(
     async (then: AfterCommit) => {
       const current = editingStore.get()
@@ -1033,13 +1065,14 @@ export default function App() {
         // No explicit seal: every new topic has its own merge key, and a different
         // key always starts a new undo step. A separate seal call could arrive after
         // the next topic was created and split it into two undo steps.
-        if (then === 'child') addChild(current.id)
+        if (then === 'child' && sheet.nodes[current.id]?.kind === STICKY) nextSticky(current.id)
+        else if (then === 'child') addChild(current.id)
         if (then === 'sibling') addSibling(current.id)
       } else if (sheet.edges[current.id] && sheet.edges[current.id].label !== current.draft) {
         await exec({ type: 'set_edge_label', sheet: sheet.id, edge: current.id, label: current.draft })
       }
     },
-    [sheet, setEditing, editingStore, exec, addChild, addSibling],
+    [sheet, setEditing, editingStore, exec, addChild, addSibling, nextSticky],
   )
 
   // ----- other actions -----
@@ -1837,6 +1870,40 @@ export default function App() {
     if (!n) return
     setDrawing(true)
     setZoomWrite({ node, box: firstBox(n, Math.min(900, viewport.width - 32)) })
+  }
+  /**
+   * Places a board object: a sticky note or text where clicked, a shape
+   * clicked or drawn out, a frame drawn around objects. The new object is
+   * opened for typing; the selection tool is back afterwards.
+   */
+  const placeOnBoard = async (kind: 'sticky' | 'text' | 'shape' | 'frame', r: Rect, click: boolean) => {
+    if (!sheet || !scene) return
+    setBoardTool('select')
+    if (kind === 'frame') {
+      const members = click ? [] : scene.order.filter((n) => {
+        const b = nodeRect(n)
+        return !n.hidden && b.x >= r.x && b.y >= r.y && b.x + b.w <= r.x + r.w && b.y + b.h <= r.y + r.h
+      }).map((n) => n.id)
+      if (!members.length) return toast(t('board.frameEmpty'))
+      const id = newId()
+      const next = await exec({ type: 'add_frame', sheet: sheet.id, frame: { id, title: t('board.frameTitle'), members, style: {} } })
+      if (next) setSelection({ nodes: [], edges: [], frames: [id] })
+      return
+    }
+    const id = newId()
+    const sticky: Style = { shape: 'note', fill: { type: 'solid', color: stickyColor }, fill_opacity: 1, border_width: 0, shadow: true, font_size: 22, font_weight: 400, text_color: '#202124ff', padding_x: 16, padding_y: 16 }
+    const text: Style = { shape: 'plain', fill: { type: 'none' }, border_width: 0, font_size: 18, font_weight: 400 }
+    const defaultSize = boardShape === 'ellipse' || boardShape === 'star' ? { x: 120, y: 120 } : { x: 160, y: 100 }
+    const size = kind === 'sticky' ? { x: 180, y: 180 } : kind === 'shape' ? (click ? defaultSize : { x: Math.max(24, Math.round(r.w)), y: Math.max(24, Math.round(r.h)) }) : null
+    const position = click ? { x: Math.round(r.x), y: Math.round(r.y) } : { x: Math.round(r.x + r.w / 2), y: Math.round(r.y + r.h / 2) }
+    const commands: Command[] = [{ type: 'add_node', sheet: sheet.id, node: id, parent: null, index: sheet.roots.length, text: '', position }]
+    if (size) commands.push({ type: 'set_node_size', sheet: sheet.id, node: id, size })
+    if (kind === 'sticky') commands.push({ type: 'set_node_kind', sheet: sheet.id, node: id, kind: STICKY })
+    commands.push({ type: 'set_style', target: { type: 'node', sheet: sheet.id, node: id }, style: kind === 'sticky' ? sticky : kind === 'text' ? text : { shape: boardShape } })
+    const next = await exec({ type: 'batch', commands })
+    if (!next) return
+    setSelection({ nodes: [id], edges: [], frames: [] })
+    setEditing({ kind: 'node', id, draft: '', original: '', selectAll: true, mergeKey: null })
   }
   /**
    * Turns drawn boxes into topics and lines between them into connections:
@@ -2658,6 +2725,11 @@ export default function App() {
     { id: 'handnote-topic', label: t('handnote.atTopicLong'), disabled: !focused, keywords: 'handschrift handwriting notiz note stift pen schreiben', run: () => focused && openDetails(focused, 'handnote') },
     { id: 'handnote-sheet', label: t('handnote.asSheetLong'), disabled: !focused, keywords: 'handschrift handwriting notiz note blatt sheet seiten pages stift pen', run: () => focused && void addHandNoteSheet(focused) },
     { id: 'handnote-file', label: t('handnote.asFileLong'), disabled: !focused, keywords: 'handschrift handwriting notiz note datei file obsidian ordner folder stift pen', run: () => focused && void addMarkdownNote(focused, true) },
+    { id: 'board-sticky', label: t('board.stickyLong'), keywords: 'haftnotiz sticky zettel post-it klebezettel miro board', run: () => setBoardTool('sticky') },
+    { id: 'board-text', label: t('board.textLong'), keywords: 'text textfeld textbox frei free miro board', run: () => setBoardTool('text') },
+    { id: 'board-shape', label: t('board.shapeLong'), keywords: 'form shape aufziehen draw rechteck kreis raute miro board', run: () => setBoardTool('shape') },
+    { id: 'board-frame', label: t('board.frameLong'), keywords: 'rahmen frame gruppe group aufziehen miro board', run: () => setBoardTool('frame') },
+    { id: 'board-connect', label: t('board.connectLong'), keywords: 'verbindung connection linie line pfeil arrow miro board', run: () => setBoardTool('connect') },
     { id: 'page', label: t('page.insertLong'), keywords: 'seite page papier paper heft notebook liniert kariert schreiben write goodnotes', run: () => void insertPage() },
     { id: 'zoom-writer', label: t('zoomWriter.long'), keywords: 'zoom fenster window schreiben write handschrift handwriting stift pen', run: () => void toggleZoomWriter() },
     { id: 'sketch', label: t('sketch.long'), disabled: !sheet.strokes.length, keywords: 'skizze sketch zeichnung drawing form shape erkennen recognise struktur structure kasten box pfeil arrow', run: () => void sketchToStructure() },
@@ -3018,6 +3090,7 @@ export default function App() {
           pendingStrokes={pendingStrokes}
           pendingInk={pendingInk}
           onInk={addInk}
+          onReshapeStrokes={(shapes) => void exec({ type: 'reshape_strokes', sheet: sheet.id, shapes })}
           onStraighten={straighten}
           stabilizer={drawState.stabilizer}
           intoTopics={drawState.intoTopics}
@@ -3025,7 +3098,9 @@ export default function App() {
           zoomBox={zoomWrite ? { ...zoomWrite.box, h: (STRIP_HEIGHT * zoomWrite.box.w) / Math.min(900, viewport.width - 32) } : null}
           selection={selection}
           onSelection={setSelection}
-          panMode={panMode}
+          panMode={panMode || boardTool === 'hand'}
+          place={!drawing && !time && boardTool !== 'select' && boardTool !== 'hand' ? boardTool : null}
+          onPlace={(kind, rect, click) => void placeOnBoard(kind, rect, click)}
           editingId={editingNode?.id ?? null}
           onEditNode={(id) => startEdit(id)}
           onEditEdge={(id) => setEditing({ kind: 'edge', id, draft: sheet.edges[id].label })}
@@ -3189,6 +3264,23 @@ export default function App() {
             <Icon name="map" />
           </button>
         </div>
+        {view === 'map' && present === null && !time && (
+          <BoardBar
+            tool={boardTool}
+            onTool={(tool) => {
+              setBoardTool(tool)
+              if (drawing) setDrawing(false)
+            }}
+            shape={boardShape}
+            onShape={setBoardShape}
+            stickyColor={stickyColor}
+            onStickyColor={setStickyColor}
+            drawing={drawing}
+            onPen={() => setDrawing((d) => !d)}
+            left={paletteWidth}
+            t={t}
+          />
+        )}
         {minimap && scene.order.length > 1 && <Minimap scene={scene} viewport={viewport} onViewport={setViewport} />}
         {zoomWrite && sheet?.nodes[zoomWrite.node] && view === 'map' && (
           <ZoomWriter

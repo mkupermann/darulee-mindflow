@@ -566,6 +566,23 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                         },
                     }
                 }
+                _ if a % 2 == 0 => Command::ReshapeStrokes {
+                    sheet: s,
+                    // Doubled in size; every fifth has a broken path on purpose.
+                    shapes: vec![StrokeShape {
+                        stroke,
+                        origin: Point {
+                            x: f64::from(*b),
+                            y: f64::from(*a),
+                        },
+                        points: if b % 5 == 0 {
+                            vec![1.0]
+                        } else {
+                            vec![0.0, 0.0, 0.5, f64::from(*a) * 2.0, 4.0, 0.5]
+                        },
+                        width: f64::from(*b % 7) + 0.5,
+                    }],
+                },
                 _ => Command::SetStrokeLayers {
                     sheet: s,
                     moves: vec![StrokeLayer {

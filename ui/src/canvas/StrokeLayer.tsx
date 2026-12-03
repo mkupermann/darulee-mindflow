@@ -7,6 +7,7 @@ import { LOOKS, reach, strokeBounds, strokeOpacity, strokePath } from '../draw/s
 import type { Stroke } from '../generated/Stroke'
 import type { StrokeTool } from '../generated/StrokeTool'
 import { toScreen, visibleWorld, type Viewport } from './viewport'
+import { relativeTo, type Affine } from '../draw/transform'
 
 /** Sheet coordinates are drawn relative to a nearby base point, so that numbers stay small far from the origin. */
 const BASE_STEP = 4096
@@ -102,9 +103,11 @@ interface Props {
   selected?: Set<string>
   /** The selected strokes are being dragged by this much (sheet units). */
   offset?: { dx: number; dy: number } | null
+  /** The selected strokes are being scaled or turned by this map (sheet coordinates). */
+  matrix?: Affine | null
 }
 
-export function StrokeLayer({ strokes, viewport: vp, fading, all, opacity = 1, selected, offset }: Props) {
+export function StrokeLayer({ strokes, viewport: vp, fading, all, opacity = 1, selected, offset, matrix }: Props) {
   if (!strokes.length) return null
   const base = strokeBase(vp)
   const view = visibleWorld(vp)
@@ -120,6 +123,14 @@ export function StrokeLayer({ strokes, viewport: vp, fading, all, opacity = 1, s
       {shown.map((s) => {
         const sel = selected?.has(s.id) ?? false
         const move = sel && offset ? offset : null
+        if (sel && matrix) {
+          const m = relativeTo(matrix, base)
+          return (
+            <g key={s.id} transform={`matrix(${m.a},${m.b},${m.c},${m.d},${m.e},${m.f})`}>
+              <StrokeView stroke={s} dx={s.origin.x - base.x} dy={s.origin.y - base.y} faded={false} selected={false} zoom={vp.zoom} />
+            </g>
+          )
+        }
         return <StrokeView key={s.id} stroke={s} dx={s.origin.x - base.x + (move?.dx ?? 0)} dy={s.origin.y - base.y + (move?.dy ?? 0)} faded={fading?.has(s.id) ?? false} selected={sel} zoom={vp.zoom} />
       })}
     </g>

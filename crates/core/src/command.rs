@@ -402,6 +402,11 @@ pub enum Command {
         sheet: SheetId,
         layers: Vec<Layer>,
     },
+    /// Gives strokes a new shape: scaled, rotated or moved (place, path and tip width).
+    ReshapeStrokes {
+        sheet: SheetId,
+        shapes: Vec<StrokeShape>,
+    },
     /// Replaces the whole document by an earlier state (time machine).
     RestoreDocument {
         document: Box<Document>,
@@ -410,6 +415,17 @@ pub enum Command {
     Batch {
         commands: Vec<Command>,
     },
+}
+
+/// The new shape of one stroke: where it lies, its path (flat triples
+/// `dx, dy, pressure` relative to `origin`) and the width of the tip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StrokeShape {
+    pub stroke: StrokeId,
+    pub origin: Point,
+    pub points: Vec<f64>,
+    pub width: f64,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
@@ -568,6 +584,7 @@ impl Command {
             | AddStroke { sheet, .. }
             | RemoveStroke { sheet, .. }
             | MoveStrokes { sheet, .. }
+            | ReshapeStrokes { sheet, .. }
             | SetStrokeStyle { sheet, .. }
             | SetStrokeLayers { sheet, .. }
             | SetLayers { sheet, .. } => {
@@ -1395,6 +1412,39 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
             Ok(MoveStrokes {
                 sheet: sheet_id,
                 moves: old,
+            })
+        }
+        ReshapeStrokes { shapes, .. } => {
+            // Check everything first: the command changes all strokes or none.
+            let mut seen = BTreeSet::new();
+            for sh in &shapes {
+                let index = stroke_index(sheet, sh.stroke)?;
+                check_position(sh.origin)?;
+                if !seen.insert(sh.stroke) {
+                    return Err(CommandError::InvalidValue("stroke listed twice"));
+                }
+                let candidate = Stroke {
+                    origin: sh.origin,
+                    points: sh.points.clone(),
+                    width: sh.width,
+                    ..sheet.strokes[index].clone()
+                };
+                candidate.validate().map_err(CommandError::InvalidValue)?;
+            }
+            let mut old = Vec::with_capacity(shapes.len());
+            for sh in shapes {
+                let index = stroke_index(sheet, sh.stroke)?;
+                let s = &mut sheet.strokes[index];
+                old.push(StrokeShape {
+                    stroke: sh.stroke,
+                    origin: std::mem::replace(&mut s.origin, sh.origin),
+                    points: std::mem::replace(&mut s.points, sh.points),
+                    width: std::mem::replace(&mut s.width, sh.width),
+                });
+            }
+            Ok(ReshapeStrokes {
+                sheet: sheet_id,
+                shapes: old,
             })
         }
         SetStrokeStyle {

@@ -1634,3 +1634,72 @@ fn handwritten_notes_and_new_pages() {
     });
     assert!(sheet(&d).nodes[&nid(77)].page.is_some());
 }
+
+/// Scaling or rotating strokes is one undoable step; a bad shape changes nothing.
+#[test]
+fn strokes_are_reshaped_all_or_nothing() {
+    let mut doc = fixture();
+    for (id, index) in [(6000, 0), (6001, 1)] {
+        apply(
+            &mut doc,
+            Command::AddStroke {
+                sheet: sid(S),
+                stroke: stroke(id),
+                index,
+            },
+        )
+        .unwrap();
+    }
+    let before = doc.clone();
+    let doubled: Vec<f64> = stroke(6000)
+        .points
+        .iter()
+        .enumerate()
+        .map(|(i, v)| if i % 3 == 2 { *v } else { v * 2.0 })
+        .collect();
+    let undo = apply(
+        &mut doc,
+        Command::ReshapeStrokes {
+            sheet: sid(S),
+            shapes: vec![StrokeShape {
+                stroke: stroke(6000).id,
+                origin: Point::new(10.0, 20.0),
+                points: doubled.clone(),
+                width: stroke(6000).width * 2.0,
+            }],
+        },
+    )
+    .unwrap();
+    let s = &sheet(&doc).strokes[0];
+    assert_eq!(
+        (s.origin, &s.points, s.width),
+        (Point::new(10.0, 20.0), &doubled, stroke(6000).width * 2.0)
+    );
+    assert_eq!(s.tool, stroke(6000).tool, "only the shape changes");
+    apply(&mut doc, undo).unwrap();
+    assert_eq!(doc, before);
+    // One good and one broken shape: nothing changes.
+    let mut copy = before.clone();
+    let err = apply(
+        &mut copy,
+        Command::ReshapeStrokes {
+            sheet: sid(S),
+            shapes: vec![
+                StrokeShape {
+                    stroke: stroke(6000).id,
+                    origin: Point::new(1.0, 1.0),
+                    points: stroke(6000).points,
+                    width: 3.0,
+                },
+                StrokeShape {
+                    stroke: stroke(6001).id,
+                    origin: Point::new(1.0, 1.0),
+                    points: vec![0.0, 0.0],
+                    width: 3.0,
+                },
+            ],
+        },
+    );
+    assert!(err.is_err());
+    assert_eq!(copy, before);
+}

@@ -192,6 +192,12 @@
 - Geprüft: Rust (Befehl, Seite, Sitzung, Notizordner inkl. abgelehnter Namen), Vitest (SVG hin und zurück, Einbettung), Browser WebKit und Chromium (13 Prüfungen, dazu die früheren Schreibtests).
 - Nicht geprüft: Anzeige der `.ink.svg` in Obsidian selbst; echte Stifte (siehe oben).
 
+### Board-Werkzeuge und Freihand-Formen umformen (2026-12-03)
+- Leiste links (Auswählen, Hand, Haftnotiz, Text, Form, Stift, Verbindung, Rahmen), Haftnotizen (`kind = board.sticky`, acht Farben, Tab = nächste, Text schrumpft bis er passt), Formen klicken oder aufziehen, Textfeld, Rahmen um Objekte, Verbindung ziehen; ⌘K-Einträge.
+- Ausgewählte Striche: Ecken skalieren (mit Spitze), Knauf dreht (⇧ 15°); Befehl `ReshapeStrokes`.
+- Geprüft: Rust (Befehl, alles oder nichts, Zufallsfolgen), Vitest (Abbildungen), Browser WebKit und Chromium (14 Prüfungen).
+- Nicht umgesetzt: Drehen von Themen und Formen (nur Freihand-Striche drehen); Anfasser an allen vier Ecken von Formen (weiterhin die Ecke unten rechts).
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

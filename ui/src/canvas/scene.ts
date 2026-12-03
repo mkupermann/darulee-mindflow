@@ -182,6 +182,7 @@ export const BAND = 30
  * smaller type (down to 80 %), so "Benutzeraufgabe" is not torn apart in a task box.
  */
 export function fitStyle(node: Node, style: Full, measure: MeasureFn): Full {
+  if (node.kind === STICKY && node.size) return fitSticky(node, style, measure)
   if (!node.size || style.label_position !== 'inside' || isBanded(node.kind)) return style
   const room = Math.max(MIN_TEXT_WIDTH, node.size.x - 2 * style.padding_x)
   const font = cssFont(style.font_family, style.font_size, style.font_weight, style.italic)
@@ -507,4 +508,25 @@ export function inkReach(node: Pick<Node, 'ink'>): { x: number; y: number } | nu
     }
   }
   return { x, y }
+}
+
+/** Kind of a sticky note on the board (not a notation element). */
+export const STICKY = 'board.sticky'
+
+/**
+ * A sticky note keeps its size; its text gets smaller until all of it fits,
+ * as on a paper note (down to 9 units).
+ */
+function fitSticky(node: Node, style: Full, measure: MeasureFn): Full {
+  const size = node.size!
+  const room = { w: Math.max(MIN_TEXT_WIDTH, size.x - 2 * style.padding_x), h: size.y - 2 * style.padding_y }
+  let font = style.font_size
+  for (let i = 0; i < 30 && font > 9; i++) {
+    const s = { ...style, font_size: font }
+    const text = layoutText(node.text, node.spans ?? [], baseText(s), room.w, measure)
+    const longest = Math.max(0, ...node.text.split(/\s+/).map((word) => measure(word, cssFont(s.font_family, font, s.font_weight, s.italic))))
+    if (Math.max(1, text.lines.length) * font * s.line_height <= room.h && longest <= room.w) break
+    font = Math.max(9, Math.floor(font * 0.92 * 10) / 10)
+  }
+  return font === style.font_size ? style : { ...style, font_size: font }
 }

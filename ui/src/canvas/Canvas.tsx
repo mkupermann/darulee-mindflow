@@ -11,6 +11,9 @@ import { cssFont, fontStack } from './fonts'
 import { ANCHORS, anchoredEdge, anchorPoint, attachPoints, boneX, center, dropTargetAt, fishBone, linePath, nearestAnchor, radialLine, routePath, segments, snapBox, taperedPath, type AnchorKind, type Guide } from './geometry'
 import { NodeView } from './NodeView'
 import { softBlur, strokeBase, StrokeDefs, StrokeLayer, strokeTransform, textureFilter } from './StrokeLayer'
+import { t } from '../i18n'
+import { apply, cornerScale, IDENTITY, reshape, rotateAbout, scaleAbout, type Affine } from '../draw/transform'
+import type { StrokeShape } from '../generated/StrokeShape'
 import { HOLD_DRIFT, HOLD_MS, OneEuro, predict, stabilizer, tiltOf, withTilt, writes, type Stabilizer } from '../draw/ink'
 import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simulatedPressure, strokeBounds, strokeOpacity } from '../draw/strokes'
 import type { Stroke } from '../generated/Stroke'
@@ -110,6 +113,12 @@ interface Props {
   ghosts?: { id: string; rect: Rect; text: string }[]
   /** Where the pointer is over the canvas (sheet and window coordinates), or null when it left. */
   onPointerAt?: (at: { world: Vec; client: Vec } | null) => void
+  /** A board tool in hand: the next click or drag on the canvas places that kind of object. */
+  place?: 'sticky' | 'text' | 'shape' | 'frame' | 'connect' | null
+  /** A board object was placed: a click (`rect` has no size) or a rectangle drawn out, in sheet coordinates. */
+  onPlace?: (kind: 'sticky' | 'text' | 'shape' | 'frame', rect: Rect, click: boolean) => void
+  /** The selected strokes were scaled or turned: their new shapes. */
+  onReshapeStrokes?: (shapes: StrokeShape[]) => void
   /** The selected strokes were dragged to new places. */
   onMoveStrokes?: (moves: { stroke: string; origin: Vec }[]) => void
   /** A stroke was drawn: where it lies and its points relative to that (flat triples x, y, pressure). */
@@ -175,6 +184,12 @@ type Interaction =
   /** `last`: where the eraser was at the previous event (sheet coordinates). */
   | { kind: 'erase'; pointer: number; last: Vec }
   | { kind: 'stroke-drag'; pointer: number; start: Vec; ids: string[]; active: boolean }
+  /** A corner of the selected strokes is dragged: `anchor` (the opposite corner) stays, sheet coordinates. */
+  | { kind: 'stroke-scale'; pointer: number; anchor: Vec; from: Vec }
+  /** The selected strokes are turned about `center`; `start` is the pointer's first angle. */
+  | { kind: 'stroke-rotate'; pointer: number; center: Vec; start: number }
+  /** A board object being placed: a click or a rectangle drawn out from `start` (screen). */
+  | { kind: 'place'; pointer: number; start: Vec }
   /** Freehand lasso around strokes: its points on screen. */
   | { kind: 'lasso'; pointer: number; points: Vec[]; base: string[]; frame: number }
 
@@ -210,8 +225,12 @@ export function Canvas(props: Props) {
   /** Where the eraser circle is drawn (screen), while erasing. */
   const [eraserAt, setEraserAt] = useState<Vec | null>(null)
   const [lasso, setLasso] = useState<Vec[] | null>(null)
+  /** The rectangle of a board object being drawn out (screen). */
+  const [placeRect, setPlaceRect] = useState<Rect | null>(null)
   /** How far the selected strokes are being dragged (sheet units). */
   const [strokeOffset, setStrokeOffset] = useState<{ dx: number; dy: number } | null>(null)
+  /** Scaling or turning of the selected strokes in progress (sheet coordinates). */
+  const [strokeXform, setStrokeXform] = useState<Affine | null>(null)
   const previewRef = useRef<SVGPathElement>(null)
   /** Once a pen has drawn, fingers move the canvas instead of drawing (palm rejection). */
   const penSeen = useRef(false)
@@ -375,6 +394,24 @@ export function Canvas(props: Props) {
     }
     if (e.button !== 0) return
 
+    // Board tools: a sticky note, text, shape or frame is placed by a click or drawn out; a connection starts on an object.
+    if (props.place && !props.draw && e.button === 0) {
+      e.preventDefault()
+      ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+      if (props.place === 'connect') {
+        const id = target.closest('[data-node]')?.getAttribute('data-node')
+        const n = id ? scene.nodes.get(id) : undefined
+        if (n) {
+          const anchor = nearestAnchor(screenRect(n), p, Infinity) ?? 'right'
+          interaction.current = { kind: 'connect', source: n.id, anchor, pointer: e.pointerId }
+          setDraft({ from: anchorPoint(screenRect(n), anchor), to: p, target: null })
+        }
+        return
+      }
+      interaction.current = { kind: 'place', pointer: e.pointerId, start: p }
+      setPlaceRect({ x: p.x, y: p.y, w: 0, h: 0 })
+      return
+    }
     if (props.draw) {
       if (e.pointerType === 'pen') penSeen.current = true
       ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
@@ -398,6 +435,21 @@ export function Canvas(props: Props) {
         return
       }
       if (props.draw === 'select') {
+        // The handles of the selection: a corner scales, the knob above turns.
+        const corner = target.closest('[data-stroke-scale]')?.getAttribute('data-stroke-scale')
+        const box = selectedBox()
+        if (corner !== null && corner !== undefined && box) {
+          const c = boxCorners(box)
+          const i = Number(corner)
+          interaction.current = { kind: 'stroke-scale', pointer: e.pointerId, anchor: c[(i + 2) % 4], from: c[i] }
+          return
+        }
+        if (target.closest('[data-stroke-rotate]') && box) {
+          const center = { x: box.x + box.w / 2, y: box.y + box.h / 2 }
+          const w = toWorld(vp, p)
+          interaction.current = { kind: 'stroke-rotate', pointer: e.pointerId, center, start: Math.atan2(w.y - center.y, w.x - center.x) }
+          return
+        }
         const additive = e.shiftKey || e.metaKey || e.ctrlKey
         const current = props.selectedStrokes ?? []
         const hit = strokeAt(toWorld(vp, p))
@@ -654,6 +706,15 @@ export function Canvas(props: Props) {
     return [...new Set([...it.base, ...hits])]
   }
   /** The topmost stroke at a place that can be picked. */
+  /** The box around the selected strokes (sheet coordinates), with a drag in progress. */
+  const selectedBox = (): Rect | null => {
+    const ids = props.selectedStrokes
+    if (!ids?.length) return null
+    let box: Rect | null = null
+    for (const s of sheet.strokes) if (ids.includes(s.id)) box = box ? unionRects([box, strokeBounds(s)]) : strokeBounds(s)
+    if (box && strokeOffset) box = { ...box, x: box.x + strokeOffset.dx, y: box.y + strokeOffset.dy }
+    return box
+  }
   const strokeAt = (w: Vec): string | null => {
     const open = new Set(editable.map((s) => s.id))
     for (let i = layers.length - 1; i >= 0; i--) {
@@ -703,6 +764,19 @@ export function Canvas(props: Props) {
       eraseAt(it.last, w)
       it.last = w
       return setEraserAt(p)
+    }
+    if (it.kind === 'place') {
+      return setPlaceRect({ x: Math.min(it.start.x, p.x), y: Math.min(it.start.y, p.y), w: Math.abs(p.x - it.start.x), h: Math.abs(p.y - it.start.y) })
+    }
+    if (it.kind === 'stroke-scale') {
+      return setStrokeXform(scaleAbout(it.anchor, cornerScale(it.anchor, it.from, toWorld(vp, p))))
+    }
+    if (it.kind === 'stroke-rotate') {
+      const w = toWorld(vp, p)
+      let angle = Math.atan2(w.y - it.center.y, w.x - it.center.x) - it.start
+      // With Shift in steps of 15°.
+      if (e.shiftKey) angle = Math.round(angle / (Math.PI / 12)) * (Math.PI / 12)
+      return setStrokeXform(rotateAbout(it.center, angle))
     }
     if (it.kind === 'stroke-drag') {
       const d = { x: p.x - it.start.x, y: p.y - it.start.y }
@@ -788,6 +862,15 @@ export function Canvas(props: Props) {
     const it = interaction.current
     if (!it || it.pointer !== e.pointerId) return
     interaction.current = null
+    if (it.kind === 'place') {
+      const r = placeRect
+      setPlaceRect(null)
+      if (!r || !props.place || props.place === 'connect' || e.type === 'pointercancel') return
+      const click = r.w < 6 && r.h < 6
+      const a = toWorld(vp, { x: r.x, y: r.y })
+      props.onPlace?.(props.place, click ? { x: a.x, y: a.y, w: 0, h: 0 } : { x: a.x, y: a.y, w: r.w / vp.zoom, h: r.h / vp.zoom }, click)
+      return
+    }
     if (it.kind === 'draw') {
       cancelAnimationFrame(it.frame)
       clearTimeout(it.hold)
@@ -805,6 +888,15 @@ export function Canvas(props: Props) {
       if (cutsRef.current.size) props.onErase?.([...cutsRef.current].map(([id, parts]) => ({ id, pieces: parts.map((s) => ({ points: s.points, cut: [s.cut_ends[0], s.cut_ends[1]] as [boolean, boolean] })) })))
       // A pointer that is not a mouse leaves: no circle without it.
       if (e.pointerType !== 'mouse') setEraserAt(null)
+      return
+    }
+    if (it.kind === 'stroke-scale' || it.kind === 'stroke-rotate') {
+      const m = strokeXform
+      const ids = new Set(props.selectedStrokes ?? [])
+      const shapes = m ? sheet.strokes.filter((s) => ids.has(s.id)).map((s) => reshape(s, m)) : []
+      // The preview stays until the core has the new shapes, so nothing jumps back in between.
+      if (shapes.length && props.onReshapeStrokes) props.onReshapeStrokes(shapes)
+      else setStrokeXform(null)
       return
     }
     if (it.kind === 'stroke-drag') {
@@ -1078,7 +1170,7 @@ export function Canvas(props: Props) {
   const dotR = Math.min(1.4, Math.max(0.8, px / 24))
   const gridColor = css(sheetStyle.grid_color)
 
-  const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : props.draw === 'eraser' ? 'none' : props.draw === 'select' ? 'default' : props.draw ? 'crosshair' : 'default'
+  const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : props.draw === 'eraser' ? 'none' : props.draw === 'select' ? 'default' : props.draw ? 'crosshair' : props.place === 'text' ? 'text' : props.place ? 'crosshair' : 'default'
   const pen = props.draw && typeof props.draw === 'object' ? props.draw : null
   const strokes = useMemo(() => {
     const known = new Set(sheet.strokes.map((s) => s.id))
@@ -1092,6 +1184,7 @@ export function Canvas(props: Props) {
     if (interaction.current) return
     setErasing((old) => (old.size ? new Set() : old))
     setStrokeOffset(null)
+    setStrokeXform(null)
     cutsRef.current = new Map()
     setCuts((old) => (old.size ? new Map() : old))
   }, [sheet.strokes, sheet.nodes])
@@ -1127,7 +1220,7 @@ export function Canvas(props: Props) {
     const at = layers.indexOf(contentLayer)
     return (side === 'below' ? layers.slice(0, at) : layers.slice(at + 1))
       .filter((l) => l.visible)
-      .map((l) => <StrokeLayer key={l.id} strokes={byLayer.get(l.id) ?? []} viewport={vp} fading={erasing} opacity={l.opacity} selected={selectedStrokes} offset={strokeOffset} />)
+      .map((l) => <StrokeLayer key={l.id} strokes={byLayer.get(l.id) ?? []} viewport={vp} fading={erasing} opacity={l.opacity} selected={selectedStrokes} offset={strokeOffset} matrix={strokeXform} />)
   }
 
   return (
@@ -1349,6 +1442,35 @@ export function Canvas(props: Props) {
           )
         })}
         {strokeLayers('above')}
+        {placeRect && placeRect.w + placeRect.h > 6 && (
+          <rect className={`place-rect ${props.place ?? ''}`} x={placeRect.x} y={placeRect.y} width={placeRect.w} height={placeRect.h} rx={props.place === 'frame' ? 6 : 3} pointerEvents="none" />
+        )}
+        {props.draw === 'select' &&
+          (() => {
+            const box = selectedBox()
+            if (!box) return null
+            const m = strokeXform ?? IDENTITY
+            const pts = boxCorners(box).map((c) => toScreen(vp, apply(m, c)))
+            // The knob sits above the middle of the top edge, in the turned direction.
+            const top = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 }
+            const side = { x: pts[0].x - pts[3].x, y: pts[0].y - pts[3].y }
+            const len = Math.hypot(side.x, side.y) || 1
+            const knob = { x: top.x + (side.x / len) * 26, y: top.y + (side.y / len) * 26 }
+            return (
+              <g className="stroke-handles">
+                <polygon points={pts.map((q) => `${q.x},${q.y}`).join(' ')} fill="none" stroke="var(--selection)" strokeWidth={1.2} strokeDasharray="5 3" pointerEvents="none" />
+                <line x1={top.x} y1={top.y} x2={knob.x} y2={knob.y} stroke="var(--selection)" strokeWidth={1.2} pointerEvents="none" />
+                <circle data-stroke-rotate="1" cx={knob.x} cy={knob.y} r={7} fill="var(--panel)" stroke="var(--selection)" strokeWidth={1.5} style={{ cursor: 'grab' }}>
+                  <title>{t('draw.rotateHint')}</title>
+                </circle>
+                {pts.map((q, i) => (
+                  <rect key={i} data-stroke-scale={i} x={q.x - 6} y={q.y - 6} width={12} height={12} rx={2} fill="var(--panel)" stroke="var(--selection)" strokeWidth={1.5} style={{ cursor: i % 2 ? 'nesw-resize' : 'nwse-resize' }}>
+                    <title>{t('draw.scaleHint')}</title>
+                  </rect>
+                ))}
+              </g>
+            )
+          })()}
         {props.zoomBox &&
           (() => {
             const tl = toScreen(vp, props.zoomBox)
@@ -1515,4 +1637,14 @@ function arrowMarker(id: string, kind: ArrowHead, color: string, size: number, b
     </marker>,
   )
   return `url(#${id})`
+}
+
+/** The corners of a box clockwise from the top left. */
+function boxCorners(b: Rect): Vec[] {
+  return [
+    { x: b.x, y: b.y },
+    { x: b.x + b.w, y: b.y },
+    { x: b.x + b.w, y: b.y + b.h },
+    { x: b.x, y: b.y + b.h },
+  ]
 }
