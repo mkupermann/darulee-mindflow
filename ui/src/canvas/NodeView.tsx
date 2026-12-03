@@ -127,6 +127,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           height={image.h}
           preserveAspectRatio="xMidYMid meet"
           data-picture={n.id}
+          className="topic-picture"
         />
       )}
 
@@ -232,18 +233,12 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           <path d="M0,-3 V2 M0,4.4 V4.6" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" />
         </g>
       )}
-      {selected && resizable(n.node) && zoom >= 0.3 && (
-        <rect
-          data-resize={n.id}
-          x={w - 5 * inv}
-          y={h - 5 * inv}
-          width={10 * inv}
-          height={10 * inv}
-          fill="var(--panel)"
-          stroke="var(--selection)"
-          strokeWidth={1.5 * inv}
-          style={{ cursor: 'nwse-resize' }}
-        />
+      {selected && resizable(n.node) && (zoom >= 0.3 || n.node.attachments.length > 0) && (
+        <g data-resize={n.id} className="resize-handle" style={{ cursor: 'nwse-resize' }}>
+          {/* A larger invisible area makes the small handle easy to catch. */}
+          <rect x={w - 11 * inv} y={h - 11 * inv} width={22 * inv} height={22 * inv} fill="transparent" />
+          <rect x={w - 6 * inv} y={h - 6 * inv} width={12 * inv} height={12 * inv} rx={2 * inv} fill="var(--panel)" stroke="var(--selection)" strokeWidth={1.5 * inv} />
+        </g>
       )}
       {pinned && (selected || hovered) && (
         <g transform={`translate(${w},0) scale(${inv})`} className="pin-mark" aria-hidden="true">

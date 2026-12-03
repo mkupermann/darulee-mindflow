@@ -3938,3 +3938,16 @@ button.layer-name {
   border: 1.5px solid var(--fg);
   border-radius: 50%;
 }
+
+/* No drag and drop of pictures and text out of the canvas (WebKit starts one
+   on pictures, which cancels moving the topic). */
+.canvas,
+.canvas * {
+  -webkit-user-drag: none;
+}
+
+.topic-picture {
+  -webkit-user-drag: none;
+  user-select: none;
+  -webkit-user-select: none;
+}

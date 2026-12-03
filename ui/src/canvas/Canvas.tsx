@@ -991,6 +991,9 @@ export function Canvas(props: Props) {
         if (!interaction.current) setEraserAt(null)
       }}
       onDoubleClick={onDoubleClick}
+      // Pictures and text inside the canvas must never start the system's own
+      // drag and drop: in WebKit it cancels moving and resizing.
+      onDragStart={(e) => e.preventDefault()}
       onContextMenu={(e) => {
         e.preventDefault()
         const under = document.elementsFromPoint(e.clientX, e.clientY)
