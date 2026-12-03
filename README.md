@@ -61,7 +61,7 @@ There are no releases yet. To use the app, [build it from source](#build-from-so
 
 **Import and export**
 - Export: PDF, PNG, JPG, SVG, Markdown, HTML, OPML, FreeMind (`.mm`), plain text, BPMN 2.0 XML, ArchiMate exchange file. The current sheet, all sheets (PDF, Markdown) or the selected branch.
-- Import: Markdown, OPML, FreeMind, plain text, BPMN 2.0 XML, ArchiMate exchange file, through "Open or import …" (⌘O).
+- Import: maps of other applications (XMind `.xmind`, MindManager `.mmap`, FreeMind and Freeplane `.mm`, SimpleMind `.smmx`, iThoughts `.itmz`), Markdown, OPML, plain text, BPMN 2.0 XML, ArchiMate exchange file, through "Open or import …" (⌘O). From other mind map applications come the topics with their order, notes, web links, tags, folded branches and task details (done, progress, priority, dates) where the format has them; colours, images, attachments and cross connections are not taken over.
 
 **Assistants via MCP**
 - AI assistants that speak the Model Context Protocol can read and edit the open map. In the app: ⌘K → "Connect assistants (MCP) …" → "Allow assistants to connect". The dialog shows the configuration to copy for Claude Desktop, OpenCode and Claude Code. The server is off by default, listens only on `127.0.0.1:47431`, is protected by a key and can be set to "Read only". Every change by an assistant can be undone with ⌘Z.

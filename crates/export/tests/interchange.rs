@@ -50,6 +50,7 @@ fn outline_of(doc: &Document) -> Vec<Outline> {
             tags: n.tags.clone(),
             collapsed: n.collapsed,
             children: n.children.iter().map(|&c| read(s, c)).collect(),
+            ..Outline::default()
         }
     }
     let s = &doc.sheets[0];

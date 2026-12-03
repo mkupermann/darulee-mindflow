@@ -315,3 +315,29 @@ Der Auftraggeber zeigte in einer Bildschirmaufnahme, was er mit „Verbinden geh
 
 Die frühere Annahme (zu wenig Abstand, Linienende ohne Wirkung) traf das Problem nicht; die beiden Änderungen dazu bleiben als Verbesserungen bestehen.
 
+
+## 2026-12-03 – Import aus anderen Mindmap-Programmen
+Auftrag: Mindmaps aus anderen Programmen einlesen. Umgesetzt für XMind (`.xmind`, beide Generationen), MindManager (`.mmap`), SimpleMind (`.smmx`) und iThoughts (`.itmz`); der vorhandene FreeMind-Import liest jetzt auch die Freeplane-Eigenheiten. Code in `crates/export/src/foreign.rs`, Auswahl nach Dateiendung in `Session::import`.
+
+Keines dieser Formate ist vollständig öffentlich beschrieben. Grundlage sind deshalb Dateien, die die Programme selbst geschrieben haben, und fremder Lesecode; für MindManager zusätzlich das veröffentlichte Schema. Was sich nicht belegen ließ, wird nicht gelesen.
+
+| Format | Belegt durch | Gelesen | Nicht belegt, daher nicht gelesen |
+|---|---|---|---|
+| XMind neu (`content.json`) | zwei echte Dateien (xmindparser-Testdaten), `xmind-model`-Quelltext | Blätter, Themen, Notiz, Etiketten, Weblink, Priorität und Fortschritt aus Markern, eingeklappt | Aufgabenangaben der Erweiterung `org.xmind.ui.taskInfo`; kennwortgeschützte Dateien |
+| XMind 8 (`content.xml`) | eine echte Datei, Konstanten des Python-Pakets `xmind` | wie oben | – |
+| MindManager (`Document.xml`) | Schema von Mindjet, eine echte Datei aus MindManager 23, Freeplane-XSLT | Themen, Notiz, Weblink, Aufgabe (Fortschritt, Priorität, Start, Termin), Etiketten, eingeklappt | Datumsangaben mit Zeitzone (kein Beispiel); `.xmmap` als reines XML ist angenommen, nicht belegt |
+| SimpleMind (`document/mindmap.xml`) | drei echte Dateien, ein fremder Leser | Themen (flache Liste mit `parent`), Zeilenumbruch `\N`, Notizen, Weblink, Kontrollkästchen (nur aus fremdem Code, in keiner Datei gesehen) | eingeklappte Zweige |
+| iThoughts (`mapdata.xml`) | zwei echte Dateien, zwei fremde Leser | Themen, Notiz, Link, Aufgabe (Fortschritt, Priorität, Start, Termin), eingeklappt | Wertebereich der Priorität (übernommen wird nur 1 bis 9) |
+| Freeplane (`.mm`) | Quelltext von Freeplane | Text nur im `richcontent`, `DETAILS` (zur Notiz), Notiz als `<text>`, Symbol `checked` (Name aus dem Dateinamen des Symbols geschlossen) | Attribute (`<attribute>`) |
+
+Entscheidungen:
+- Die neue XMind-Generation enthält zusätzlich eine `content.xml`, die nur auf das neuere Programm verweist. `content.json` hat deshalb Vorrang.
+- Frei stehende Themen, Sprechblasen und Zusammenfassungen haben im Import kein Gegenstück. Sie kommen als gewöhnliche Unterthemen mit, damit kein Inhalt verloren geht; ihre Sonderstellung geht verloren.
+- Nicht übernommen werden Farben und Formen, Bilder und Anhänge, Querverbindungen, Verweise auf andere Themen und Symbole ohne Entsprechung. Formatierung im Text (fett, kursiv) wird zu reinem Text.
+- Ein XMind-Fortschrittsmarker (Achtelschritte) wird zu einer Aufgabe mit Prozentwert; ein Prioritätsmarker allein macht das Thema ebenfalls zur Aufgabe, weil die Priorität im Modell an der Aufgabe hängt.
+- MindNode wird nicht gelesen: das klassische Format ist ein undokumentiertes binäres Property-List-Paket, die neue Fassung nutzt eine private Datenbank. Der Weg führt über den OPML- oder FreeMind-Export von MindNode.
+- XMind-Dateien mit mehr als etwa 40 Ebenen scheitern an der Tiefengrenze des JSON-Lesers und melden einen Importfehler.
+- Beispieldateien anderer Projekte liegen nicht im Repository (fremde Lizenzen). Die Tests bauen Dateien in der belegten Form selbst.
+- Nebenbefund: Der Leser für formatierten Text (FreeMind-Notizen) verschluckte Leerzeichen um fett oder kursiv gesetzte Wörter („Reicher**Text**“). Behoben.
+
+Geprüft: neun echte Dateien (drei XMind, eine MindManager, drei SimpleMind, zwei iThoughts) ergeben jeweils genau die Themenzahl, die eine unabhängige Zählung in der Datei liefert; Import über „Öffnen“ in WebKit und Chromium einschließlich Anordnung aller Blätter und Fehlermeldung bei einer unlesbaren Datei. Nicht geprüft: Dateien aus aktuellen Versionen der Programme über diese Beispiele hinaus, da keines der Programme installiert ist.

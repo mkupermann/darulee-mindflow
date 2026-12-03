@@ -16,6 +16,10 @@ pub enum ImportError {
     Xml(#[from] roxmltree::Error),
     #[error("{0}")]
     Format(&'static str),
+    #[error("not a readable archive: {0}")]
+    Archive(String),
+    #[error("not valid JSON: {0}")]
+    Json(#[from] serde_json::Error),
 }
 
 pub fn xml_escape(s: &str) -> String {
@@ -535,6 +539,12 @@ pub struct Outline {
     pub url: Option<String>,
     pub tags: Vec<String>,
     pub collapsed: bool,
+    /// Task details some formats carry; any of them makes the topic a task.
+    pub progress: Option<u8>,
+    pub priority: Option<u8>,
+    /// Calendar dates as `YYYY-MM-DD`.
+    pub start: Option<String>,
+    pub due: Option<String>,
     pub children: Vec<Outline>,
 }
 
@@ -549,7 +559,12 @@ impl Outline {
 
 /// A new document from outlines: the first is the central topic of a mind
 /// map; several top-level outlines get a common central topic named `title`.
-pub fn document_from(title: &str, sheet_name: &str, mut tops: Vec<Outline>) -> Document {
+pub fn document_from(title: &str, sheet_name: &str, tops: Vec<Outline>) -> Document {
+    Document::new(title, sheet_from(title, sheet_name, tops))
+}
+
+/// A mind map sheet from outlines, see [`document_from`].
+pub fn sheet_from(title: &str, sheet_name: &str, mut tops: Vec<Outline>) -> Sheet {
     let root = if tops.len() == 1 {
         tops.remove(0)
     } else {
@@ -570,13 +585,20 @@ pub fn document_from(title: &str, sheet_name: &str, mut tops: Vec<Outline>) -> D
         let mut n = Node::new(id, parent, o.text, Point::default());
         n.note = o.note.trim().to_string();
         n.collapsed = o.collapsed && !o.children.is_empty();
-        if let Some(done) = o.done {
+        let done = o.done.or(o.progress.map(|p| p >= 100));
+        let priority = o.priority.filter(|p| (1..=9).contains(p));
+        if done.is_some() || priority.is_some() || o.start.is_some() || o.due.is_some() {
+            let progress = o.progress.map(|p| p.min(100));
             n.task = Some(Task {
-                status: if done {
-                    TaskStatus::Done
-                } else {
-                    TaskStatus::Open
+                status: match (done, progress) {
+                    (Some(true), _) => TaskStatus::Done,
+                    (_, Some(p)) if p > 0 => TaskStatus::InProgress,
+                    _ => TaskStatus::Open,
                 },
+                priority,
+                progress,
+                start: o.start,
+                due: o.due,
                 ..Task::default()
             });
         }
@@ -604,7 +626,7 @@ pub fn document_from(title: &str, sheet_name: &str, mut tops: Vec<Outline>) -> D
     }
     let id = add(&mut sheet, root, None);
     sheet.roots.push(id);
-    Document::new(title, sheet)
+    sheet
 }
 
 /// Returns the document title (if the file has one) and the top-level outlines.
@@ -638,6 +660,7 @@ pub fn import_opml(xml: &str) -> Result<(String, Vec<Outline>), ImportError> {
                 .filter(|c| c.has_tag_name("outline"))
                 .map(read)
                 .collect(),
+            ..Outline::default()
         }
     }
     let title = doc
@@ -656,48 +679,59 @@ pub fn import_opml(xml: &str) -> Result<(String, Vec<Outline>), ImportError> {
     ))
 }
 
+/// Text of rich content: paragraphs as lines.
+pub(crate) fn rich_text(n: roxmltree::Node) -> String {
+    let mut out = String::new();
+    fn walk(n: roxmltree::Node, out: &mut String) {
+        for c in n.children() {
+            if c.is_text() {
+                // Runs of white space count as one blank; the blanks around
+                // inline elements ("some <b>bold</b> text") must survive.
+                let text = c.text().unwrap_or_default();
+                let words = text.split_whitespace().collect::<Vec<_>>().join(" ");
+                let open = !out.is_empty() && !out.ends_with([' ', '\n']);
+                if open && text.starts_with(char::is_whitespace) {
+                    out.push(' ');
+                }
+                out.push_str(&words);
+                if !words.is_empty() && text.ends_with(char::is_whitespace) {
+                    out.push(' ');
+                }
+            } else if c.is_element() {
+                let block = matches!(
+                    c.tag_name().name(),
+                    "p" | "div" | "li" | "br" | "h1" | "h2" | "h3"
+                );
+                if c.has_tag_name("li") {
+                    out.push_str("- ");
+                }
+                walk(c, out);
+                if block {
+                    out.truncate(out.trim_end_matches(' ').len());
+                    if !out.ends_with('\n') {
+                        out.push('\n');
+                    }
+                }
+            }
+        }
+    }
+    walk(n, &mut out);
+    out.trim().to_string()
+}
+
+/// FreeMind and Freeplane maps. Freeplane adds details below a topic (kept
+/// with the note) and may hold the text of a topic in rich content only.
 pub fn import_freemind(xml: &str) -> Result<Vec<Outline>, ImportError> {
     let doc = roxmltree::Document::parse(xml)?;
     let map = doc.root_element();
     if !map.has_tag_name("map") {
         return Err(ImportError::Format("not a FreeMind file (no <map>)"));
     }
-    /// Text of rich content: paragraphs as lines.
-    fn rich(n: roxmltree::Node) -> String {
-        let mut out = String::new();
-        fn walk(n: roxmltree::Node, out: &mut String) {
-            for c in n.children() {
-                if c.is_text() {
-                    out.push_str(
-                        &c.text()
-                            .unwrap_or_default()
-                            .split_whitespace()
-                            .collect::<Vec<_>>()
-                            .join(" "),
-                    );
-                } else if c.is_element() {
-                    let block = matches!(
-                        c.tag_name().name(),
-                        "p" | "div" | "li" | "br" | "h1" | "h2" | "h3"
-                    );
-                    if c.has_tag_name("li") {
-                        out.push_str("- ");
-                    }
-                    walk(c, out);
-                    if block && !out.ends_with('\n') {
-                        out.push('\n');
-                    }
-                }
-            }
-        }
-        walk(n, &mut out);
-        out.trim().to_string()
-    }
     fn read(n: roxmltree::Node) -> Outline {
         let rc = |kind: &str| {
             n.children()
                 .find(|c| c.has_tag_name("richcontent") && c.attribute("TYPE") == Some(kind))
-                .map(rich)
+                .map(rich_text)
         };
         let icons: Vec<&str> = n
             .children()
@@ -710,8 +744,13 @@ pub fn import_freemind(xml: &str) -> Result<Vec<Outline>, ImportError> {
                 .map(str::to_owned)
                 .or_else(|| rc("NODE"))
                 .unwrap_or_default(),
-            note: rc("NOTE").unwrap_or_default(),
-            done: if icons.contains(&"button_ok") {
+            note: [rc("DETAILS"), rc("NOTE")]
+                .into_iter()
+                .flatten()
+                .filter(|t| !t.is_empty())
+                .collect::<Vec<_>>()
+                .join("\n\n"),
+            done: if icons.contains(&"button_ok") || icons.contains(&"checked") {
                 Some(true)
             } else if icons.contains(&"unchecked") {
                 Some(false)
@@ -729,6 +768,7 @@ pub fn import_freemind(xml: &str) -> Result<Vec<Outline>, ImportError> {
                 .filter(|c| c.has_tag_name("node"))
                 .map(read)
                 .collect(),
+            ..Outline::default()
         }
     }
     let tops: Vec<Outline> = map

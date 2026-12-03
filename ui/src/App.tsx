@@ -903,7 +903,8 @@ export default function App() {
       const picked = await open({
         multiple: false,
         filters: [
-          { name: t('file.filterAll'), extensions: ['mindmap', PACKED_EXT, 'md', 'markdown', 'opml', 'mm', 'txt', 'bpmn', 'archimate', 'xml'] },
+          { name: t('file.filterAll'), extensions: ['mindmap', PACKED_EXT, 'md', 'markdown', 'opml', 'mm', 'xmind', 'mmap', 'xmmap', 'smmx', 'itmz', 'txt', 'bpmn', 'archimate', 'xml'] },
+          { name: t('file.filterOtherApps'), extensions: ['xmind', 'mmap', 'xmmap', 'smmx', 'itmz', 'mm', 'opml'] },
           { name: t('file.filterName'), extensions: ['mindmap'] },
         ],
       })
@@ -921,7 +922,9 @@ export default function App() {
     // Other formats are imported into a new, unsaved document and arranged.
     const imported = await apply(() => api.importFile(path, `${t('sheet.default')} 1`))
     showDocument(imported)
-    await relayout(imported, imported?.document.sheets[0]?.id ?? null)
+    // A file of another application can hold several sheets.
+    let state = imported
+    for (const s of imported?.document.sheets ?? []) state = await relayout(state, s.id)
   }
 
   /** Opens a file from the list of recent ones; a file that is gone leaves the list. */

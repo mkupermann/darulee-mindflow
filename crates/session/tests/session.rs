@@ -378,3 +378,49 @@ fn exports_markdown_with_assets_png_jpg_svg_and_pdf() {
     .unwrap();
     assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
 }
+
+/// Maps of other applications are told apart by the file extension; an XMind
+/// file brings all its sheets, and sheets without a name are numbered.
+#[test]
+fn maps_of_other_applications_are_imported() {
+    use std::io::Write;
+    let dir = tempfile::tempdir().unwrap();
+    let archive = |name: &str, entry: &str, content: &str| {
+        let path = dir.path().join(name);
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        zip.start_file(entry, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(content.as_bytes()).unwrap();
+        zip.finish().unwrap();
+        path
+    };
+    let xmind = archive(
+        "Urlaub.xmind",
+        "content.json",
+        r#"[{"title":"Reise","rootTopic":{"title":"Urlaub","children":{"attached":[{"title":"Flug","markers":[{"markerId":"task-done"}]}]}}},
+            {"rootTopic":{"title":"Kosten"}}]"#,
+    );
+    let s = Session::import(&xmind, "Blatt 1").unwrap();
+    let doc = s.document();
+    assert_eq!(doc.title, "Urlaub");
+    let names: Vec<&str> = doc.sheets.iter().map(|s| s.name.as_str()).collect();
+    assert_eq!(names, ["Reise", "Blatt 2"]);
+    assert_eq!(doc.sheets[0].nodes.len(), 2);
+    assert!(doc.sheets[0].nodes.values().any(|n| n.task.is_some()));
+    assert!(s.state().dirty, "an imported document is unsaved");
+
+    let itmz = archive(
+        "Ideen.itmz",
+        "mapdata.xml",
+        r#"<iThoughts><topics><topic text="Ideen"><topic text="Eins"/></topic></topics></iThoughts>"#,
+    );
+    let s = Session::import(&itmz, "Blatt 1").unwrap();
+    assert_eq!(s.document().sheets[0].name, "Blatt 1");
+    assert_eq!(s.document().sheets[0].nodes.len(), 2);
+
+    // The extension decides: an iThoughts archive is no MindManager file.
+    let wrong = dir.path().join("Ideen.mmap");
+    std::fs::copy(&itmz, &wrong).unwrap();
+    let e = Session::import(&wrong, "Blatt 1").err().unwrap();
+    assert_eq!(e.code, "import_failed");
+}

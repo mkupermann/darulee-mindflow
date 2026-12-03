@@ -143,6 +143,11 @@
 - Nebenbei behoben: Die Werkzeugleiste wurde breiter als das Fenster (Seite ließ sich seitlich verschieben); Titel, Status und Suche geben jetzt nach.
 - Tests: Kern +3, Sitzung +2, MCP +1, Vitest +3, Ende-zu-Ende +13 (insgesamt 157).
 
+### Import aus anderen Mindmap-Programmen (2026-12-03)
+- XMind (`.xmind`, `content.json` und `content.xml`), MindManager (`.mmap`), SimpleMind (`.smmx`), iThoughts (`.itmz`); FreeMind-Import um Freeplane ergänzt. Übernommen werden Themen, Notizen, Weblinks, Schlagworte, eingeklappte Zweige und Aufgabenangaben; XMind bringt alle Blätter mit.
+- „Öffnen oder importieren“ zeigt die neuen Dateiarten und einen eigenen Filter „Mindmaps anderer Programme“.
+- Grundlagen, Grenzen und Unbelegtes stehen in `docs/DECISIONS.md` (2026-12-03).
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).
@@ -178,6 +183,8 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - keine
 
 ## Nicht geprüft
+- Import aus anderen Mindmap-Programmen: gegen neun echte Beispieldateien aus fremden Projekten geprüft, nicht gegen Dateien aus selbst installierten Programmen (XMind, MindManager, SimpleMind, iThoughts, Freeplane sind nicht installiert). SimpleMind-Kontrollkästchen, MindManager-Termine und `.xmmap` sind nur aus Schema oder fremdem Code abgeleitet.
+- Gesamter Prüflauf `scripts/ui_check.py` in WebKit: bricht im Aufnahme-Szenario ab, weil der Test-WebKit kein simuliertes Mikrofon kennt (`getUserMedia` antwortet dort nie; die Schalter dafür gibt es nur in Chromium). Die Szenarien danach sind in WebKit deshalb nicht gelaufen.
 - Anki-Import nicht in Anki selbst ausprobiert (nicht installiert); die Datei folgt dem dokumentierten Textimport. PDF-Faltkarten nicht ausgedruckt.
 - Lernplan nur mit simulierten Tagen in Tests geprüft, nicht über echte Wochen.
 - Notizordner mit einem echten Obsidian-Vault nicht ausprobiert (nur mit selbst angelegten Dateien); Ordnerauswahl der echten App nicht durchgeklickt. Änderungen an Dateien von außen (Obsidian, Cloud-Abgleich) werden erst beim erneuten Öffnen der Notiz bzw. der Liste gesehen, es gibt keine Dateiüberwachung und keine Konflikterkennung.

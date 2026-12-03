@@ -160,8 +160,9 @@ impl Session {
         Ok(Self::from_package(package, Some(path.to_owned())))
     }
 
-    /// A new, unsaved document from a Markdown, OPML or FreeMind file
-    /// (chosen by the file extension). Topics still need arranging.
+    /// A new, unsaved document from a file of another application: Markdown,
+    /// OPML, FreeMind or Freeplane, XMind, MindManager, SimpleMind, iThoughts,
+    /// BPMN or ArchiMate (chosen by the file extension). Topics still need arranging.
     pub fn import(path: &Path, sheet_name: &str) -> Result<Self, ApiError> {
         use mindmap_export::interchange as x;
         let fail = |e: &dyn std::fmt::Display| ApiError::new("import_failed", e);
@@ -185,6 +186,35 @@ impl Session {
             }
             "mm" => (stem, x::import_freemind(text).map_err(|e| fail(&e))?),
             "md" | "markdown" | "txt" => (stem, x::import_markdown(text)),
+            "xmind" | "mmap" | "xmmap" | "smmx" | "itmz" => {
+                use mindmap_export::foreign as f;
+                let read = match ext.as_str() {
+                    "xmind" => f::import_xmind,
+                    "smmx" => f::import_simplemind,
+                    "itmz" => f::import_ithoughts,
+                    _ => f::import_mindmanager,
+                };
+                let found = read(&bytes).map_err(|e| fail(&e))?;
+                // The caller passes the name of a first sheet ("Sheet 1");
+                // sheets without a name of their own are numbered on from it.
+                let base = sheet_name
+                    .trim_end_matches(|c: char| c.is_ascii_digit())
+                    .trim_end();
+                let base = if base.is_empty() { "Sheet" } else { base };
+                let mut sheets = found.into_iter().enumerate().map(|(i, sheet)| {
+                    let name = match sheet.name.trim() {
+                        "" => format!("{base} {}", i + 1),
+                        own => own.to_string(),
+                    };
+                    x::sheet_from(&stem, &name, vec![sheet.root])
+                });
+                let first = sheets.next().expect("the importers return a sheet");
+                let mut doc = Document::new(stem.clone(), first);
+                doc.sheets.extend(sheets);
+                let mut s = Self::from_document(doc);
+                s.saved_revision = u64::MAX;
+                return Ok(s);
+            }
             "bpmn" | "archimate" | "xml" => {
                 // Told apart by content: both are XML.
                 let name = if sheet_name.is_empty() {
