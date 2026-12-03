@@ -8,6 +8,7 @@ import type { Node } from "./Node";
 import type { NodeId } from "./NodeId";
 import type { SheetId } from "./SheetId";
 import type { SheetKind } from "./SheetKind";
+import type { Stroke } from "./Stroke";
 import type { Style } from "./Style";
 
 export type Sheet = { id: SheetId, name: string, kind: SheetKind, 
@@ -28,4 +29,8 @@ style: Style, layout: LayoutKind,
 /**
  * Visual groups drawn behind topics.
  */
-frames: { [key in FrameId]: Frame }, };
+frames: { [key in FrameId]: Frame }, 
+/**
+ * Freehand drawing, in drawing order (later strokes lie on top).
+ */
+strokes: Array<Stroke>, };

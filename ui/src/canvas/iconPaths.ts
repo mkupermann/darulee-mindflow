@@ -29,6 +29,7 @@ export const ICON_PATHS = {
   map: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM15 12h4M5 12h4M17 7l2-2M17 17l2 2M7 7L5 5M7 17l-2 2',
   sidebar: 'M4 5h16v14H4zM15 5v14',
   check: 'M5 12l4 4 10-10',
+  pencil: 'M4 20l1-5L16.5 3.5a2.1 2.1 0 0 1 3 3L8 18zM14 6l3 3',
   brush: 'M14.5 4.5l5 5L10 19H5v-5zM12 7l5 5',
 } as const
 

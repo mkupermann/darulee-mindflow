@@ -17,6 +17,8 @@ There are no releases yet. To use the app, [build it from source](#build-from-so
 - Quick capture (⇧⌘K): type one thought per line or paste an indented list or Markdown; the lines become topics.
 - Each topic can have a Markdown note, tags, web and e-mail links, links to other topics, and any number of attached images and files.
 - Audio, video and screen recordings are made in the app and attached to the topic.
+- Drawing and highlighting on every sheet with pen, finger or mouse: pencil, crayon, fountain pen, fineliner, brush, marker and airbrush, each with its own colour and width, plus an eraser. A pen's pressure shapes the stroke; without a pressure signal the speed stands in for it. Strokes are vector objects and export exactly as shown.
+- Topics with a picture or a file can be moved by the picture and sized by the handle at their corner; the picture grows with the topic.
 
 **Organise**
 - Drag a topic onto another one to move it there. Copy, cut, paste and duplicate whole branches.

@@ -1238,3 +1238,122 @@ fn study_cards_and_reviews() {
         }),
     });
 }
+
+fn stroke(id: u128) -> Stroke {
+    Stroke {
+        id: StrokeId(Uuid::from_u128(id)),
+        tool: StrokeTool::Pen,
+        color: Color("#1a73e8".into()),
+        width: 4.0,
+        opacity: 1.0,
+        origin: Point { x: 10.0, y: 20.0 },
+        points: vec![0.0, 0.0, 0.2, 5.0, 1.0, 0.8, 9.5, -2.0, 1.0],
+    }
+}
+
+#[test]
+fn strokes() {
+    let add = |id, index| Command::AddStroke {
+        sheet: sid(S),
+        stroke: stroke(id),
+        index,
+    };
+    let d = roundtrip(add(5000, 0));
+    assert_eq!(sheet(&d).strokes, [stroke(5000)]);
+
+    // Drawing order, and removing gives back the same place.
+    let mut doc = fixture();
+    for (id, index) in [(5000, 0), (5001, 1), (5002, 1)] {
+        apply(&mut doc, add(id, index)).unwrap();
+    }
+    let order =
+        |d: &Document| -> Vec<u128> { sheet(d).strokes.iter().map(|s| s.id.0.as_u128()).collect() };
+    assert_eq!(order(&doc), [5000, 5002, 5001]);
+    let before = doc.clone();
+    let undo = apply(
+        &mut doc,
+        Command::RemoveStroke {
+            sheet: sid(S),
+            stroke: stroke(5002).id,
+        },
+    )
+    .unwrap();
+    assert_eq!(order(&doc), [5000, 5001]);
+    apply(&mut doc, undo).unwrap();
+    assert_eq!(doc, before);
+
+    // Moving changes only where the stroke lies.
+    let undo = apply(
+        &mut doc,
+        Command::MoveStrokes {
+            sheet: sid(S),
+            moves: vec![StrokeMove {
+                stroke: stroke(5001).id,
+                origin: Point { x: -300.0, y: 7.5 },
+            }],
+        },
+    )
+    .unwrap();
+    let moved = &sheet(&doc).strokes[2];
+    assert_eq!(moved.origin, Point { x: -300.0, y: 7.5 });
+    assert_eq!(moved.points, stroke(5001).points);
+    apply(&mut doc, undo).unwrap();
+    assert_eq!(doc, before);
+
+    let undo = apply(
+        &mut doc,
+        Command::SetStrokeStyle {
+            sheet: sid(S),
+            stroke: stroke(5000).id,
+            tool: StrokeTool::Marker,
+            color: Color("#ffcc00".into()),
+            width: 18.0,
+            opacity: 0.5,
+        },
+    )
+    .unwrap();
+    let styled = &sheet(&doc).strokes[0];
+    assert_eq!(
+        (styled.tool, styled.width, styled.opacity),
+        (StrokeTool::Marker, 18.0, 0.5)
+    );
+    apply(&mut doc, undo).unwrap();
+    assert_eq!(doc, before);
+    validate_document(&doc).unwrap();
+}
+
+#[test]
+fn invalid_strokes_are_rejected() {
+    let with = |change: fn(&mut Stroke)| {
+        let mut s = stroke(5000);
+        change(&mut s);
+        rejected(Command::AddStroke {
+            sheet: sid(S),
+            stroke: s,
+            index: 0,
+        })
+    };
+    with(|s| s.points = vec![]);
+    with(|s| s.points = vec![0.0, 0.0]);
+    with(|s| s.points = vec![0.0, f64::NAN, 0.5]);
+    with(|s| s.points = vec![0.0, 0.0, 1.5]);
+    with(|s| s.width = 0.0);
+    with(|s| s.opacity = 2.0);
+    with(|s| s.color = Color("branch".into()));
+    with(|s| s.origin.x = f64::INFINITY);
+    assert!(matches!(
+        rejected(Command::AddStroke {
+            sheet: sid(S),
+            stroke: stroke(5000),
+            index: 1,
+        }),
+        CommandError::IndexOutOfRange { .. }
+    ));
+    assert!(matches!(
+        rejected(Command::RemoveStroke {
+            sheet: sid(S),
+            stroke: stroke(1).id,
+        }),
+        CommandError::StrokeNotFound(_)
+    ));
+}

@@ -2827,7 +2827,7 @@ summary:focus-visible,
 
 .toolbar .doc-title {
   flex: 0 1 200px;
-  min-width: 80px;
+  min-width: 96px;
 }
 
 .toolbar .save-state {
@@ -3556,4 +3556,163 @@ summary:focus-visible,
 .task-row .task-meta {
   display: inline-block;
   text-decoration: none;
+}
+
+/* ---------- Drawing ---------- */
+
+.draw-bar {
+  position: absolute;
+  top: 12px;
+  right: 0;
+  left: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: fit-content;
+  max-width: calc(100% - 24px);
+  margin: 0 auto;
+  padding: 8px 10px 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: 12px;
+  user-select: none;
+}
+
+.draw-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+
+.draw-tool {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 58px;
+  padding: 3px 4px 4px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.draw-tool svg {
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+.draw-tool:hover {
+  background: var(--hover);
+}
+
+.draw-tool.on {
+  border-color: var(--selection);
+  background: var(--hover);
+  font-weight: 600;
+}
+
+.draw-sep {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 4px;
+  background: var(--border);
+}
+
+.draw-close {
+  align-self: flex-start;
+  width: 26px;
+  height: 26px;
+  margin-left: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.draw-close:hover {
+  background: var(--hover);
+}
+
+.draw-colors,
+.draw-widths,
+.draw-opacity {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.draw-swatch {
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.draw-swatch.on {
+  outline: 2px solid var(--selection);
+  outline-offset: 2px;
+}
+
+.draw-custom input {
+  width: 26px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.draw-width {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.draw-width span {
+  display: block;
+  border-radius: 50%;
+}
+
+.draw-width.on {
+  border-color: var(--selection);
+  background: var(--hover);
+}
+
+.draw-slider {
+  width: 84px;
+}
+
+.draw-opacity span {
+  min-width: 40px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.draw-hint {
+  color: var(--muted, #6b7280);
+  font-size: 11px;
+}
+
+.strokes,
+.stroke-preview {
+  pointer-events: none;
 }

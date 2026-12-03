@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 use uuid::Uuid;
 
-use crate::style::{ShapeKind, Style, TextSpan};
+use crate::style::{Color, ShapeKind, Style, TextSpan};
 use crate::theme::DEFAULT_THEME;
 
 macro_rules! id_type {
@@ -61,6 +61,10 @@ id_type!(
 id_type!(
     /// Identifies a frame (visual group) within a sheet.
     FrameId
+);
+id_type!(
+    /// Identifies a freehand stroke within a sheet.
+    StrokeId
 );
 
 #[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize, TS)]
@@ -212,6 +216,77 @@ pub struct Sheet {
     /// Visual groups drawn behind topics.
     #[serde(default)]
     pub frames: BTreeMap<FrameId, Frame>,
+    /// Freehand drawing, in drawing order (later strokes lie on top).
+    #[serde(default)]
+    pub strokes: Vec<Stroke>,
+}
+
+/// The drawing tools. A tool decides how a stroke reacts to pressure and how
+/// it is drawn (grain, soft edge, how colours mix).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum StrokeTool {
+    Pencil,
+    Crayon,
+    /// Fountain pen: the line swells with pressure.
+    Pen,
+    Fineliner,
+    Airbrush,
+    Brush,
+    /// Alcohol marker: translucent, overlapping strokes darken.
+    Marker,
+}
+
+/// One freehand stroke. A vector object like everything else on a sheet, so
+/// it scales and exports without loss.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Stroke {
+    pub id: StrokeId,
+    pub tool: StrokeTool,
+    /// A concrete colour (`#rrggbb` or `#rrggbbaa`).
+    pub color: Color,
+    /// Nominal width of the tip in sheet units.
+    pub width: f64,
+    /// 0 to 1, on top of what the tool itself brings.
+    pub opacity: f64,
+    /// Where the stroke lies; moving a stroke changes only this.
+    pub origin: Point,
+    /// The path as flat triples `dx, dy, pressure`: offsets from `origin`
+    /// and the pressure from 0 to 1 (0.5 where the device reports none).
+    pub points: Vec<f64>,
+}
+
+impl Stroke {
+    /// Most points one stroke may have.
+    pub const MAX_POINTS: usize = 20_000;
+
+    /// `Err` names what is wrong with the stroke.
+    pub fn validate(&self) -> Result<(), &'static str> {
+        if !(self.color.is_valid() && self.color.0.starts_with('#')) {
+            return Err("a stroke needs a concrete colour");
+        }
+        if !(self.width.is_finite() && self.width > 0.0 && self.width <= 500.0) {
+            return Err("stroke width out of range");
+        }
+        if !(self.opacity.is_finite() && (0.0..=1.0).contains(&self.opacity)) {
+            return Err("stroke opacity out of range");
+        }
+        if !(self.origin.x.is_finite() && self.origin.y.is_finite()) {
+            return Err("position must be finite");
+        }
+        let n = self.points.len();
+        if n == 0 || !n.is_multiple_of(3) || n / 3 > Self::MAX_POINTS {
+            return Err("a stroke needs between 1 and 20000 points");
+        }
+        for [x, y, pressure] in self.points.as_chunks::<3>().0 {
+            if !(x.is_finite() && y.is_finite() && (0.0..=1.0).contains(pressure)) {
+                return Err("invalid stroke point");
+            }
+        }
+        Ok(())
+    }
 }
 
 /// A titled box around some topics and their subtrees. Members that no
@@ -238,6 +313,7 @@ impl Sheet {
             style: Style::default(),
             layout: LayoutKind::Free,
             frames: BTreeMap::new(),
+            strokes: Vec::new(),
         }
     }
 

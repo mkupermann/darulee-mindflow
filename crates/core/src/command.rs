@@ -6,10 +6,11 @@ use ts_rs::TS;
 
 use crate::model::{
     Anchor, Attachment, AttachmentId, Document, Edge, EdgeId, Frame, FrameId, LayoutKind, Link,
-    LinkId, Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Table, Task, Template,
+    LinkId, Node, NodeId, Person, PersonId, Point, Sheet, SheetId, Stroke, StrokeId, StrokeTool,
+    Table, Task, Template,
 };
 use crate::spans;
-use crate::style::{ShapeKind, SpanStyle, Style, TextSpan};
+use crate::style::{Color, ShapeKind, SpanStyle, Style, TextSpan};
 use crate::theme::{BUILTIN_PREFIX, builtin_templates, theme};
 
 type People = BTreeMap<PersonId, Person>;
@@ -348,10 +349,41 @@ pub enum Command {
         sheet: SheetId,
         frame: FrameId,
     },
+    /// Adds a freehand stroke at `index` of the drawing order.
+    AddStroke {
+        sheet: SheetId,
+        stroke: Stroke,
+        index: usize,
+    },
+    RemoveStroke {
+        sheet: SheetId,
+        stroke: StrokeId,
+    },
+    /// Sets where strokes lie.
+    MoveStrokes {
+        sheet: SheetId,
+        moves: Vec<StrokeMove>,
+    },
+    /// Changes how a stroke is drawn; its path stays.
+    SetStrokeStyle {
+        sheet: SheetId,
+        stroke: StrokeId,
+        tool: StrokeTool,
+        color: Color,
+        width: f64,
+        opacity: f64,
+    },
     /// Applies all commands in order, atomically.
     Batch {
         commands: Vec<Command>,
     },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct StrokeMove {
+    pub stroke: StrokeId,
+    pub origin: Point,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
@@ -411,6 +443,10 @@ pub enum CommandError {
     ThemeNotFound(String),
     #[error("frame {0} does not exist")]
     FrameNotFound(FrameId),
+    #[error("stroke {0} does not exist")]
+    StrokeNotFound(StrokeId),
+    #[error("stroke {0} already exists")]
+    StrokeExists(StrokeId),
     #[error("frame {0} already exists")]
     FrameExists(FrameId),
 }
@@ -484,7 +520,11 @@ impl Command {
             | SetTags { sheet, .. }
             | AddFrame { sheet, .. }
             | UpdateFrame { sheet, .. }
-            | RemoveFrame { sheet, .. } => {
+            | RemoveFrame { sheet, .. }
+            | AddStroke { sheet, .. }
+            | RemoveStroke { sheet, .. }
+            | MoveStrokes { sheet, .. }
+            | SetStrokeStyle { sheet, .. } => {
                 out.insert(*sheet);
             }
         }
@@ -1231,6 +1271,72 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 frame: removed,
             })
         }
+        AddStroke { stroke, index, .. } => {
+            if sheet.strokes.iter().any(|s| s.id == stroke.id) {
+                return Err(CommandError::StrokeExists(stroke.id));
+            }
+            check_index(index, sheet.strokes.len())?;
+            stroke.validate().map_err(CommandError::InvalidValue)?;
+            let id = stroke.id;
+            sheet.strokes.insert(index, stroke);
+            Ok(RemoveStroke {
+                sheet: sheet_id,
+                stroke: id,
+            })
+        }
+        RemoveStroke { stroke, .. } => {
+            let index = stroke_index(sheet, stroke)?;
+            Ok(AddStroke {
+                sheet: sheet_id,
+                stroke: sheet.strokes.remove(index),
+                index,
+            })
+        }
+        MoveStrokes { moves, .. } => {
+            let mut seen = BTreeSet::new();
+            for m in &moves {
+                stroke_index(sheet, m.stroke)?;
+                check_position(m.origin)?;
+                if !seen.insert(m.stroke) {
+                    return Err(CommandError::InvalidValue("stroke listed twice"));
+                }
+            }
+            let mut old = Vec::with_capacity(moves.len());
+            for m in moves {
+                let index = stroke_index(sheet, m.stroke)?;
+                let s = &mut sheet.strokes[index];
+                old.push(StrokeMove {
+                    stroke: m.stroke,
+                    origin: std::mem::replace(&mut s.origin, m.origin),
+                });
+            }
+            Ok(MoveStrokes {
+                sheet: sheet_id,
+                moves: old,
+            })
+        }
+        SetStrokeStyle {
+            stroke,
+            tool,
+            color,
+            width,
+            opacity,
+            ..
+        } => {
+            let index = stroke_index(sheet, stroke)?;
+            let mut changed = sheet.strokes[index].clone();
+            let old = SetStrokeStyle {
+                sheet: sheet_id,
+                stroke,
+                tool: std::mem::replace(&mut changed.tool, tool),
+                color: std::mem::replace(&mut changed.color, color),
+                width: std::mem::replace(&mut changed.width, width),
+                opacity: std::mem::replace(&mut changed.opacity, opacity),
+            };
+            changed.validate().map_err(CommandError::InvalidValue)?;
+            sheet.strokes[index] = changed;
+            Ok(old)
+        }
         SetTemplate { target, template } => {
             if let Some(t) = &template {
                 refs.template(t)?;
@@ -1342,6 +1448,14 @@ fn validate_tags(tags: &[String]) -> CommandResult<()> {
         }
     }
     Ok(())
+}
+
+fn stroke_index(sheet: &Sheet, stroke: StrokeId) -> CommandResult<usize> {
+    sheet
+        .strokes
+        .iter()
+        .position(|s| s.id == stroke)
+        .ok_or(CommandError::StrokeNotFound(stroke))
 }
 
 fn validate_style(style: &Style) -> CommandResult<()> {
@@ -1616,6 +1730,13 @@ fn validate_sheet(sheet: &Sheet, refs: &Refs) -> CommandResult<()> {
             return Err(CommandError::InvalidValue("frame key mismatch"));
         }
         validate_style(&f.style)?;
+    }
+    let mut strokes = BTreeSet::new();
+    for s in &sheet.strokes {
+        s.validate().map_err(CommandError::InvalidValue)?;
+        if !strokes.insert(s.id) {
+            return Err(CommandError::StrokeExists(s.id));
+        }
     }
     let mut seen = BTreeSet::new();
     let mut stack: Vec<(NodeId, Option<NodeId>)> = sheet.roots.iter().map(|&r| (r, None)).collect();

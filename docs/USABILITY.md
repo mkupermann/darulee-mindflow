@@ -56,6 +56,18 @@ Grenzen: Es haben keine echten Nutzer getestet. Die Prüfung ersetzt keinen Test
 
 Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (F01 bis F35): `docs/ux-gutachten/BERICHT.md`. Stand je Befund mit dem, was offen bleibt: `docs/ux-gutachten/UMSETZUNG.md` (35 erledigt). Der Gutachter lässt sich als Agent `ux-gutachter` erneut starten; daneben gibt es die Variante mit Messskript unter `ux/`.
 
+## Durchgang 03.12.2026: Zeichnen, Bilder auf der Fläche
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Bild im Thema: Klick öffnet Details, Ziehen am Bild unmöglich (Meldung des Auftraggebers) | 3 Kontrolle und Freiheit | 3 | behoben |
+| Bild oder Datei auf der Fläche lässt sich nicht in der Größe ändern | 7 Flexibilität | 3 | behoben: Eckgriff, „Größe automatisch“ im Kontextmenü |
+| Auswahlrahmen verdeckt den Größengriff | 1 Sichtbarkeit | 3 | behoben |
+| Zeichnen: Striche lassen sich nach dem Zeichnen nicht auswählen, verschieben oder umfärben | 3 Kontrolle und Freiheit | 2 | offen; bisher nur Radierer und Rückgängig |
+| Zeichnen: der Radierer löscht ganze Striche, Teilstücke nicht; die Leiste sagt das | 2 Übereinstimmung mit der Welt | 1 | offen |
+| Werkzeugleiste bei 1440 px mit offener Seitenleiste: Suchfeld zeigt den Platzhalter gekürzt, seit „Zeichnen“ dazukam | 8 Ästhetik | 1 | offen |
+| Zeichenwerkzeuge zeigen als Symbol einen Probestrich in der eigenen Farbe; Name darunter, Erklärung im Tooltip | 6 Wiedererkennen | – | umgesetzt |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

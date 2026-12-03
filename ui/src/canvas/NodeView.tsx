@@ -9,7 +9,7 @@ const MASTERY_COLORS: Record<Mastery, string> = { new: '#adb5bd', shaky: '#e0313
 import { alpha, css, dashArray } from './color'
 import { fontStack } from './fonts'
 import { ICON_PATHS } from './iconPaths'
-import { BADGE_GAP, isBanded, textBox, type Badge, type Full, type SceneNode } from './scene'
+import { BADGE_GAP, isBanded, textBox, type Badge, type Full, type SceneNode, resizable } from './scene'
 import { paint } from './paint'
 import { OUTLINELESS, shapePath } from './shapes'
 
@@ -126,8 +126,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           width={image.w}
           height={image.h}
           preserveAspectRatio="xMidYMid meet"
-          data-badge="attachments"
-          style={{ cursor: 'zoom-in' }}
+          data-picture={n.id}
         />
       )}
 
@@ -233,7 +232,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           <path d="M0,-3 V2 M0,4.4 V4.6" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" />
         </g>
       )}
-      {selected && n.node.size && zoom >= 0.3 && (
+      {selected && resizable(n.node) && zoom >= 0.3 && (
         <rect
           data-resize={n.id}
           x={w - 5 * inv}
@@ -265,6 +264,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           strokeWidth={2 * inv}
           strokeDasharray={dropTarget ? `${6 * inv} ${4 * inv}` : undefined}
           className="selection-ring"
+          pointerEvents="none"
         />
       )}
 

@@ -10,7 +10,7 @@ const node = (id: string, parent: string | null, children: string[], x: number, 
 
 /** root with children a (y=-50), b (y=0), c (y=50) to the right, d (y=0) to the left */
 const sheet: Sheet = {
-  id: 's', name: 'S', kind: 'mindmap', roots: ['root'], style: {}, layout: 'mindmap', edges: {}, frames: {},
+  id: 's', name: 'S', kind: 'mindmap', roots: ['root'], style: {}, layout: 'mindmap', edges: {}, frames: {}, strokes: [],
   nodes: {
     root: node('root', null, ['a', 'b', 'c', 'd'], 0, 0),
     a: node('a', 'root', [], 200, -50),

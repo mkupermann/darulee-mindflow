@@ -42,7 +42,7 @@ const sheet = (): Sheet => ({
   },
   style: {},
   layout: 'mindmap',
-  frames: {},
+  frames: {}, strokes: [],
 })
 
 const counter = () => {

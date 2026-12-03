@@ -341,3 +341,29 @@ Entscheidungen:
 - Nebenbefund: Der Leser für formatierten Text (FreeMind-Notizen) verschluckte Leerzeichen um fett oder kursiv gesetzte Wörter („Reicher**Text**“). Behoben.
 
 Geprüft: neun echte Dateien (drei XMind, eine MindManager, drei SimpleMind, zwei iThoughts) ergeben jeweils genau die Themenzahl, die eine unabhängige Zählung in der Datei liefert; Import über „Öffnen“ in WebKit und Chromium einschließlich Anordnung aller Blätter und Fehlermeldung bei einer unlesbaren Datei. Nicht geprüft: Dateien aus aktuellen Versionen der Programme über diese Beispiele hinaus, da keines der Programme installiert ist.
+
+## 2026-12-03 – Zeichnen und Markieren
+Auftrag: Freihandzeichnen und Markieren mit Stift, Finger oder Maus, druckempfindlich, mit Bleistift, Buntstift, Füller, Fineliner, Airbrush, Pinsel und Copic-Marker.
+
+- **Striche sind Vektorobjekte, keine Pixel.** Ein Strich speichert Werkzeug, Farbe, Stärke und die Punkte mit Druck (`Sheet.strokes`). Gezeichnet wird er als gefüllte Kontur im selben SVG wie alles andere, damit Bildschirm und Export denselben Weg nehmen. Eine Pixel-Engine (libmypaint) hätte einen zweiten Zeichenweg gebraucht.
+- **Kontur mit `perfect-freehand` (MIT).** Bewährt, klein, liefert die Kontur mit wechselnder Breite. Aus GIMP, Krita und MyPaint stammt kein Code (GPL, unverträglich mit PolyForm Noncommercial); übernommen sind Ideen: Druckdynamik je Werkzeug, Werkzeugvorgaben, Glättung.
+- **Ein Werkzeug ist ein Satz Parameter** (`ui/src/draw/strokes.ts`): wie stark die Breite dem Druck folgt, spitze oder flache Enden, Grunddeckkraft, Textur, Mischmodus. Korn (Bleistift, Buntstift) entsteht aus `feTurbulence`, der weiche Rand der Airbrush aus `feGaussianBlur`, das Abdunkeln des Markers aus `mix-blend-mode: multiply`. Geprüft: PNG und PDF aus dem Rust-Renderer zeigen alle sieben Werkzeuge wie der Bildschirm (Sichtvergleich, WebKit).
+- **Druck.** Mit Stift zählt `PointerEvent.pressure`. Maus und Finger ohne Drucksignal bekommen einen Druck aus der Geschwindigkeit (schnell ist leicht). Der Druck steuert die Breite; die Deckkraft folgt nur dem mittleren Druck des ganzen Strichs, weil eine Kontur nur eine Deckkraft hat.
+- **Stift zeichnet, Finger verschiebt.** Sobald ein Stift gezeichnet hat, verschieben Finger die Fläche (Handballenschutz). Ohne Stift zeichnet der Finger.
+- **Befehle:** `add_stroke`, `remove_stroke`, `move_strokes`, `set_stroke_style`; jeder Strich ist ein Rückgängig-Schritt, der Radierer löscht ganze Striche in einem Schritt. Punkte werden vor dem Speichern ausgedünnt (ein Viertel Bildschirmpixel) und auf zwei Stellen gerundet.
+- **Leistung.** Texturierte Striche sind teuer neu zu zeichnen. Liegen viele im Bild, verschiebt die Fläche während der Geste das fertige Bild und zeichnet erst in der Pause neu (derselbe Weg wie bei sehr vielen Themen). Gemessen mit 2 000 Strichen, alle im Bild: Chromium 8 ms je Bild, WebKit 17 ms im Mittel und in 95 % der Bilder, dazu ein einzelner Aussetzer von etwa 0,1 s beim Neuzeichnen nach der Geste. Ein neuer Strich ist sofort sichtbar und nach rund 0,2 s vom Kern bestätigt.
+
+Offen, bewusst nicht in diesem Schritt:
+- Striche auswählen, verschieben und umfärben (die Befehle gibt es, die Bedienung nicht). Bisher: zeichnen, radieren, rückgängig.
+- Striche an ein Thema hängen, damit sie mit ihm wandern. Striche liegen frei auf dem Blatt; ein automatisches Layout bewegt die Themen darunter weg.
+- Radieren von Teilstücken.
+- Neigung des Stifts.
+
+Nicht geprüft: echter Stift oder Touchscreen. Ob die macOS-Webansicht den Druck eines Grafiktabletts liefert, ist unbekannt; getestet ist die Druckwirkung nur rechnerisch (Füller wird bei festem Druck mehr als dreimal so breit) und mit simuliertem Druck über die Maus.
+
+## 2026-12-03 – Bilder und Dateien auf der Fläche verschieben und in der Größe ändern
+Meldung des Auftraggebers: Eingefügte Bilder oder Dokumente lassen sich nicht verschieben und nicht in der Größe ändern. Nachgestellt:
+- **Verschieben:** Ein Klick auf das Bild öffnete sofort die Details, das Ziehen begann gar nicht. Am Titel ließ sich das Thema ziehen, am Bild nicht. Jetzt ist das Bild Teil des Themas wie der Rest; ein Doppelklick auf das Bild zeigt es in den Details.
+- **Größe:** Es gab keinen Griff. Jetzt haben Themen mit Bild oder Datei den Eckgriff der Diagrammelemente; das Bild füllt das Thema und behält sein Seitenverhältnis. „Größe automatisch“ im Kontextmenü stellt die Größe nach Inhalt wieder her. Der Auswahlrahmen lag über dem Griff und fing die Zeiger ab; er lässt sie jetzt durch.
+- Einfache Themen ohne Anhang bekommen keinen Griff: ihre Größe folgt dem Text.
+Geprüft in WebKit und Chromium (Ziehen am Bild, Griff ziehen, Rückgängig, Doppelklick).

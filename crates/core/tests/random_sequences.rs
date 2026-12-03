@@ -55,6 +55,7 @@ enum Op {
     SetTable(u8, Option<(u8, u8)>),
     SetTags(u8, Vec<String>),
     Frame(u8, u8, u8),
+    Stroke(u8, u8, u8),
     Batch(Vec<Op>),
 }
 
@@ -96,6 +97,7 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (any::<u8>(), proptest::option::of((any::<u8>(), any::<u8>()))).prop_map(|(n, t)| Op::SetTable(n, t)),
         1 => (any::<u8>(), proptest::collection::vec("[a-c ]{0,2}", 0..3)).prop_map(|(n, t)| Op::SetTags(n, t)),
         2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(k, a, b)| Op::Frame(k, a, b)),
+        3 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(k, a, b)| Op::Stroke(k, a, b)),
     ];
     leaf.prop_recursive(1, 8, 4, |inner| {
         proptest::collection::vec(inner, 1..4).prop_map(Op::Batch)
@@ -428,6 +430,59 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
             node: node(*n),
             tags: t.clone(),
         },
+        // Indexes past the end, unknown strokes, a width of zero and a
+        // pressure above 1 are rejected on purpose.
+        Op::Stroke(k, a, b) => {
+            let strokes: Vec<StrokeId> = sheet.strokes.iter().map(|s| s.id).collect();
+            let stroke = pick(&strokes, *a).unwrap_or(StrokeId(Uuid::nil()));
+            let tools = [
+                StrokeTool::Pencil,
+                StrokeTool::Crayon,
+                StrokeTool::Pen,
+                StrokeTool::Fineliner,
+                StrokeTool::Airbrush,
+                StrokeTool::Brush,
+                StrokeTool::Marker,
+            ];
+            let tool = tools[usize::from(*b) % tools.len()];
+            match k % 5 {
+                0 | 1 => Command::AddStroke {
+                    sheet: s,
+                    stroke: Stroke {
+                        id: StrokeId(ids.next()),
+                        tool,
+                        color: Color("#336699".into()),
+                        width: f64::from(*a % 9),
+                        opacity: f64::from(*b % 5) / 4.0,
+                        origin: Point {
+                            x: f64::from(*a),
+                            y: -f64::from(*b),
+                        },
+                        points: vec![0.0, 0.0, 0.5, f64::from(*a), 2.0, f64::from(*b % 6) / 4.0],
+                    },
+                    index: usize::from(*b % 4),
+                },
+                2 => Command::RemoveStroke { sheet: s, stroke },
+                3 => Command::MoveStrokes {
+                    sheet: s,
+                    moves: vec![StrokeMove {
+                        stroke,
+                        origin: Point {
+                            x: f64::from(*b) * 1.5,
+                            y: f64::from(*a),
+                        },
+                    }],
+                },
+                _ => Command::SetStrokeStyle {
+                    sheet: s,
+                    stroke,
+                    tool,
+                    color: Color(if b % 7 == 0 { "branch" } else { "#ff0000aa" }.into()),
+                    width: f64::from(*b % 12),
+                    opacity: f64::from(*a % 3) / 2.0,
+                },
+            }
+        }
         Op::Frame(k, a, b) => {
             let frames: Vec<FrameId> = sheet.frames.keys().copied().collect();
             let frame = pick(&frames, *a).unwrap_or(FrameId(Uuid::nil()));

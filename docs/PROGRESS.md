@@ -148,6 +148,14 @@
 - „Öffnen oder importieren“ zeigt die neuen Dateiarten und einen eigenen Filter „Mindmaps anderer Programme“.
 - Grundlagen, Grenzen und Unbelegtes stehen in `docs/DECISIONS.md` (2026-12-03).
 
+### Zeichnen und Markieren (2026-12-03)
+- Werkzeugleiste „Zeichnen“ mit Bleistift, Buntstift, Füller, Fineliner, Pinsel, Marker, Airbrush und Radierer; je Werkzeug eigene Farbe, Stärke und Deckkraft (bleiben erhalten). Erreichbar über die Werkzeugleiste und ⌘K, Esc beendet.
+- Striche sind Befehle im Kern (`add_stroke`, `remove_stroke`, `move_strokes`, `set_stroke_style`) und Vektorobjekte im Dateiformat; Export wie am Bildschirm.
+- Offen: Striche auswählen, verschieben, umfärben; Striche an Themen hängen; Teilstücke radieren. Siehe `docs/DECISIONS.md` (2026-12-03).
+
+### Bilder und Dateien auf der Fläche (2026-12-03)
+- Themen mit Bild lassen sich am Bild ziehen; Themen mit Bild oder Datei haben einen Griff zum Ändern der Größe, das Bild wächst mit.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).
@@ -183,6 +191,8 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - keine
 
 ## Nicht geprüft
+- Zeichnen mit echtem Stift oder Touchscreen (Druck, Handballenschutz, Zeichnen mit dem Finger): nicht geprüft, nur Maus mit simuliertem Druck in WebKit und Chromium. Ob WKWebView den Druck eines Grafiktabletts meldet, ist offen.
+- Zeichnen in der echten App (Tauri-Fenster): nicht durchgeklickt.
 - Import aus anderen Mindmap-Programmen: gegen neun echte Beispieldateien aus fremden Projekten geprüft, nicht gegen Dateien aus selbst installierten Programmen (XMind, MindManager, SimpleMind, iThoughts, Freeplane sind nicht installiert). SimpleMind-Kontrollkästchen, MindManager-Termine und `.xmmap` sind nur aus Schema oder fremdem Code abgeleitet.
 - Gesamter Prüflauf `scripts/ui_check.py` in WebKit: bricht im Aufnahme-Szenario ab, weil der Test-WebKit kein simuliertes Mikrofon kennt (`getUserMedia` antwortet dort nie; die Schalter dafür gibt es nur in Chromium). Die Szenarien danach sind in WebKit deshalb nicht gelaufen.
 - Anki-Import nicht in Anki selbst ausprobiert (nicht installiert); die Datei folgt dem dokumentierten Textimport. PDF-Faltkarten nicht ausgedruckt.

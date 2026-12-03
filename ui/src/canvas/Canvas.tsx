@@ -10,12 +10,16 @@ import { css, dashArray } from './color'
 import { cssFont, fontStack } from './fonts'
 import { ANCHORS, anchoredEdge, anchorPoint, attachPoints, boneX, center, dropTargetAt, fishBone, linePath, nearestAnchor, radialLine, routePath, segments, snapBox, taperedPath, type AnchorKind, type Guide } from './geometry'
 import { NodeView } from './NodeView'
+import { softBlur, strokeBase, StrokeDefs, StrokeLayer, strokeTransform, textureFilter } from './StrokeLayer'
+import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simulatedPressure, strokeBounds, strokeOpacity } from '../draw/strokes'
+import type { Stroke } from '../generated/Stroke'
+import type { StrokeTool } from '../generated/StrokeTool'
 import { paint } from './paint'
 import { measureWithCanvas } from './text'
 import { EMPTY_SELECTION, type Selection } from './selection'
 import { sideOf } from './navigation'
 import type { Mastery } from '../generated/Mastery'
-import { nodeBounds, nodeRect, withContained, withDescendants, topmost, type Full, type Scene, type SceneNode } from './scene'
+import { MIN_SIZE, nodeBounds, nodeRect, withContained, withDescendants, topmost, type Full, type Scene, type SceneNode } from './scene'
 import {
   gridPhase,
   gridStep,
@@ -89,6 +93,21 @@ interface Props {
   animate?: boolean
   /** Drawing for a file: no grid, optionally no background. */
   forExport?: { transparent: boolean }
+  /** Drawing mode: the pointer draws with this pen, or erases, instead of selecting. */
+  draw?: Pen | 'eraser' | null
+  /** A stroke was drawn: where it lies and its points relative to that (flat triples x, y, pressure). */
+  onStroke?: (path: { origin: Vec; points: number[] }) => void
+  /** The eraser went over these strokes. */
+  onErase?: (ids: string[]) => void
+  /** Strokes drawn but not yet confirmed by the core. */
+  pendingStrokes?: Stroke[]
+}
+
+export interface Pen {
+  tool: StrokeTool
+  color: string
+  width: number
+  opacity: number
 }
 
 type Interaction =
@@ -98,11 +117,16 @@ type Interaction =
   | { kind: 'resize'; node: string; pointer: number }
   | { kind: 'drag'; start: Vec; pointer: number; ids: string[]; moving: Set<string>; active: boolean }
   | { kind: 'marquee'; start: Vec; pointer: number; additive: boolean; base: Selection }
+  /** `world`: the path so far in sheet coordinates (flat triples x, y, pressure). */
+  | { kind: 'draw'; pointer: number; world: number[]; last: Vec; pressure: number; frame: number }
+  | { kind: 'erase'; pointer: number }
 
 const DRAG_THRESHOLD = 4
 const CULL_MARGIN_PX = 240
 /** From this many topics in view, pan and zoom move the finished drawing instead of re-drawing per event. */
 const HEAVY_VIEW = 600
+/** The same for strokes in view; a stroke with a texture counts 25 times. */
+const HEAVY_STROKES = 250
 /** Must match STACK_INDENT in crates/layout/src/arrange.rs. */
 const STACK_INDENT = 22
 
@@ -119,6 +143,11 @@ export function Canvas(props: Props) {
   /** Line being drawn from an anchor (screen coordinates) and what it would connect to. */
   const [draft, setDraft] = useState<{ from: Vec; to: Vec; target: { node: string; anchor: AnchorKind | null } | null } | null>(null)
   const [guides, setGuides] = useState<Guide[]>([])
+  /** Strokes the eraser has touched in the current gesture. */
+  const [erasing, setErasing] = useState<Set<string>>(new Set())
+  const previewRef = useRef<SVGPathElement>(null)
+  /** Once a pen has drawn, fingers move the canvas instead of drawing (palm rejection). */
+  const penSeen = useRef(false)
 
   // Latest props for native listeners registered once.
   const latest = useRef({ vp, onViewport })
@@ -239,7 +268,9 @@ export function Canvas(props: Props) {
     const q = toWorld(vp, p)
     const g = scene.sheetStyle.snap_to_grid ? scene.sheetStyle.grid_spacing : 1
     const snap = (v: number) => Math.round(v / g) * g
-    return { x: r.x, y: r.y, w: Math.max(16, snap(q.x - r.x)), h: Math.max(16, snap(q.y - r.y)) }
+    // Diagram elements may get small (an event is 36 wide); a topic with a picture needs room for it.
+    const min = n.node.kind ? { x: 16, y: 16 } : MIN_SIZE
+    return { x: r.x, y: r.y, w: Math.max(min.x, snap(q.x - r.x)), h: Math.max(min.y, snap(q.y - r.y)) }
   }
 
   const nodeAt = (world: Vec, exclude: Set<string>): string | null => {
@@ -268,6 +299,27 @@ export function Canvas(props: Props) {
       return
     }
     if (e.button !== 0) return
+
+    if (props.draw) {
+      if (e.pointerType === 'pen') penSeen.current = true
+      ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+      if (e.pointerType === 'touch' && penSeen.current) {
+        interaction.current = { kind: 'pan', last: p, pointer: e.pointerId }
+        setPanning(true)
+        return
+      }
+      e.preventDefault()
+      if (props.draw === 'eraser') {
+        interaction.current = { kind: 'erase', pointer: e.pointerId }
+        eraseAt(p)
+      } else {
+        const it: Interaction = { kind: 'draw', pointer: e.pointerId, world: [], last: p, pressure: 0.45, frame: 0 }
+        interaction.current = it
+        addPoint(it, e.nativeEvent)
+        showPreview(it)
+      }
+      return
+    }
 
     const resizeId = target.closest('[data-resize]')?.getAttribute('data-resize')
     if (resizeId) {
@@ -373,6 +425,39 @@ export function Canvas(props: Props) {
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
   }
 
+  /** Adds the position of a pointer event to the stroke being drawn. */
+  const addPoint = (it: Extract<Interaction, { kind: 'draw' }>, ev: PointerEvent) => {
+    const pen = props.draw
+    if (!pen || pen === 'eraser') return
+    const s = local(ev)
+    const dist = Math.hypot(s.x - it.last.x, s.y - it.last.y)
+    if (it.world.length && dist < 0.5) return
+    // Without a pressure signal the speed stands in for it: fast is light.
+    it.pressure = hasPressure(ev.pointerType, ev.pressure) ? Math.max(0.02, Math.min(1, ev.pressure)) : simulatedPressure(it.pressure, dist)
+    it.last = s
+    const w = toWorld(vp, s)
+    it.world.push(w.x, w.y, it.pressure)
+  }
+  /** Draws the stroke in progress straight into the page, without a render per pointer event. */
+  const showPreview = (it: Extract<Interaction, { kind: 'draw' }>) => {
+    const pen = props.draw
+    const el = previewRef.current
+    if (!el || !pen || pen === 'eraser') return
+    const base = strokeBase(vp)
+    const rel = it.world.slice()
+    for (let i = 0; i < rel.length; i += 3) {
+      rel[i] -= base.x
+      rel[i + 1] -= base.y
+    }
+    el.setAttribute('d', outline(rel, pen.tool, pen.width, false))
+    el.setAttribute('fill-opacity', String(strokeOpacity({ tool: pen.tool, opacity: pen.opacity, points: rel })))
+  }
+  const eraseAt = (p: Vec) => {
+    const w = toWorld(vp, p)
+    const hit = sheet.strokes.filter((s) => !erasing.has(s.id) && hitStroke(s, w, 8 / vp.zoom))
+    if (hit.length) setErasing((old) => new Set([...old, ...hit.map((s) => s.id)]))
+  }
+
   const onPointerMove = (e: ReactPointerEvent) => {
     const it = interaction.current
     const p = local(e)
@@ -383,6 +468,20 @@ export function Canvas(props: Props) {
       return
     }
     if (it.pointer !== e.pointerId) return
+
+    if (it.kind === 'draw') {
+      // The system reports more positions than it sends events; all of them shape the stroke.
+      const events = e.nativeEvent.getCoalescedEvents?.() ?? []
+      for (const ev of events.length ? events : [e.nativeEvent]) addPoint(it, ev)
+      if (!it.frame) {
+        it.frame = requestAnimationFrame(() => {
+          it.frame = 0
+          if (interaction.current === it) showPreview(it)
+        })
+      }
+      return
+    }
+    if (it.kind === 'erase') return eraseAt(p)
 
     if (it.kind === 'pan') {
       const d = { x: p.x - it.last.x, y: p.y - it.last.y }
@@ -447,6 +546,17 @@ export function Canvas(props: Props) {
     const it = interaction.current
     if (!it || it.pointer !== e.pointerId) return
     interaction.current = null
+    if (it.kind === 'draw') {
+      cancelAnimationFrame(it.frame)
+      previewRef.current?.setAttribute('d', '')
+      // Detail finer than a quarter of a screen pixel is not kept.
+      if (it.world.length && e.type !== 'pointercancel') props.onStroke?.(finishStroke(it.world, 0.25 / vp.zoom))
+      return
+    }
+    if (it.kind === 'erase') {
+      if (erasing.size) props.onErase?.([...erasing])
+      return
+    }
     if ((it.kind === 'connect' || it.kind === 'reconnect') && draft) {
       const target = draft.target
       const anchor = (target?.anchor ?? null) as Anchor | null
@@ -489,6 +599,7 @@ export function Canvas(props: Props) {
   }
 
   const onDoubleClick = (e: React.MouseEvent) => {
+    if (props.draw) return
     // The first click captures the pointer (for a possible drag), so the
     // browser reports the canvas as target. Look at what is under the pointer.
     const under = document.elementsFromPoint(e.clientX, e.clientY)
@@ -503,6 +614,9 @@ export function Canvas(props: Props) {
       if (cell && props.onEditCell && Number.isFinite(r) && Number.isFinite(c)) return props.onEditCell(tableId, r, c)
       return props.onOpenDetails(tableId, 'table')
     }
+    // A double-click on a picture shows it large in the details; on the title it edits the title.
+    const picture = attr('data-picture')
+    if (picture) return props.onOpenDetails(picture, 'attachments')
     const nodeId = attr('data-node')
     if (nodeId) return props.onEditNode(nodeId)
     const edgeId = attr('data-edge')
@@ -516,7 +630,14 @@ export function Canvas(props: Props) {
   const view = visibleWorld(vp, CULL_MARGIN_PX)
   const visible = scene.order.filter((n) => !isHidden(n) && intersects(worldBounds(n), view))
   useLayoutEffect(() => {
-    heavy.current = visible.length > HEAVY_VIEW
+    // Strokes with a texture (grain, blur) are costly to draw anew, plain ones cheap.
+    const area = visibleWorld(vp)
+    let cost = 0
+    for (const st of strokes) {
+      if (cost > HEAVY_STROKES) break
+      if (intersects(strokeBounds(st), area)) cost += LOOKS[st.tool].texture === 'none' ? 1 : 25
+    }
+    heavy.current = visible.length > HEAVY_VIEW || cost > HEAVY_STROKES
   })
   const dimmed = (id: string) => filter?.mode === 'dim' && !filter.matches.has(id)
   const selectedNodes = useMemo(() => new Set(selection.nodes), [selection.nodes])
@@ -691,7 +812,17 @@ export function Canvas(props: Props) {
   const dotR = Math.min(1.4, Math.max(0.8, px / 24))
   const gridColor = css(sheetStyle.grid_color)
 
-  const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : 'default'
+  const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : props.draw === 'eraser' ? 'cell' : props.draw ? 'crosshair' : 'default'
+  const pen = props.draw && props.draw !== 'eraser' ? props.draw : null
+  const strokes = useMemo(() => {
+    const known = new Set(sheet.strokes.map((s) => s.id))
+    const waiting = (props.pendingStrokes ?? []).filter((s) => !known.has(s.id))
+    return waiting.length ? [...sheet.strokes, ...waiting] : sheet.strokes
+  }, [sheet.strokes, props.pendingStrokes])
+  // Erased strokes fade until the core has removed them.
+  useEffect(() => {
+    if (!interaction.current) setErasing((old) => (old.size ? new Set() : old))
+  }, [sheet.strokes])
 
   return (
     <div
@@ -746,6 +877,7 @@ export function Canvas(props: Props) {
           )}
           {edgeDefs}
           {frameDefs}
+          <StrokeDefs />
         </defs>
         {!props.forExport?.transparent && <rect width={vp.width} height={vp.height} fill={background === 'none' ? '#ffffff' : background} />}
         {sheetStyle.grid !== 'none' && !props.forExport && <rect width={vp.width} height={vp.height} fill="url(#grid)" />}
@@ -873,6 +1005,23 @@ export function Canvas(props: Props) {
             )
           })}
         </g>
+
+        <StrokeLayer strokes={strokes} viewport={vp} fading={erasing} />
+        {pen &&
+          (() => {
+            const view = visibleWorld(vp, 200)
+            const base = strokeBase(vp)
+            return (
+              <g className="stroke-preview" transform={strokeTransform(vp)} pointerEvents="none">
+                {LOOKS[pen.tool].texture === 'soft' && (
+                  <filter id="stk-preview" filterUnits="userSpaceOnUse" x={view.x - base.x} y={view.y - base.y} width={view.w} height={view.h} colorInterpolationFilters="sRGB">
+                    <feGaussianBlur stdDeviation={softBlur(pen.width)} />
+                  </filter>
+                )}
+                <path ref={previewRef} fill={pen.color} filter={textureFilter(pen.tool, 'stk-preview')} style={LOOKS[pen.tool].multiply ? { mixBlendMode: 'multiply' } : undefined} />
+              </g>
+            )
+          })()}
 
         {edges
           .filter(({ sel }) => sel)

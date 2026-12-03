@@ -5,7 +5,7 @@ import { deleteSelection, indexAfter, moveNodes, selectionAfterDelete } from '..
 import { clipToRect, crossEdge, treeConnector } from './geometry'
 import { neighbour, placeChild, placeSiblingBelow } from './navigation'
 import type { ResolvedSheet } from '../generated/ResolvedSheet'
-import { buildScene, contentBounds, FALLBACK_STYLE, nodeRect, topmost, withDescendants, type Full } from './scene'
+import { buildScene, contentBounds, FALLBACK_STYLE, measureNode, nodeRect, resizable, topmost, withDescendants, type Full } from './scene'
 import { layoutText, type BaseText } from './richtext'
 import { outerSize, shapePath } from './shapes'
 import type { MeasureFn } from './text'
@@ -48,7 +48,7 @@ function sheet(): Sheet {
     edges: { e: { id: 'e', source: 'a1', target: 'b', label: '', source_anchor: null, target_anchor: null, kind: null, template: null, style: {} } },
     style: {},
     layout: 'free',
-    frames: {},
+    frames: {}, strokes: [],
   }
 }
 
@@ -179,6 +179,30 @@ describe('shapes', () => {
 })
 
 describe('scene', () => {
+  it('a picture fills a topic sized by hand, keeping its proportions; without a size it is a thumbnail', () => {
+    const photo = { id: 'p', kind: 'image' as const, asset: 'a.png', file_name: 'a.png', mime_type: 'image/png', size: 1, duration_ms: null, width: 800, height: 400 }
+    const auto = { ...node('n', null, [], 0, 0, 'Foto'), attachments: [photo] }
+    const small = measureNode(auto, FALLBACK_STYLE, measure)
+    expect(small.image).toMatchObject({ w: 240, h: 120 })
+    const big = measureNode({ ...auto, size: { x: 600, y: 400 } }, FALLBACK_STYLE, measure)
+    expect([big.w, big.h]).toEqual([600, 400])
+    expect(big.image!.w).toBeGreaterThan(400)
+    expect(big.image!.w / big.image!.h).toBeCloseTo(2, 1)
+    expect(big.image!.w).toBeLessThanOrEqual(600 - 2 * FALLBACK_STYLE.padding_x)
+    const tiny = measureNode({ ...auto, size: { x: 60, y: 40 } }, FALLBACK_STYLE, measure)
+    expect(tiny.image!.w).toBeLessThan(60)
+    expect(tiny.image!.w).toBeGreaterThanOrEqual(1)
+  })
+
+  it('topics with a picture or a file can be sized by hand, plain topics and tables cannot', () => {
+    const plain = node('n', null, [], 0, 0)
+    const file = { id: 'f', kind: 'file' as const, asset: 'a.pdf', file_name: 'a.pdf', mime_type: 'application/pdf', size: 1, duration_ms: null, width: null, height: null }
+    expect(resizable(plain)).toBe(false)
+    expect(resizable({ ...plain, attachments: [file] })).toBe(true)
+    expect(resizable({ ...plain, size: { x: 100, y: 60 } })).toBe(true)
+    expect(resizable({ ...plain, attachments: [file], table: { header: true, rows: [['a']] } as never })).toBe(false)
+  })
+
   it('assigns depth, branch colours and sizes', () => {
     const scene = scene0()
     const root = scene.nodes.get('root')!

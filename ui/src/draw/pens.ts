@@ -1,0 +1,75 @@
+// The drawing tools as the user has set them: every tool remembers its own
+// colour, width and opacity, like pens lying on a desk.
+
+import type { Pen } from '../canvas/Canvas'
+import type { StrokeTool } from '../generated/StrokeTool'
+import { LOOKS, TOOLS } from './strokes'
+
+export type DrawTool = StrokeTool | 'eraser'
+
+export interface DrawState {
+  tool: DrawTool
+  pens: Record<StrokeTool, Pen>
+  /** Colours chosen outside the palette, newest first. */
+  recent: string[]
+}
+
+const KEY = 'draw'
+const HEX = /^#[0-9a-f]{6}$/i
+
+export function defaultDraw(): DrawState {
+  const pens = {} as Record<StrokeTool, Pen>
+  for (const tool of TOOLS) pens[tool] = { tool, color: LOOKS[tool].color, width: LOOKS[tool].width, opacity: 1 }
+  return { tool: 'pen', pens, recent: [] }
+}
+
+/** What was stored, as far as it is valid; anything else falls back to the defaults. */
+export function parseDraw(raw: string | null): DrawState {
+  const state = defaultDraw()
+  if (!raw) return state
+  try {
+    const saved = JSON.parse(raw) as Partial<DrawState>
+    if (saved.tool === 'eraser' || TOOLS.includes(saved.tool as StrokeTool)) state.tool = saved.tool as DrawTool
+    for (const tool of TOOLS) {
+      const pen = saved.pens?.[tool]
+      if (!pen) continue
+      if (typeof pen.color === 'string' && HEX.test(pen.color)) state.pens[tool].color = pen.color
+      if (typeof pen.width === 'number' && pen.width > 0 && pen.width <= 200) state.pens[tool].width = pen.width
+      if (typeof pen.opacity === 'number' && pen.opacity >= 0.1 && pen.opacity <= 1) state.pens[tool].opacity = pen.opacity
+    }
+    if (Array.isArray(saved.recent)) state.recent = saved.recent.filter((c) => typeof c === 'string' && HEX.test(c)).slice(0, 6)
+  } catch {
+    // Unreadable settings: start with the defaults.
+  }
+  return state
+}
+
+export function loadDraw(): DrawState {
+  try {
+    return parseDraw(localStorage.getItem(KEY))
+  } catch {
+    return defaultDraw()
+  }
+}
+
+export function storeDraw(state: DrawState) {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(state))
+  } catch {
+    // Without storage the settings last for this session.
+  }
+}
+
+/** The pen in hand, or null while erasing. */
+export function currentPen(state: DrawState): Pen | null {
+  return state.tool === 'eraser' ? null : state.pens[state.tool]
+}
+
+/** The state with a change to the pen in hand. A colour from outside the palette joins the recent ones. */
+export function withPen(state: DrawState, change: Partial<Omit<Pen, 'tool'>>, palette: string[]): DrawState {
+  if (state.tool === 'eraser') return state
+  const pen = { ...state.pens[state.tool], ...change }
+  let recent = state.recent
+  if (change.color && !palette.includes(change.color.toLowerCase())) recent = [change.color, ...recent.filter((c) => c !== change.color)].slice(0, 6)
+  return { ...state, pens: { ...state.pens, [state.tool]: pen }, recent }
+}

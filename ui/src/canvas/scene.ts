@@ -11,6 +11,8 @@ import { outerSize } from './shapes'
 import type { MeasureFn } from './text'
 import { subtasks } from '../knowledge/tasks'
 import { unionRects, type Rect } from './viewport'
+import { strokeBounds } from '../draw/strokes'
+import type { Stroke } from '../generated/Stroke'
 
 /** A resolved style: the core guarantees every property is set. */
 export type Full = Required<Style>
@@ -116,6 +118,8 @@ export interface Scene {
   /** Draw order: parents before children. */
   order: SceneNode[]
   sheetStyle: Full
+  /** Freehand strokes of the sheet; they count as content. */
+  strokes: Stroke[]
 }
 
 export const BADGE_GAP = 6
@@ -238,7 +242,13 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { 
   const iconWidth = style.icon ? measure(style.icon, cssFont(style.font_family, style.font_size, 400, false)) + BADGE_GAP : 0
   const badgeW = (n: number) => (n ? n * (badgeSize + BADGE_GAP) : 0)
   const picture = node.attachments.find((a) => a.kind === 'image')
-  const image = picture ? { asset: picture.asset, ...thumbSize(picture.width, picture.height) } : null
+  let image = picture ? { asset: picture.asset, ...thumbSize(picture.width, picture.height) } : null
+  if (image && fixed && style.label_position === 'inside') {
+    // In a topic sized by hand the picture takes the room the title leaves, keeping its proportions.
+    const room = { w: fixed.x - 2 * style.padding_x, h: fixed.y - 2 * style.padding_y - Math.max(textH, badgeSize) - IMAGE_GAP }
+    const k = Math.max(0, Math.min(room.w / image.w, room.h / image.h))
+    image = { asset: image.asset, w: Math.max(1, Math.floor(image.w * k)), h: Math.max(1, Math.floor(image.h * k)) }
+  }
   const content = {
     w: Math.ceil(Math.max(style.padding_x * 2 + iconWidth + textW + badgeW(prefix.length) + badgeW(suffix.length), image ? image.w + 2 * style.padding_x : 0, table ? table.w + 2 * style.padding_x : 0)),
     h: Math.ceil(style.padding_y * 2 + Math.max(textH, badgeSize) + (image ? image.h + IMAGE_GAP : 0) + (table ? table.h + IMAGE_GAP : 0)),
@@ -281,6 +291,14 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { 
   const w = Math.ceil(Math.max(shape.w, style.min_width))
   return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h: Math.ceil(shape.h), dy: shape.dy, label, image, table }
 }
+
+/** Topics whose size can be set by hand: diagram elements, and topics that carry a picture or a file. A table sizes its topic itself. */
+export function resizable(node: Node): boolean {
+  return !node.table && (!!node.size || node.attachments.length > 0)
+}
+
+/** Smallest size a topic can be given by hand. */
+export const MIN_SIZE = { x: 48, y: 32 }
 
 /** Size a plain new topic with `text` would have with `style`. */
 export function estimateSize(text: string, style: Full, measure: MeasureFn) {
@@ -350,7 +368,7 @@ export function buildScene(sheet: Sheet, resolved: ResolvedSheet | undefined, me
   }
 
   sheet.roots.forEach((root) => visit(root, 0, false))
-  return { nodes, order, sheetStyle }
+  return { nodes, order, sheetStyle, strokes: sheet.strokes }
 }
 
 /**
@@ -419,7 +437,7 @@ export function shapeSizes(scene: Scene): Record<string, NodeSize> {
 
 /** Bounding box of all visible nodes, or null for an empty sheet. */
 export function contentBounds(scene: Scene): Rect | null {
-  return unionRects(scene.order.filter((n) => !n.hidden).map(nodeBounds))
+  return unionRects([...scene.order.filter((n) => !n.hidden).map(nodeBounds), ...scene.strokes.map(strokeBounds)])
 }
 
 /**

@@ -41,6 +41,10 @@ import { NotesView } from './notes/NotesView'
 import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing } from './notes/vault'
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
+import { DrawBar } from './draw/DrawBar'
+import { currentPen, loadDraw, storeDraw, type DrawState, type DrawTool } from './draw/pens'
+import { TOOLS } from './draw/strokes'
+import type { Stroke } from './generated/Stroke'
 import { addElement, defaultRelation, freeSpot, GAP } from './notation/notation'
 import type { ElementInfo } from './generated/ElementInfo'
 import type { Problem } from './generated/Problem'
@@ -432,6 +436,46 @@ export default function App() {
     if (open) setFitPending(true)
   }
   const elementsOpen = !!sheet && elementsOpenOn === sheet.id
+
+  // Drawing: while it is on, the pointer draws on the canvas instead of selecting.
+  const [drawing, setDrawing] = useState(false)
+  const [drawState, setDrawState] = useState<DrawState>(loadDraw)
+  const changeDraw = (next: DrawState) => {
+    setDrawState(next)
+    storeDraw(next)
+  }
+  /** Strokes on their way to the core, shown meanwhile. */
+  const [pendingStrokes, setPendingStrokes] = useState<Stroke[]>([])
+  /** Strokes are sent one after the other, each behind the ones before it. */
+  const strokeQueue = useRef<Promise<unknown>>(Promise.resolve())
+  const strokeCounts = useRef(new Map<string, number>())
+  useEffect(() => {
+    strokeCounts.current = new Map(doc?.document.sheets.map((s) => [s.id, s.strokes.length]))
+  }, [doc])
+  const startDrawing = (tool?: DrawTool) => {
+    if (tool) changeDraw({ ...drawState, tool })
+    setView('map')
+    setSelection(EMPTY_SELECTION)
+    setDrawing(true)
+  }
+  const addStroke = (path: { origin: { x: number; y: number }; points: number[] }) => {
+    const pen = currentPen(drawState)
+    if (!sheet || !pen) return
+    const sheetId = sheet.id
+    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, origin: path.origin, points: path.points }
+    setPendingStrokes((list) => [...list, stroke])
+    strokeQueue.current = strokeQueue.current.then(async () => {
+      const index = strokeCounts.current.get(sheetId) ?? 0
+      const next = await apply(() => api.execute({ type: 'add_stroke', sheet: sheetId, stroke, index }))
+      if (next) strokeCounts.current.set(sheetId, index + 1)
+      setPendingStrokes((list) => list.filter((s) => s.id !== stroke.id))
+    })
+  }
+  const eraseStrokes = (ids: string[]) => {
+    if (!sheet || !ids.length) return
+    const sheetId = sheet.id
+    strokeQueue.current = strokeQueue.current.then(() => apply(() => api.execute({ type: 'batch', commands: ids.map((stroke) => ({ type: 'remove_stroke', sheet: sheetId, stroke })) })))
+  }
   const paletteWidth = sheet && (sheet.kind !== 'mindmap' || elementsOpen) ? 250 : 0
 
   // Fit content when a document or sheet is first shown.
@@ -1084,7 +1128,7 @@ export default function App() {
       edges: {},
       style: diagram ? { fill: { type: 'solid', color: '#ffffffff' }, grid: 'dots', snap_to_grid: true, grid_spacing: 10 } : {},
       layout: diagram ? 'free' : 'mindmap',
-      frames: {},
+      frames: {}, strokes: [],
     }
     if (await exec({ type: 'add_sheet', sheet: sheetData, index: doc.document.sheets.length })) {
       setFitPending(true)
@@ -1560,6 +1604,7 @@ export default function App() {
       line,
       { label: n?.note ? t('menu.editNote') : t('menu.addNote'), icon: 'note', run: () => openDetails(node, 'note') },
       { label: t('menu.attach'), icon: 'paperclip', run: () => openDetails(node, 'attach') },
+      ...(n?.size && !n.kind ? [{ label: t('menu.autoSize'), run: () => void exec({ type: 'set_node_size', sheet: sheet!.id, node, size: null }) }] : []),
       { label: t('menu.addLink'), icon: 'link', run: () => openDetails(node, 'links') },
       { label: t('menu.tags'), icon: 'tag', run: () => openDetails(node, 'tags') },
       {
@@ -1789,6 +1834,10 @@ export default function App() {
         e.preventDefault()
         return stepSheet(e.key === 'PageDown' ? 1 : -1)
       }
+      if (drawing && e.key === 'Escape' && !target.closest('[role=dialog], [role=alertdialog], [role=menu]')) {
+        e.preventDefault()
+        return setDrawing(false)
+      }
       if (target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]')) return
       if (view === 'outline') return
       // The keys of the map (Tab, Enter, typing, arrows, Delete) act only while the map
@@ -1942,6 +1991,13 @@ export default function App() {
     { id: 'open', label: plain('toolbar.open'), shortcut: '⌘O', run: openDocument },
     ...recent.map((path, i) => ({ id: `recent-${i}`, label: `${t('recent.open')}: ${fileLabel(path)}`, keywords: `zuletzt recent ${path}`, run: () => openRecent(path) })),
     { id: 'save', label: plain('toolbar.save'), shortcut: '⌘S', run: () => saveDocument() },
+    { id: 'draw', label: t('menu.draw'), keywords: 'zeichnen malen stift pen draw paint sketch skizze markieren highlight freihand', run: () => (drawing ? setDrawing(false) : startDrawing()) },
+    ...([...TOOLS, 'eraser'] as DrawTool[]).map((tool) => ({
+      id: `draw-${tool}`,
+      label: `${t('menu.draw')}: ${t(`draw.tool.${tool}`)}`,
+      keywords: 'zeichnen malen stift draw paint bleistift buntstift füller fineliner pinsel marker copic airbrush radierer pencil crayon pen brush eraser',
+      run: () => startDrawing(tool),
+    })),
     { id: 'elements', label: t('menu.elements'), keywords: 'bpmn archimate element form symbol palette shapes notation einfügen', disabled: sheet.kind !== 'mindmap', run: () => elementsOpenOn !== sheet.id && toggleElements() },
     { id: 'table', label: t('table.insert'), keywords: 'tabelle table zeilen spalten raster grid', run: () => insertTable() },
     { id: 'quick', label: t('quick.title'), shortcut: '⇧⌘K', keywords: 'schnellerfassung erfassen liste einfügen brainstorming quick capture', disabled: sheet.kind !== 'mindmap', run: () => setQuickOpen(true) },
@@ -2186,6 +2242,10 @@ export default function App() {
           {button('frame', 'toolbar.frame', addFrame, !selection.nodes.length, true)}
           {button('plus', 'toolbar.quick', () => setQuickOpen(true), sheet.kind !== 'mindmap', true)}
           {button('table', 'toolbar.table', () => insertTable(), false, true)}
+          <button className={`tool extra ${drawing ? 'on' : ''}`} title={t('toolbar.draw')} aria-label={t('toolbar.draw')} aria-pressed={drawing} onClick={() => (drawing ? setDrawing(false) : startDrawing())}>
+            <Icon name="pencil" />
+            <span className="tool-label">{t('toolbar.draw.short')}</span>
+          </button>
           {sheet.kind === 'mindmap' && (
             <button className={`tool extra ${elementsOpen ? 'on' : ''}`} title={t('toolbar.elements')} aria-label={t('toolbar.elements')} aria-pressed={elementsOpen} onClick={toggleElements}>
               <Icon name="shapes" />
@@ -2308,6 +2368,10 @@ export default function App() {
           routes={routes}
           viewport={viewport}
           onViewport={setViewport}
+          draw={drawing ? (currentPen(drawState) ?? 'eraser') : null}
+          onStroke={addStroke}
+          onErase={eraseStrokes}
+          pendingStrokes={pendingStrokes}
           selection={selection}
           onSelection={setSelection}
           panMode={panMode}
@@ -2497,6 +2561,7 @@ export default function App() {
             }}
           />
         )}
+        {drawing && sheet && view === 'map' && present === null && <DrawBar state={drawState} onChange={changeDraw} onClose={() => setDrawing(false)} t={t} />}
         {sheet && catalog && present === null && (
           <NotationPanel
             // Re-created when opened from the toolbar, so it starts open.

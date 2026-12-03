@@ -126,3 +126,17 @@ Alles Weitere ergibt sich aus dem Inhalt des Ordners und wird nicht in der Datei
 
 Geschrieben wird wie bei Dokumenten erst in eine temporäre Datei, die dann umbenannt wird.
 
+
+## Freihandstriche
+
+Blätter haben `strokes`: eine Liste in Zeichenreihenfolge (spätere liegen oben). Das Feld darf in älteren Dateien fehlen und gilt dann als leer; eine neue Formatversion war dafür nicht nötig. Ältere Programmversionen ignorieren das Feld und verlieren die Striche beim Speichern.
+
+```json
+{ "id": "…", "tool": "pen", "color": "#1a3a8f", "width": 3.5, "opacity": 1.0,
+  "origin": { "x": 120.5, "y": -40.0 },
+  "points": [0, 0, 0.45, 6.2, 1.1, 0.6, 12.9, 3.4, 0.8] }
+```
+
+- `tool`: `pencil`, `crayon`, `pen` (Füller), `fineliner`, `airbrush`, `brush`, `marker`. Das Werkzeug bestimmt, wie der Strich auf Druck reagiert und wie er gezeichnet wird; die Kontur selbst wird nicht gespeichert, sondern beim Zeichnen berechnet.
+- `color`: konkrete Farbe (`#rrggbb` oder `#rrggbbaa`), `width` über 0 bis 500, `opacity` 0 bis 1.
+- `points`: flache Dreiergruppen `dx, dy, Druck`, Versatz zu `origin` in Blatteinheiten, Druck 0 bis 1. Mindestens ein Punkt, höchstens 20 000. Verschieben ändert nur `origin`.
