@@ -31,7 +31,7 @@ Most mind map tools stop where the real work starts. You collect ideas in one ap
 - **Capture** at the speed of typing — Tab, Enter, or paste a whole outline.
 - **Enrich** each topic with notes, tasks, people, links, pictures, recordings and tables.
 - **Sketch** over everything with seven pressure-sensitive drawing tools on layers.
-- **Model** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints.
+- **Model** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints — or let a branch turn itself into one.
 - **Hand over** as PDF, PNG, SVG, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
 
 It is written for people who think on paper first and formalise later: knowledge workers, consultants, business analysts and enterprise architects.
@@ -44,7 +44,7 @@ It is written for people who think on paper first and formalise later: knowledge
 ## Contents
 
 - [A tour in pictures](#a-tour-in-pictures)
-  - [Capture fast](#capture-fast) · [Seven layouts, no overlaps](#seven-layouts-no-overlaps) · [Draw and highlight](#draw-and-highlight) · [Notes, tabs and links](#notes-tabs-and-links) · [Tasks and people](#tasks-and-people) · [BPMN and ArchiMate](#bpmn-and-archimate)
+  - [From mind map to model](#from-mind-map-to-model) · [Capture fast](#capture-fast) · [Seven layouts, no overlaps](#seven-layouts-no-overlaps) · [Draw and highlight](#draw-and-highlight) · [Notes, tabs and links](#notes-tabs-and-links) · [Tasks and people](#tasks-and-people) · [BPMN and ArchiMate](#bpmn-and-archimate)
 - [All features](#all-features)
 - [How it is built](#how-it-is-built)
 - [Build from source](#build-from-source)
@@ -58,6 +58,37 @@ It is written for people who think on paper first and formalise later: knowledge
 ## A tour in pictures
 
 All pictures and clips below are made by the app itself: a script drives the real interface against the real Rust core ([`scripts/readme_media.py`](scripts/readme_media.py)). Each clip links to a full-quality MP4.
+
+### From mind map to model
+
+Write the process the way you think it — steps as subtopics, a question with answers as a decision, people as owners. Then right-click the branch and choose **As a model → BPMN process**: the branch becomes a real BPMN 2.0 process on a new sheet, with start and end events, an exclusive gateway with labelled paths, lanes for the people responsible, and task types from tags like `#user`, `#service` or `#send`. The rule check runs on the result straight away.
+
+<a href="docs/readme/video/convert.mp4"><img src="docs/readme/video/convert.gif" alt="A branch 'Order handling' with the steps Check order, In stock? (yes: Ship goods, no: Send refusal) and Write invoice is turned into a BPMN process with one right click" width="100%"></a>
+
+The same works for architecture: **As a model → ArchiMate view** turns subtopics named after layers (Business, Application, Technology, …) into groupings, reads element types from tags (`#actor`, `#process`, `#data`, `#server`, …) and picks the relationship between a topic and its subtopic from their types — assignment, composition, access. Labelled connections such as “uses” or “realizes” become serving and realization. The branch links to the new sheet, and one ⌘Z takes it all back.
+
+<details>
+<summary>The rules in detail</summary>
+
+| In the mind map | Becomes in BPMN |
+|---|---|
+| Subtopics in order | Tasks connected by sequence flows, between a start and an end event |
+| A step ending in `?` with two or more subtopics | Exclusive gateway; each subtopic is a path, joined again afterwards |
+| `yes: Ship goods` | A path labelled “yes” whose first step is “Ship goods”; a bare `yes` / `no` only labels the path |
+| A step with subtopics (no question) | Collapsed subprocess |
+| Responsible person or task assignee | A lane in one pool; steps without a person stay in the lane before |
+| `#user`, `#service`, `#script`, `#send`, `#receive`, `#manual`, `#rule` | User, service, script, send, receive, manual or business rule task |
+| A topic that already is a BPMN element | Keeps its type (for example a message start event) |
+
+| In the mind map | Becomes in ArchiMate |
+|---|---|
+| Subtopic named after a layer | Grouping for that layer; layers stacked top to bottom |
+| `#actor`, `#role`, `#process`, `#function`, `#service`, `#interface`, `#data`, `#object`, `#component`, `#node`, `#device`, `#software`, `#goal`, `#requirement`, … (also in German) | The element type; process, service and the like take the layer (business, application, technology) |
+| No tag | The usual element of the layer: business process, application component, node, goal, capability, work package |
+| Topic → subtopic | Assignment (actor → behaviour), access (behaviour → data), composition (same kind), otherwise association |
+| Connection labelled “uses”, “serves”, “realizes”, “reads”, “triggers”, “flows” | Serving, realization, access, triggering, flow |
+
+</details>
 
 ### Capture fast
 
@@ -178,6 +209,7 @@ BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to yo
 <details>
 <summary><b>BPMN and ArchiMate</b></summary>
 
+- **Mind map → model:** turn a branch into a BPMN process (gateways from questions, lanes from people, task types from tags) or an ArchiMate view (groupings from layers, types from tags, relationships from types), on a new sheet, in one undoable step.
 - BPMN and ArchiMate sheets with an element palette, typed relationships and document templates.
 - Rule hints for things the specification rules out; they mark the problem without blocking it.
 - Elements of both notations also inside mind maps (toolbar: "Elements").

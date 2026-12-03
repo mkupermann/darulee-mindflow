@@ -1626,6 +1626,26 @@ export default function App() {
     }
   }
 
+  /**
+   * Turns a branch of a mind map into a BPMN process or an ArchiMate view on
+   * a new sheet right after the map; the branch links to it. One undo step.
+   */
+  const convertBranch = async (node: string, to: 'bpmn' | 'archimate') => {
+    if (!sheet || !doc) return
+    const before = doc.document.sheets.length
+    const next = await apply(() => api.call<DocState>('convert_branch', { sheet: sheet.id, node, to, locale: language ?? (navigator.language || 'en') }))
+    if (!next || next.document.sheets.length !== before + 1) return
+    const index = next.document.sheets.findIndex((s) => s.id === sheet.id) + 1
+    const made = next.document.sheets[index]
+    if (!made) return
+    setNotesOpen(false)
+    setView('map')
+    setFitPending(true)
+    setSheetId(made.id)
+    setSelection(EMPTY_SELECTION)
+    toast(t(to === 'bpmn' ? 'convert.doneBpmn' : 'convert.doneArchimate'))
+  }
+
   /** Makes the topic's note a file in the note folder (its text moves there). */
   const linkTopicToNote = async (node: string) => {
     if (!sheet) return
@@ -1892,6 +1912,19 @@ export default function App() {
       line,
       { label: n?.note ? t('menu.editNote') : t('menu.addNote'), icon: 'note', run: () => openDetails(node, 'note') },
       { label: t('menu.newMarkdown'), icon: 'note', run: () => void addMarkdownNote(node) },
+      ...(sheet?.kind === 'mindmap' && n?.children.length
+        ? [
+            {
+              label: t('convert.menu'),
+              icon: 'shapes' as const,
+              run: () => {},
+              children: [
+                { label: t('convert.toBpmn'), run: () => void convertBranch(node, 'bpmn') },
+                { label: t('convert.toArchimate'), run: () => void convertBranch(node, 'archimate') },
+              ],
+            },
+          ]
+        : []),
       { label: t('menu.attach'), icon: 'paperclip', run: () => openDetails(node, 'attach') },
       ...(n?.size && !n.kind ? [{ label: t('menu.autoSize'), run: () => void exec({ type: 'set_node_size', sheet: sheet!.id, node, size: null }) }] : []),
       { label: t('menu.addLink'), icon: 'link', run: () => openDetails(node, 'links') },
@@ -2357,6 +2390,8 @@ export default function App() {
     { id: 'tab-next', label: t('tabs.next'), shortcut: '⌃⇥', keywords: 'reiter tab nächster blatt notiz next', run: () => stepTabs(1) },
     { id: 'tab-prev', label: t('tabs.prev'), shortcut: '⌃⇧⇥', keywords: 'reiter tab vorheriger blatt notiz previous', run: () => stepTabs(-1) },
     { id: 'tab-close', label: t('tabs.closeCurrent'), disabled: !(notesOpen && currentNote), keywords: 'reiter tab schließen notiz close', run: () => currentNote && closeTab({ kind: 'note', id: currentNote, name: currentNote }) },
+    { id: 'convert-bpmn', label: t('convert.toBpmnLong'), disabled: !focused || sheet.kind !== 'mindmap' || !sheet.nodes[focused]?.children.length, keywords: 'bpmn prozess process modell model umwandeln convert ast branch', run: () => focused && void convertBranch(focused, 'bpmn') },
+    { id: 'convert-archimate', label: t('convert.toArchimateLong'), disabled: !focused || sheet.kind !== 'mindmap' || !sheet.nodes[focused]?.children.length, keywords: 'archimate architektur architecture modell model umwandeln convert ast branch', run: () => focused && void convertBranch(focused, 'archimate') },
     { id: 'new-markdown', label: t('menu.newMarkdown'), disabled: !focused, keywords: 'markdown notiz note datei file neu new verknüpfen link obsidian', run: () => focused && void addMarkdownNote(focused) },
     { id: 'notes', label: t('notes.open'), shortcut: '⌘⇧N', keywords: 'notizen vault obsidian markdown ordner notes', run: () => openNotes() },
     { id: 'notes-daily', label: t('notes.daily'), keywords: 'tagesnotiz daily journal heute', run: () => openNotes(dailyName(new Date(), t('notes.dailyFolder'))) },

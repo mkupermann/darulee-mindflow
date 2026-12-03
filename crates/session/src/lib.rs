@@ -763,6 +763,17 @@ struct ExecuteParams {
     merge_key: Option<String>,
 }
 
+/// A branch of a mind map turned into a model on a new sheet.
+#[derive(Deserialize)]
+struct ConvertParams {
+    sheet: SheetId,
+    node: NodeId,
+    /// `bpmn` or `archimate`.
+    to: String,
+    #[serde(default)]
+    locale: String,
+}
+
 #[derive(Deserialize)]
 struct LayoutParams {
     sheet: SheetId,
@@ -1343,6 +1354,65 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
             session.execute(p.command, p.merge_key.as_deref())?;
         }
         "seal" => session.editor.seal(),
+        "convert_branch" => {
+            let p: ConvertParams = params(p)?;
+            let doc = session.document();
+            let index = doc
+                .sheet_index(p.sheet)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+            let source = &doc.sheets[index];
+            let topic = source
+                .nodes
+                .get(&p.node)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown topic"))?;
+            let name = topic.text.lines().next().unwrap_or("").trim().to_string();
+            use mindmap_notation::convert;
+            let made = match p.to.as_str() {
+                "bpmn" => convert::branch_to_bpmn(
+                    source,
+                    &doc.people,
+                    p.node,
+                    &name,
+                    &convert::Words::for_locale(&p.locale),
+                ),
+                "archimate" => convert::branch_to_archimate(source, p.node, &name),
+                _ => return Err(ApiError::new("bad_request", "to must be bpmn or archimate")),
+            }
+            .map_err(|e| {
+                ApiError::new(
+                    if e == convert::ConvertError::Empty {
+                        "convert_empty"
+                    } else {
+                        "bad_request"
+                    },
+                    e,
+                )
+            })?;
+            // The new sheet next to the map, and a link from the branch to it, as one step.
+            let link = mindmap_core::Link {
+                id: mindmap_core::LinkId::new(),
+                target: mindmap_core::LinkTarget::Sheet { sheet: made.id },
+                title: String::new(),
+            };
+            let cmd = Command::Batch {
+                commands: vec![
+                    Command::AddSheet {
+                        sheet: made,
+                        index: index + 1,
+                    },
+                    Command::AddLink {
+                        sheet: p.sheet,
+                        node: p.node,
+                        index: topic.links.len(),
+                        link,
+                    },
+                ],
+            };
+            session
+                .editor
+                .execute(cmd)
+                .map_err(|e| ApiError::new("command_rejected", e))?;
+        }
         "layout" => {
             let p: LayoutParams = params(p)?;
             let sheet = session

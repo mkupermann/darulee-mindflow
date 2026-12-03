@@ -424,3 +424,58 @@ fn maps_of_other_applications_are_imported() {
     let e = Session::import(&wrong, "Blatt 1").err().unwrap();
     assert_eq!(e.code, "import_failed");
 }
+
+/// A branch becomes a BPMN process on a new sheet right after the map, the
+/// branch links to it, and one undo takes both back.
+#[test]
+fn a_branch_becomes_a_process_in_one_undoable_step() {
+    let mut s = session();
+    let st = s.state();
+    let sheet = st.document.sheets[0].id;
+    let root = st.document.sheets[0].roots[0];
+    for (i, text) in ["Prüfen", "Freigeben"].iter().enumerate() {
+        let cmd = json!({ "type": "add_node", "sheet": sheet, "node": NodeId::new(), "parent": root, "index": i, "text": text, "position": Point::new(200.0, 0.0) });
+        dispatch(&mut s, "execute", json!({ "command": cmd })).unwrap();
+    }
+    let before = s.state().document;
+    let st = dispatch(
+        &mut s,
+        "convert_branch",
+        json!({ "sheet": sheet, "node": root, "to": "bpmn", "locale": "de" }),
+    )
+    .unwrap();
+    assert_eq!(st.document.sheets.len(), 2);
+    let made = &st.document.sheets[1];
+    assert_eq!(made.name, "Zentrales Thema");
+    assert_eq!(made.kind, mindmap_core::SheetKind::Bpmn);
+    let mut texts: Vec<&str> = made.nodes.values().map(|n| n.text.as_str()).collect();
+    texts.sort();
+    assert_eq!(texts, ["Ende", "Freigeben", "Prüfen", "Start"]);
+    let links = &st.document.sheets[0].nodes[&root].links;
+    assert!(
+        matches!(links.last().map(|l| &l.target), Some(mindmap_core::LinkTarget::Sheet { sheet }) if *sheet == made.id)
+    );
+    let st = dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert_eq!(st.document, before);
+
+    // ArchiMate as well; a topic without subtopics is refused with a reason.
+    let st = dispatch(
+        &mut s,
+        "convert_branch",
+        json!({ "sheet": sheet, "node": root, "to": "archimate" }),
+    )
+    .unwrap();
+    assert_eq!(
+        st.document.sheets[1].kind,
+        mindmap_core::SheetKind::Archimate
+    );
+    let leaf = *st.document.sheets[0].nodes[&root].children.first().unwrap();
+    let e = dispatch(
+        &mut s,
+        "convert_branch",
+        json!({ "sheet": sheet, "node": leaf, "to": "bpmn" }),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(e.code, "convert_empty");
+}

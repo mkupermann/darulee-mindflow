@@ -948,5 +948,13 @@
   "notes.mode.both": "Beides",
   "notes.mode.preview": "Vorschau",
   "notes.resizeList": "Breite der Notizliste ändern (ziehen oder ← →, Doppelklick setzt zurück)",
-  "notes.resizeSplit": "Breite von Text und Vorschau ändern (ziehen oder ← →, Doppelklick setzt zurück)"
+  "notes.resizeSplit": "Breite von Text und Vorschau ändern (ziehen oder ← →, Doppelklick setzt zurück)",
+  "convert.menu": "Als Modell",
+  "convert.toBpmn": "BPMN-Prozess",
+  "convert.toArchimate": "ArchiMate-Sicht",
+  "convert.toBpmnLong": "Ast als BPMN-Prozess (neues Blatt)",
+  "convert.toArchimateLong": "Ast als ArchiMate-Sicht (neues Blatt)",
+  "convert.doneBpmn": "BPMN-Prozess angelegt. Der Ast verweist darauf; ⌘Z nimmt es zurück.",
+  "convert.doneArchimate": "ArchiMate-Sicht angelegt. Der Ast verweist darauf; ⌘Z nimmt es zurück.",
+  "error.convert_empty": "Dieses Thema hat keine Unterthemen, aus denen ein Modell werden könnte."
 }

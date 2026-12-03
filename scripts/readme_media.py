@@ -10,7 +10,7 @@ Pillow, the dev server and a static build of the UI), plus ffmpeg with libx264.
   UI_URL=http://127.0.0.1:5203/ RPC_URL=http://127.0.0.1:5204/rpc scripts/readme_media.py [names …]
 
 Names: hero layouts bpmn archimate drawing notes tasks architecture
-       capture draw diagram links layout-switch
+       capture draw diagram links layout-switch convert
 """
 
 import json
@@ -573,6 +573,35 @@ def clip_layout_switch(p):
     c.finish()
 
 
+def clip_convert(p):
+    def prepare(c):
+        c.page.keyboard.press(f"{ts.MOD}+Shift+k")
+        c.wait(400)
+        c.page.keyboard.type("Order handling\n\tCheck order #user\n\tIn stock?\n\t\tyes: Ship goods\n\t\tno: Send refusal #send\n\tWrite invoice #service\n", delay=5)
+        c.page.keyboard.press(f"{ts.MOD}+Enter")
+        c.wait(1200)
+        fit(c.page)
+        c.wait(800)
+
+    c = Clip(p, "convert", prepare)
+    page = c.page
+    c.start()
+    box = c.app.node("Order handling").bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=12)
+    c.wait(300)
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, button="right")
+    c.wait(700)
+    page.get_by_role("menuitem", name="As a model").hover()
+    c.wait(500)
+    page.get_by_role("menuitem", name="As a model").click()
+    c.wait(500)
+    page.get_by_role("menuitem", name="BPMN process").hover()
+    c.wait(400)
+    page.get_by_role("menuitem", name="BPMN process").click()
+    c.wait(2600)
+    c.finish()
+
+
 JOBS = {
     "hero": lambda p: (shot_hero(p), shot_hero(p, dark=True)),
     "layouts": shot_layouts,
@@ -587,6 +616,7 @@ JOBS = {
     "diagram": clip_diagram,
     "links": clip_links,
     "layout-switch": clip_layout_switch,
+    "convert": clip_convert,
 }
 
 

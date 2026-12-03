@@ -5,6 +5,7 @@
 pub mod archimate_xml;
 pub mod bpmn_xml;
 mod catalog;
+pub mod convert;
 mod rules;
 
 pub use catalog::{

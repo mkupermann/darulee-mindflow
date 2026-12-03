@@ -948,5 +948,13 @@
   "notes.mode.both": "Both",
   "notes.mode.preview": "Preview",
   "notes.resizeList": "Resize the list of notes (drag or ← →, double-click resets)",
-  "notes.resizeSplit": "Resize text and preview (drag or ← →, double-click resets)"
+  "notes.resizeSplit": "Resize text and preview (drag or ← →, double-click resets)",
+  "convert.menu": "As a model",
+  "convert.toBpmn": "BPMN process",
+  "convert.toArchimate": "ArchiMate view",
+  "convert.toBpmnLong": "Branch as BPMN process (new sheet)",
+  "convert.toArchimateLong": "Branch as ArchiMate view (new sheet)",
+  "convert.doneBpmn": "BPMN process created. The branch links to it; ⌘Z takes it back.",
+  "convert.doneArchimate": "ArchiMate view created. The branch links to it; ⌘Z takes it back.",
+  "error.convert_empty": "This topic has no subtopics to turn into a model."
 }
