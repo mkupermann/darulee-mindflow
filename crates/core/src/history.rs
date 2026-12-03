@@ -14,6 +14,14 @@ struct Entry {
     forward: Command,
     inverse: Command,
     merge_key: Option<String>,
+    /// When the step was last changed, in milliseconds since 1970.
+    at_ms: u64,
+}
+
+fn now_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Owns a document and its undo/redo history. All changes go through here.
@@ -90,11 +98,13 @@ impl Editor {
             let top = self.undo.last_mut().expect("checked");
             top.forward = concat(std::mem::replace(&mut top.forward, empty()), cmd);
             top.inverse = concat(inverse, std::mem::replace(&mut top.inverse, empty()));
+            top.at_ms = now_ms();
         } else {
             self.undo.push(Entry {
                 forward: cmd,
                 inverse,
                 merge_key: key.clone(),
+                at_ms: now_ms(),
             });
         }
         self.merge_open = key.is_some();
@@ -113,6 +123,21 @@ impl Editor {
             top.inverse = concat(inverse, std::mem::replace(&mut top.inverse, empty()));
         }
         Ok(Outcome { touched_sheets })
+    }
+
+    /// When each undo step happened (milliseconds since 1970), oldest first.
+    pub fn step_times(&self) -> Vec<u64> {
+        self.undo.iter().map(|e| e.at_ms).collect()
+    }
+
+    /// The document as it was `steps` undo steps ago, without changing
+    /// anything: the inverses are applied to a copy.
+    pub fn document_back(&self, steps: usize) -> CommandResult<Document> {
+        let mut doc = self.doc.clone();
+        for entry in self.undo.iter().rev().take(steps) {
+            apply(&mut doc, entry.inverse.clone())?;
+        }
+        Ok(doc)
     }
 
     /// Reverts the last undo step. Returns `None` if there is nothing to undo.

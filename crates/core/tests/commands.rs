@@ -1456,3 +1456,62 @@ fn invalid_strokes_are_rejected() {
         CommandError::StrokeNotFound(_)
     ));
 }
+
+#[test]
+fn restoring_an_earlier_document_is_one_undoable_step() {
+    let earlier = fixture();
+    let mut later = earlier.clone();
+    later.title = "Changed".into();
+    later.sheets[0].nodes.clear();
+    later.sheets[0].roots.clear();
+    later.sheets[0].edges.clear();
+    later.sheets[0].frames.clear();
+    let mut doc = later.clone();
+    let undo = apply(
+        &mut doc,
+        Command::RestoreDocument {
+            document: Box::new(earlier.clone()),
+        },
+    )
+    .unwrap();
+    assert_eq!(doc, earlier);
+    apply(&mut doc, undo).unwrap();
+    assert_eq!(doc, later);
+    // An inconsistent document is refused.
+    let mut broken = earlier.clone();
+    broken.sheets.clear();
+    assert!(
+        apply(
+            &mut doc,
+            Command::RestoreDocument {
+                document: Box::new(broken)
+            }
+        )
+        .is_err()
+    );
+    assert_eq!(doc, later);
+}
+
+#[test]
+fn the_editor_shows_the_document_some_steps_back_without_changing_it() {
+    let start = fixture();
+    let mut ed = Editor::new(start.clone());
+    ed.execute(Command::SetDocumentTitle {
+        title: "one".into(),
+    })
+    .unwrap();
+    let after_one = ed.document().clone();
+    ed.execute(Command::SetDocumentTitle {
+        title: "two".into(),
+    })
+    .unwrap();
+    assert_eq!(ed.step_times().len(), 2);
+    assert_eq!(ed.document_back(1).unwrap(), after_one);
+    assert_eq!(ed.document_back(2).unwrap(), start);
+    assert_eq!(
+        ed.document_back(9).unwrap(),
+        start,
+        "more steps than there are stop at the start"
+    );
+    assert_eq!(ed.document().title, "two");
+}

@@ -270,3 +270,43 @@ fn rich_node_content_roundtrips_and_unused_assets_are_dropped() {
     damaged.assets.clear();
     assert_eq!(damaged.missing_assets(), vec![used]);
 }
+
+#[test]
+fn saved_states_round_trip_and_bad_ones_are_left_out() {
+    let mut pkg = sample_package();
+    let first = pkg.document.clone();
+    pkg.record_version(&first, "2026-12-01T09:00:00Z".into());
+    pkg.record_version(&first, "2026-12-01T09:05:00Z".into());
+    assert_eq!(
+        pkg.versions.len(),
+        1,
+        "an unchanged state is not recorded twice"
+    );
+    let mut second = first.clone();
+    second.title = "Later".into();
+    pkg.record_version(&second, "2026-12-02T10:00:00Z".into());
+    let back = read_package(Cursor::new(to_bytes(&pkg))).unwrap();
+    assert_eq!(back.versions, pkg.versions);
+    assert_eq!(back.versions[1].saved_at, "2026-12-02T10:00:00Z");
+
+    // A damaged saved state does not stop the file from opening.
+    let doc = serde_json::to_vec(
+        &serde_json::json!({ "format_version": FORMAT_VERSION, "document": first }),
+    )
+    .unwrap();
+    let bytes = raw_archive(&[("document.json", &doc), ("versions/0000.json", b"{broken")]);
+    let opened = read_package(Cursor::new(bytes)).unwrap();
+    assert!(opened.versions.is_empty());
+}
+
+#[test]
+fn only_the_newest_saved_states_are_kept() {
+    let mut pkg = sample_package();
+    for i in 0..(MAX_VERSIONS + 5) {
+        let mut d = pkg.document.clone();
+        d.title = format!("v{i}");
+        pkg.record_version(&d, format!("t{i}"));
+    }
+    assert_eq!(pkg.versions.len(), MAX_VERSIONS);
+    assert_eq!(pkg.versions[0].document.title, "v5");
+}

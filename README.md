@@ -176,6 +176,7 @@ BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to yo
 - Tabs for every sheet and every open note; ⌃Tab and ⌃⇧Tab move through them.
 - Connections between any two topics, frames around groups, several sheets per document.
 - On mind maps, topics never overlap: floating topics and moved branches step aside to the nearest free place.
+- Time machine (clock button or ⌘K): a slider over the last 30 saved states and every step of this session. Play it back, compare any point with now (new, changed and moved topics are marked, removed ones shown as struck-out ghosts) and restore it — restoring is one step that ⌘Z takes back.
 </details>
 
 <details>

@@ -170,6 +170,9 @@
 ### Ast → Modell (2026-12-03)
 - Kontextmenü „Als Modell“: BPMN-Prozess oder ArchiMate-Sicht aus einem Ast, neues Blatt mit Link, ein Rückgängig-Schritt. Regeln in `docs/DECISIONS.md`.
 
+### Zeitmaschine (2026-12-03)
+- Knopf „Verlauf“ und ⌘K: Regler über gespeicherte Stände (bis 30, in der Datei unter `versions/`) und die Schritte dieser Sitzung; Abspielen, Vergleichen mit jetzt, Wiederherstellen als ein Rückgängig-Schritt. Geprüft: Rust-Tests in core, io, session; 11 Browserprüfungen in WebKit und Chromium. Nicht geprüft: in der echten Tauri-App.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

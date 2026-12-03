@@ -384,6 +384,10 @@ pub enum Command {
         sheet: SheetId,
         layers: Vec<Layer>,
     },
+    /// Replaces the whole document by an earlier state (time machine).
+    RestoreDocument {
+        document: Box<Document>,
+    },
     /// Applies all commands in order, atomically.
     Batch {
         commands: Vec<Command>,
@@ -492,6 +496,7 @@ impl Command {
             | RemoveTemplate { .. }
             | SetTheme { .. }
             | SetDefaultTemplate { .. } => {}
+            RestoreDocument { document } => out.extend(document.sheets.iter().map(|s| s.id)),
             SetStyle { target, .. } | SetTemplate { target, .. } => {
                 out.insert(target.sheet());
             }
@@ -559,6 +564,13 @@ pub fn apply(doc: &mut Document, cmd: Command) -> CommandResult<Command> {
         SetDocumentTitle { title } => {
             let old = std::mem::replace(&mut doc.title, title);
             Ok(SetDocumentTitle { title: old })
+        }
+        RestoreDocument { document } => {
+            validate_document(&document)?;
+            let old = std::mem::replace(doc, *document);
+            Ok(RestoreDocument {
+                document: Box::new(old),
+            })
         }
         AddSheet { sheet, index } => {
             if doc.sheet(sheet.id).is_some() {
@@ -1452,6 +1464,7 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
             })
         }
         SetDocumentTitle { .. }
+        | RestoreDocument { .. }
         | AddSheet { .. }
         | RemoveSheet { .. }
         | RenameSheet { .. }

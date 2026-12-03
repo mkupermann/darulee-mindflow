@@ -468,3 +468,11 @@ Wunsch des Auftraggebers (Nr. 1 der WOW-Vorschläge): aus einem Ast der Mindmap 
 
 Geprüft: 8 Rust-Tests (einschließlich Regelprüfung der Notation: keine Hinweise auf den erzeugten Diagrammen; Annahme durch den Kern als neues Blatt), 1 Sitzungstest (ein Rückgängig stellt das Dokument exakt wieder her), in WebKit und Chromium über das Kontextmenü.
 Grenzen: Nicht übernommen werden Notizen, Anhänge und Aufgabenstatus. Beschriftungen von Gateways stehen unter der Raute; ein nach unten abzweigender Pfad läuft dicht daran vorbei. Die Umwandlung erzeugt ein neues Blatt; Änderungen am Ast danach werden nicht nachgezogen.
+
+## 2026-12-03 – Zeitmaschine
+Wunsch des Auftraggebers (Nr. 2 der WOW-Vorschläge): durch die Geschichte einer Karte blättern, vergleichen, einen Stand zurückholen.
+- **Zwei Quellen.** Die Schritte dieser Sitzung kommen aus dem Rückgängig-Stapel (jeder Eintrag trägt jetzt eine Uhrzeit, `Editor::document_back` rechnet den Stand aus, ohne das Dokument zu ändern). Über Sitzungen hinweg legt jedes Speichern den Stand unter `versions/` in die Datei, höchstens 30. Kein eigener Verlaufsspeicher neben der Datei: Die Karte bleibt eine Datei, die man mitnehmen kann.
+- **Medien alter Stände werden nicht aufgehoben**, sonst wüchse die Datei mit jedem entfernten Video. Fehlt ein Bild nach dem Wiederherstellen, zeigt die App das wie bei jedem fehlenden Medium.
+- **Nur lesen beim Zurückblättern.** Die Fläche zeigt den alten Stand, Bearbeiten ist gesperrt (Hinweis statt stiller Sperre). Vergleich: Markierung am aktuellen Stand (neu, geändert, verschoben ab 2 Einheiten), entfernte Themen als Geister an alter Stelle.
+- **Wiederherstellen ist ein Befehl** (`RestoreDocument`, validiert, Umkehrung ist das bisherige Dokument). Damit gilt die Regel „jede Änderung ist ein Befehl“, und ein ⌘Z holt den neueren Stand zurück.
+Geprüft: 5 Rust-Tests (Versionen schreiben/lesen inkl. beschädigter Einträge, Obergrenze, Wiederherstellen als ein Schritt, Blick zurück ohne Änderung, Sitzung), 3 Vitest-Tests, 11 Browserprüfungen in WebKit und Chromium.

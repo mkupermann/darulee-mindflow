@@ -19,6 +19,9 @@ pub const EXTENSION: &str = "mindmap";
 const DOCUMENT_ENTRY: &str = "document.json";
 const PREVIEW_ENTRY: &str = "preview.png";
 const ASSET_DIR: &str = "assets/";
+const VERSION_DIR: &str = "versions/";
+/// Saved states kept in a file for the time machine; older ones are dropped.
+pub const MAX_VERSIONS: usize = 30;
 /// Guards against archives that claim absurd sizes (zip bombs).
 const MAX_ENTRY_SIZE: u64 = 4 * 1024 * 1024 * 1024;
 
@@ -29,6 +32,37 @@ pub struct Package {
     /// Media keyed by [`asset_name`].
     pub assets: BTreeMap<String, Vec<u8>>,
     pub preview: Option<Vec<u8>>,
+    /// Earlier saved states, oldest first (time machine). Their media is not
+    /// kept: an attachment deleted since shows as missing in an old state.
+    pub versions: Vec<Version>,
+}
+
+/// A state of the document as it was saved.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Version {
+    /// UTC, `YYYY-MM-DDTHH:MM:SSZ`.
+    pub saved_at: String,
+    pub document: Document,
+}
+
+impl Package {
+    /// Records `document` as a saved state, unless it equals the last one;
+    /// keeps the newest [`MAX_VERSIONS`].
+    pub fn record_version(&mut self, document: &Document, saved_at: String) {
+        if self
+            .versions
+            .last()
+            .is_some_and(|v| v.document == *document)
+        {
+            return;
+        }
+        self.versions.push(Version {
+            saved_at,
+            document: document.clone(),
+        });
+        let extra = self.versions.len().saturating_sub(MAX_VERSIONS);
+        self.versions.drain(..extra);
+    }
 }
 
 impl Package {
@@ -60,6 +94,7 @@ impl Package {
                 .map(|(k, v)| (k.clone(), v.clone()))
                 .collect(),
             preview: self.preview.clone(),
+            versions: self.versions.clone(),
         }
     }
 
@@ -148,6 +183,15 @@ pub fn write_package<W: Write + Seek>(writer: W, pkg: &Package) -> Result<W, Fil
         zip.start_file(PREVIEW_ENTRY, stored)?;
         zip.write_all(preview)?;
     }
+    for (i, v) in pkg.versions.iter().enumerate() {
+        let envelope = serde_json::json!({
+            "format_version": FORMAT_VERSION,
+            "saved_at": v.saved_at,
+            "document": v.document,
+        });
+        zip.start_file(format!("{VERSION_DIR}{i:04}.json"), deflate)?;
+        serde_json::to_writer(&mut zip, &envelope)?;
+    }
     Ok(zip.finish()?)
 }
 
@@ -156,6 +200,7 @@ pub fn read_package<R: Read + Seek>(reader: R) -> Result<Package, FileError> {
     let mut document = None;
     let mut assets = BTreeMap::new();
     let mut preview = None;
+    let mut versions: Vec<(String, Version)> = Vec::new();
 
     for i in 0..zip.len() {
         let mut entry = zip.by_index(i)?;
@@ -173,6 +218,15 @@ pub fn read_package<R: Read + Seek>(reader: R) -> Result<Package, FileError> {
             document = Some(parse_document(&bytes)?);
         } else if name == PREVIEW_ENTRY {
             preview = Some(bytes);
+        } else if name.starts_with(VERSION_DIR) {
+            // An old state that cannot be read is left out; it never stops the file from opening.
+            let saved_at = serde_json::from_slice::<Value>(&bytes)
+                .ok()
+                .and_then(|v| v.get("saved_at").and_then(Value::as_str).map(str::to_owned))
+                .unwrap_or_default();
+            if let Ok(document) = parse_document(&bytes) {
+                versions.push((name, Version { saved_at, document }));
+            }
         } else if let Some(asset) = name.strip_prefix(ASSET_DIR) {
             if !is_valid_asset_name(asset) {
                 return Err(FileError::BadEntry(name));
@@ -182,10 +236,12 @@ pub fn read_package<R: Read + Seek>(reader: R) -> Result<Package, FileError> {
         // Unknown entries are ignored so newer minor additions do not break older readers.
     }
 
+    versions.sort_by(|a, b| a.0.cmp(&b.0));
     Ok(Package {
         document: document.ok_or(FileError::MissingDocument)?,
         assets,
         preview,
+        versions: versions.into_iter().map(|(_, v)| v).collect(),
     })
 }
 

@@ -11,6 +11,7 @@ Ein Dokument ist ein ZIP-Archiv:
 | `document.json` | ja | Umschlag mit Formatversion und Dokument (Deflate-komprimiert) |
 | `assets/<sha256>.<ext>` | nein | Medien. Name = SHA-256 des Inhalts (64 Kleinbuchstaben-Hex) plus Endung aus `[a-z0-9]{0,10}`. Gleicher Inhalt liegt nur einmal vor. Unkomprimiert gespeichert. |
 | `preview.png` | nein | Vorschaubild für Dateiauswahl und Startseite |
+| `versions/<nnnn>.json` | nein | Frühere gespeicherte Stände für die Zeitmaschine: `{format_version, saved_at, document}`, `saved_at` als UTC-Zeitstempel (RFC 3339). Aufsteigend nummeriert, höchstens 30 (`MAX_VERSIONS`), die ältesten fallen weg. Ein Stand gleich dem letzten wird nicht doppelt abgelegt. Nicht lesbare Einträge werden beim Öffnen übersprungen, die Datei öffnet trotzdem. Medien früherer Stände werden nicht aufgehoben; ein wiederhergestellter Stand kann also auf ein inzwischen entferntes Bild zeigen (es fehlt dann sichtbar). |
 
 Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster nicht entsprechen (z. B. `../`), führen zum Abbruch.
 

@@ -101,6 +101,12 @@ interface Props {
   onDrawRefused?: (() => void) | null
   selectedStrokes?: string[]
   onSelectStrokes?: (ids: string[]) => void
+  /** Time machine: the sheet is only looked at; the pointer pans, nothing changes. */
+  readOnly?: boolean
+  /** Time machine comparison: topics that are new, changed or moved since the state compared with. */
+  marks?: Map<string, 'added' | 'changed' | 'moved'>
+  /** Topics that were there in the state compared with and are gone now. */
+  ghosts?: { id: string; rect: Rect; text: string }[]
   /** Where the pointer is over the canvas (sheet and window coordinates), or null when it left. */
   onPointerAt?: (at: { world: Vec; client: Vec } | null) => void
   /** The selected strokes were dragged to new places. */
@@ -317,6 +323,14 @@ export function Canvas(props: Props) {
     const p = local(e)
     containerRef.current!.focus({ preventScroll: true })
 
+    if (props.readOnly) {
+      if (e.button !== 0 && e.button !== 1) return
+      e.preventDefault()
+      interaction.current = { kind: 'pan', last: p, pointer: e.pointerId }
+      setPanning(true)
+      ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+      return
+    }
     if (e.button === 1 || (e.button === 0 && props.panMode)) {
       e.preventDefault()
       interaction.current = { kind: 'pan', last: p, pointer: e.pointerId }
@@ -735,7 +749,7 @@ export function Canvas(props: Props) {
   }
 
   const onDoubleClick = (e: React.MouseEvent) => {
-    if (props.draw || contentOff) return
+    if (props.draw || contentOff || props.readOnly) return
     // The first click captures the pointer (for a possible drag), so the
     // browser reports the canvas as target. Look at what is under the pointer.
     const under = document.elementsFromPoint(e.clientX, e.clientY)
@@ -1000,6 +1014,7 @@ export function Canvas(props: Props) {
       onDragStart={(e) => e.preventDefault()}
       onContextMenu={(e) => {
         e.preventDefault()
+        if (props.readOnly) return
         const under = document.elementsFromPoint(e.clientX, e.clientY)
         const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean) ?? null
         props.onContextMenu({ x: e.clientX, y: e.clientY, node, world: toWorld(vp, local(e)) })
@@ -1015,7 +1030,7 @@ export function Canvas(props: Props) {
       onDragLeave={() => setDropTarget(null)}
       onDrop={(e) => {
         const files = [...e.dataTransfer.files]
-        if (!files.length) return
+        if (!files.length || props.readOnly) return
         e.preventDefault()
         const under = document.elementsFromPoint(e.clientX, e.clientY)
         const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean) ?? null
@@ -1175,6 +1190,26 @@ export function Canvas(props: Props) {
         </>
         )}
         </g>
+        {props.marks &&
+          visible
+            .filter((n) => props.marks!.has(n.id))
+            .map((n) => {
+              const r = screenRect(n)
+              return <rect key={`mark-${n.id}`} className={`time-mark ${props.marks!.get(n.id)}`} x={r.x - 5} y={r.y - 5} width={r.w + 10} height={r.h + 10} rx={8} pointerEvents="none" />
+            })}
+        {props.ghosts?.map((g) => {
+          const tl = toScreen(vp, g.rect)
+          const w = g.rect.w * vp.zoom
+          const h = g.rect.h * vp.zoom
+          return (
+            <g key={`ghost-${g.id}`} className="time-ghost" pointerEvents="none">
+              <rect x={tl.x} y={tl.y} width={w} height={h} rx={6} />
+              <text x={tl.x + w / 2} y={tl.y + h / 2} textAnchor="middle" dominantBaseline="central" fontSize={Math.max(9, Math.min(15, 13 * vp.zoom))}>
+                {g.text}
+              </text>
+            </g>
+          )
+        })}
         {strokeLayers('above')}
         {pen &&
           (() => {

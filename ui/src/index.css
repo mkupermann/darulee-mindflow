@@ -4208,3 +4208,110 @@ button.layer-name {
   border-color: var(--selection);
   color: var(--fg);
 }
+
+/* ---------- Time machine ---------- */
+
+.time-bar {
+  position: absolute;
+  right: 0;
+  bottom: 18px;
+  left: 0;
+  z-index: 12;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(760px, calc(100% - 24px));
+  margin: 0 auto;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  font-size: 12.5px;
+}
+
+.time-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.time-title {
+  white-space: nowrap;
+}
+
+.time-slider {
+  flex: 1 1 auto;
+  min-width: 120px;
+}
+
+.time-label {
+  min-width: 190px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.time-compare {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.time-legend {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.time-legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-left: 6px;
+  border-radius: 3px;
+}
+
+.time-legend i.added,
+.time-mark.added {
+  --mark: #2f9e44;
+}
+
+.time-legend i.changed,
+.time-mark.changed {
+  --mark: #e8590c;
+}
+
+.time-legend i.moved,
+.time-mark.moved {
+  --mark: #1c7ed6;
+}
+
+.time-legend i.removed {
+  --mark: #e03131;
+}
+
+.time-legend i {
+  background: var(--mark);
+}
+
+.time-mark {
+  fill: none;
+  stroke: var(--mark);
+  stroke-width: 3;
+}
+
+.time-ghost rect {
+  fill: rgba(224, 49, 49, 0.06);
+  stroke: #e03131;
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.time-ghost text {
+  fill: #c92a2a;
+  text-decoration: line-through;
+}

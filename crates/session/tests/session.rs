@@ -479,3 +479,41 @@ fn a_branch_becomes_a_process_in_one_undoable_step() {
     .unwrap();
     assert_eq!(e.code, "convert_empty");
 }
+
+/// Saving keeps states for the time machine; a state can be viewed and
+/// restored, and the restore can be undone.
+#[test]
+fn time_machine_shows_and_restores_earlier_states() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("t.mindmap");
+    let mut s = session();
+    add_child(&mut s);
+    dispatch(&mut s, "save", json!({ "path": path })).unwrap();
+    let saved = s.state().document;
+    add_child(&mut s);
+    add_child(&mut s);
+    let now = s.state().document;
+    let tl = mindmap_session::dispatch(&mut s, "timeline", json!(null)).unwrap();
+    assert_eq!(tl["versions"].as_array().unwrap().len(), 1);
+    assert_eq!(tl["steps"].as_array().unwrap().len(), 3);
+    assert!(
+        tl["versions"][0]["saved_at"]
+            .as_str()
+            .unwrap()
+            .ends_with('Z')
+    );
+    let view = mindmap_session::dispatch(&mut s, "timeline_view", json!({ "back": 2 })).unwrap();
+    let back2: mindmap_core::Document = serde_json::from_value(view["document"].clone()).unwrap();
+    assert_eq!(back2, saved);
+    assert!(view["resolved"].is_object());
+    assert_eq!(s.state().document, now, "looking back changes nothing");
+    let st = dispatch(&mut s, "timeline_restore", json!({ "version": 0 })).unwrap();
+    assert_eq!(st.document, saved);
+    let st = dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert_eq!(st.document, now);
+    // Saved states survive closing the file.
+    dispatch(&mut s, "save", json!({ "path": path })).unwrap();
+    let mut reopened = Session::open(&path).unwrap();
+    let tl = mindmap_session::dispatch(&mut reopened, "timeline", json!(null)).unwrap();
+    assert_eq!(tl["versions"].as_array().unwrap().len(), 2);
+}

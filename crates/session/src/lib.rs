@@ -272,15 +272,20 @@ impl Session {
             .map(Path::to_owned)
             .or_else(|| self.path.clone())
             .ok_or_else(|| ApiError::new("no_path", "the document has not been saved yet"))?;
+        // Every save keeps the saved state for the time machine.
+        let current = self.editor.document().clone();
+        self.package.record_version(&current, now_utc());
         let package = Package {
-            document: self.editor.document().clone(),
+            document: current,
             assets: std::mem::take(&mut self.package.assets),
             preview: self.package.preview.take(),
+            versions: std::mem::take(&mut self.package.versions),
         };
         let to_write = package.without_unused_assets();
         // Keep every asset in memory so undoing a deletion finds its media.
         self.package.assets = package.assets;
         self.package.preview = package.preview;
+        self.package.versions = package.versions;
         mindmap_io::save(&path, &to_write).map_err(|e| ApiError::new("save_failed", e))?;
         self.path = Some(path);
         self.saved_revision = self.editor.revision();
@@ -351,6 +356,7 @@ impl Session {
             document: self.editor.document().clone(),
             assets: self.package.assets.clone(),
             preview: None,
+            versions: self.package.versions.clone(),
         }
         .without_unused_assets();
         mindmap_io::save(&file, &package).map_err(|e| ApiError::new("save_failed", e))?;
@@ -668,9 +674,42 @@ impl Session {
             document,
             assets: self.package.assets.clone(),
             preview: None,
+            versions: Vec::new(),
         }
         .without_unused_assets();
         mindmap_io::save(path, &package).map_err(|e| ApiError::new("save_failed", e))
+    }
+
+    /// What the time machine can show: the saved states (oldest first) and
+    /// the steps of this session (oldest first; `back` steps before now).
+    pub fn timeline(&self) -> Value {
+        let topics = |d: &Document| d.sheets.iter().map(|s| s.nodes.len()).sum::<usize>();
+        let times = self.editor.step_times();
+        let n = times.len();
+        serde_json::json!({
+            "versions": self.package.versions.iter().enumerate().map(|(i, v)| serde_json::json!({
+                "index": i, "saved_at": v.saved_at, "sheets": v.document.sheets.len(), "topics": topics(&v.document),
+            })).collect::<Vec<_>>(),
+            "steps": times.iter().enumerate().map(|(i, at)| serde_json::json!({ "back": n - i, "at_ms": at })).collect::<Vec<_>>(),
+        })
+    }
+
+    /// The document at a point of the time machine: a saved state, or a
+    /// number of steps back in this session.
+    pub fn timeline_document(&self, point: &TimePoint) -> Result<Document, ApiError> {
+        match (point.version, point.back) {
+            (Some(i), _) => self
+                .package
+                .versions
+                .get(i)
+                .map(|v| v.document.clone())
+                .ok_or_else(|| ApiError::new("bad_request", "no such saved state")),
+            (None, Some(k)) => self
+                .editor
+                .document_back(k)
+                .map_err(|e| ApiError::new("command_rejected", e)),
+            (None, None) => Ok(self.editor.document().clone()),
+        }
     }
 
     pub fn ui_context(&self) -> &UiContext {
@@ -761,6 +800,39 @@ fn blank() -> String {
 struct ExecuteParams {
     command: Command,
     merge_key: Option<String>,
+}
+
+/// A point of the time machine: a saved state, or steps back in this session.
+#[derive(Deserialize, Default)]
+pub struct TimePoint {
+    #[serde(default)]
+    pub version: Option<usize>,
+    #[serde(default)]
+    pub back: Option<usize>,
+}
+
+/// The current time in UTC as `YYYY-MM-DDTHH:MM:SSZ`.
+pub fn now_utc() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs()) as i64;
+    let (days, rest) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
+    // Days since 1970 to a calendar date (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
 }
 
 /// A branch of a mind map turned into a model on a new sheet.
@@ -1223,6 +1295,13 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
         }
         "autosave" => Ok(serde_json::json!({ "written": session.autosave()? })),
         "recovery_list" => Ok(serde_json::to_value(session.recovery_list()).expect("serializes")),
+        "timeline" => Ok(session.timeline()),
+        "timeline_view" => {
+            let p: TimePoint = params(p)?;
+            let document = session.timeline_document(&p)?;
+            let resolved = resolve_document_with(&document, &mindmap_notation::kind_style);
+            Ok(serde_json::json!({ "document": document, "resolved": resolved }))
+        }
         "discard_recovery" => {
             let p: RecoverParams = params(p)?;
             Session::discard_recovery(&p.file);
@@ -1354,6 +1433,16 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
             session.execute(p.command, p.merge_key.as_deref())?;
         }
         "seal" => session.editor.seal(),
+        "timeline_restore" => {
+            let p: TimePoint = params(p)?;
+            let document = session.timeline_document(&p)?;
+            session
+                .editor
+                .execute(Command::RestoreDocument {
+                    document: Box::new(document),
+                })
+                .map_err(|e| ApiError::new("command_rejected", e))?;
+        }
         "convert_branch" => {
             let p: ConvertParams = params(p)?;
             let doc = session.document();

@@ -90,6 +90,15 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Vorschau der Notiz nicht bearbeitbar (Meldung des Auftraggebers) | 7 Flexibilität, 3 Kontrolle | 3 | behoben: blockweise Bearbeitung, Kästchen abhakbar |
 | Breite von Liste, Text und Vorschau fest (Meldung des Auftraggebers) | 7 Flexibilität | 2 | behoben: verschiebbare Linien, Ansicht Text/Beides/Vorschau |
 
+## Zeitmaschine (03.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Beim Zurückblättern könnte man versehentlich bearbeiten und den Stand verwechseln | 1 Sichtbarkeit, 5 Fehlervermeidung | 3 | behoben: Fläche nur lesbar, Tasten blockiert mit Hinweis, Beschriftung „Gesichert …“/„Schritt n / m“/„Jetzt“ |
+| Wiederherstellen ist folgenreich | 3 Kontrolle | 2 | behoben: ein Rückgängig-Schritt, ⌘Z holt den neueren Stand zurück |
+| Gelöschte Themen sind im Vergleich unsichtbar | 1 Sichtbarkeit | 2 | behoben: als gestrichelte, durchgestrichene Geister an alter Stelle |
+| Schritte vor dem Öffnen der Datei gibt es nicht als Punkte (nur gespeicherte Stände) | 6 Wiedererkennen | 1 | offen, bewusst: Schritte leben nur in der Sitzung |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

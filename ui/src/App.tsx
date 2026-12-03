@@ -39,6 +39,8 @@ import type { Study } from './generated/Study'
 import type { StudyCard } from './generated/StudyCard'
 import { NotesView } from './notes/NotesView'
 import { TabBar } from './tabs/TabBar'
+import { TimeMachine } from './history/TimeMachine'
+import { compareSheets, countMarks, timePoints, type TimePoint } from './history/compare'
 import { afterClosing, parseNoteTabs, stepTab, tabKey, tabsFor, withNote, type Tab } from './tabs/tabs'
 import { headingsOf, markdownLink, noteUrl, parsePlace, sheetUrl, topicUrl } from './knowledge/places'
 import { folderNextTo, freeNoteName, noteSkeleton } from './notes/skeleton'
@@ -258,18 +260,24 @@ export default function App() {
   const [renamingSheet, setRenamingSheet] = useState<string | null>(null)
   const searchRef = useRef<HTMLInputElement>(null)
 
-  const sheet: Sheet | null = doc?.document.sheets.find((s) => s.id === sheetId) ?? doc?.document.sheets[0] ?? null
+  // Time machine: an earlier state is shown instead of the document, read only.
+  const [time, setTime] = useState<{ points: TimePoint[]; index: number; view: Pick<DocState, 'document' | 'resolved'> | null; compare: boolean; playing: boolean } | null>(null)
+  const frozen = useRef(false)
+  frozen.current = !!time
+  /** What the canvas shows: the earlier state, unless it is compared with now. */
+  const shown = time?.view && !time.compare ? time.view : doc
+  const sheet: Sheet | null = shown?.document.sheets.find((s) => s.id === sheetId) ?? shown?.document.sheets[0] ?? null
 
   // Build the scene with the editing draft so the node grows while typing.
   const scene = useMemo(() => {
     if (!sheet) return null
-    const resolved = doc?.resolved[sheet.id]
+    const resolved = shown?.resolved[sheet.id]
     if (editing?.kind !== 'node' || !sheet.nodes[editing.id]) return buildScene(sheet, resolved, measureWithCanvas)
     const node: Node = { ...sheet.nodes[editing.id], text: editing.draft }
     return buildScene({ ...sheet, nodes: { ...sheet.nodes, [editing.id]: node } }, resolved, measureWithCanvas)
     // fontsReady forces re-measuring once the web font is available.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sheet, doc, editing, fontsReady])
+  }, [sheet, shown, editing, fontsReady])
 
   // Ignore selected ids that no longer exist (after undo, delete, sheet switch).
   const selection = useMemo<Selection>(() => {
@@ -316,7 +324,12 @@ export default function App() {
   /** The newest state the core has sent, for changes that are worked out one after the other. */
   const latestDoc = useRef<DocState | null>(null)
   const apply = useCallback(
-    async (call: () => Promise<DocState>): Promise<DocState | null> => {
+    async (call: () => Promise<DocState>, whileFrozen = false): Promise<DocState | null> => {
+      // While the time machine is open the document is only looked at.
+      if (frozen.current && !whileFrozen) {
+        notify('info', t('time.frozen'))
+        return null
+      }
       try {
         const next = await call()
         latestDoc.current = next
@@ -464,6 +477,74 @@ export default function App() {
     if (open) setFitPending(true)
   }
   const elementsOpen = !!sheet && elementsOpenOn === sheet.id
+
+  // ----- time machine -----
+
+  const pointParams = (p: TimePoint) => (p.kind === 'version' ? { version: p.version } : p.kind === 'step' ? { back: p.back } : {})
+  const openTime = async () => {
+    if (!doc) return
+    try {
+      const timeline = await api.call<{ versions: { index: number; saved_at: string }[]; steps: { back: number; at_ms: number }[] }>('timeline')
+      const points = timePoints(timeline)
+      setDrawing(false)
+      setNotesOpen(false)
+      setView('map')
+      setSelection(EMPTY_SELECTION)
+      setEditing(null)
+      setTime({ points, index: points.length - 1, view: null, compare: false, playing: false })
+    } catch (error) {
+      report(error)
+    }
+  }
+  const closeTime = () => setTime(null)
+  const timeRequest = useRef(0)
+  const moveTime = (index: number) => {
+    setTime((x) => {
+      if (!x) return x
+      const i = Math.max(0, Math.min(x.points.length - 1, index))
+      const point = x.points[i]
+      const ask = ++timeRequest.current
+      if (point.kind === 'now') return { ...x, index: i, view: null, compare: false }
+      api
+        .call<Pick<DocState, 'document' | 'resolved'>>('timeline_view', pointParams(point))
+        .then((view) => ask === timeRequest.current && setTime((y) => y && { ...y, view }))
+        .catch(report)
+      return { ...x, index: i }
+    })
+  }
+  // Playing walks through the points, one every 0.7 s, and stops at now.
+  useEffect(() => {
+    if (!time?.playing) return
+    if (time.index >= time.points.length - 1) return setTime((x) => x && { ...x, playing: false })
+    const timer = setTimeout(() => moveTime(time.index + 1), 700)
+    return () => clearTimeout(timer)
+  }, [time?.playing, time?.index]) // eslint-disable-line react-hooks/exhaustive-deps
+  const restoreTime = async () => {
+    if (!time) return
+    const point = time.points[time.index]
+    if (point.kind === 'now') return
+    const next = await apply(() => api.call<DocState>('timeline_restore', pointParams(point)), true)
+    if (next) {
+      setTime(null)
+      toast(t('time.restored'))
+    }
+  }
+  // Comparing: the current sheet with what changed since the chosen point.
+  const timeDiff = useMemo(() => {
+    if (!time?.compare || !time.view || !doc || !sheet) return null
+    const before = time.view.document.sheets.find((s) => s.id === sheet.id)
+    return compareSheets(before, sheet)
+  }, [time, doc, sheet])
+  const timeGhosts = useMemo(() => {
+    if (!timeDiff?.removed.length || !time?.view || !sheet) return undefined
+    const before = time.view.document.sheets.find((s) => s.id === sheet.id)
+    if (!before) return undefined
+    const old = buildScene(before, time.view.resolved[before.id], measureWithCanvas)
+    return timeDiff.removed.flatMap((id) => {
+      const n = old.nodes.get(id)
+      return n ? [{ id, rect: nodeRect(n), text: n.node.text.split('\n')[0] }] : []
+    })
+  }, [timeDiff, time, sheet])
 
   // Drawing: while it is on, the pointer draws on the canvas instead of selecting.
   const [drawing, setDrawing] = useState(false)
@@ -2153,6 +2234,13 @@ export default function App() {
         e.preventDefault()
         return stepSheet(e.code === 'BracketRight' ? 1 : -1)
       }
+      // Time machine: arrows move through time, Space plays, Escape closes; nothing else edits.
+      if (time && !target.closest('input, textarea, select, [role=dialog]')) {
+        if (e.key === 'Escape') return e.preventDefault(), closeTime()
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') return e.preventDefault(), moveTime(time.index + (e.key === 'ArrowRight' ? 1 : -1))
+        if (e.key === ' ') return e.preventDefault(), setTime((x) => x && { ...x, playing: !x.playing })
+        if (!isMod(e) || ['z', 'y', 'x', 'v', 'd', 'Backspace'].includes(e.key.toLowerCase())) return e.preventDefault()
+      }
       // ⌃Tab and ⌃⇧Tab move through the tabs (sheets and open notes), as in browsers.
       if (e.ctrlKey && !e.metaKey && !e.altKey && e.key === 'Tab') {
         e.preventDefault()
@@ -2348,6 +2436,7 @@ export default function App() {
     { id: 'elements', label: t('menu.elements'), keywords: 'bpmn archimate element form symbol palette shapes notation einfügen', disabled: sheet.kind !== 'mindmap', run: () => elementsOpenOn !== sheet.id && toggleElements() },
     { id: 'table', label: t('table.insert'), keywords: 'tabelle table zeilen spalten raster grid', run: () => insertTable() },
     { id: 'quick', label: t('quick.title'), shortcut: '⇧⌘K', keywords: 'schnellerfassung erfassen liste einfügen brainstorming quick capture', disabled: sheet.kind !== 'mindmap', run: () => setQuickOpen(true) },
+    { id: 'time', label: t('time.open'), keywords: 'zeitmaschine verlauf historie version vergleichen wiederherstellen time machine history compare restore', run: () => void openTime() },
     { id: 'present', label: t('present.start'), shortcut: '⇧⌘P', keywords: 'präsentation präsentieren vorführen zeigen presentation slideshow', run: startPresenting },
     { id: 'minimap', label: minimap ? t('minimap.hide') : t('minimap.show'), shortcut: '⇧⌘M', keywords: 'übersicht übersichtskarte minimap overview karte', run: () => setMinimap(!minimap) },
     ...(['system', 'light', 'dark'] as const).map((a) => ({
@@ -2617,6 +2706,7 @@ export default function App() {
           </button>
         </div>
         {button('target', 'toolbar.present', startPresenting, false, true)}
+        {button('clock', 'toolbar.time', () => (time ? closeTime() : void openTime()), false, true)}
         <select
           className="layout-select"
           aria-label={t('layout.label')}
@@ -2729,9 +2819,9 @@ export default function App() {
         <Canvas
           sheet={sheet}
           scene={scene}
-          edgeStyles={doc.resolved[sheet.id]?.edges ?? {}}
+          edgeStyles={shown?.resolved[sheet.id]?.edges ?? {}}
           layout={sheet.layout}
-          routes={routes}
+          routes={time ? {} : routes}
           viewport={viewport}
           onViewport={setViewport}
           draw={drawing ? (currentPen(drawState) ?? (drawState.tool === 'select' ? 'select' : 'eraser')) : null}
@@ -2813,7 +2903,10 @@ export default function App() {
           problems={problemTexts}
           mastery={showMastery || learnSession ? study?.mastery : undefined}
           animate={gliding && Object.keys(sheet.nodes).length <= 1500}
-          frameStyles={doc.resolved[sheet.id]?.frames ?? {}}
+          frameStyles={shown?.resolved[sheet.id]?.frames ?? {}}
+          readOnly={!!time}
+          marks={timeDiff?.marks}
+          ghosts={timeGhosts}
           onOpenDetails={openDetails}
           onEditCell={editCell}
           onStretch={(edgeId, end, world) => {
@@ -2902,6 +2995,21 @@ export default function App() {
           </button>
         </div>
         {minimap && scene.order.length > 1 && <Minimap scene={scene} viewport={viewport} onViewport={setViewport} />}
+        {time && (
+          <TimeMachine
+            points={time.points}
+            index={time.index}
+            onIndex={moveTime}
+            playing={time.playing}
+            onPlay={() => setTime((x) => x && { ...x, playing: !x.playing, index: !x.playing && x.index >= x.points.length - 1 ? 0 : x.index })}
+            compare={time.compare}
+            onCompare={(compare) => setTime((x) => x && { ...x, compare })}
+            counts={timeDiff ? countMarks(timeDiff) : null}
+            onRestore={() => void restoreTime()}
+            onClose={closeTime}
+            t={t}
+          />
+        )}
         {present !== null && (
           <div className="present-bar overlay" role="toolbar" aria-label={t('present.start')}>
             <button className="mini" aria-label={t('present.back')} title={t('present.back')} disabled={present === 0} onClick={() => presentStep(-1)}>
