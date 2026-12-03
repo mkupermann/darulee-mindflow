@@ -1305,6 +1305,14 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
         }
         "autosave" => Ok(serde_json::json!({ "written": session.autosave()? })),
         "recovery_list" => Ok(serde_json::to_value(session.recovery_list()).expect("serializes")),
+        "straighten" => {
+            #[derive(Deserialize)]
+            struct P {
+                points: Vec<f64>,
+            }
+            let p: P = params(p)?;
+            Ok(serde_json::json!({ "points": mindmap_notation::sketch::straighten(&p.points) }))
+        }
         "timeline" => Ok(session.timeline()),
         "timeline_view" => {
             let p: TimePoint = params(p)?;

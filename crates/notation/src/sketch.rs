@@ -139,15 +139,18 @@ const MAX_ERROR: f64 = 0.2;
 /// Recognises one closed stroke. `None` for open strokes, tiny ones and
 /// outlines that fit none of the three shapes well enough.
 pub fn recognise(stroke: &Stroke) -> Option<Shape> {
-    let p = points(stroke);
+    classify(&points(stroke))
+}
+
+fn classify(p: &[(f64, f64)]) -> Option<Shape> {
     if p.len() < 8 {
         return None;
     }
-    let b = bbox(&p);
+    let b = bbox(p);
     if b.w() < MIN_SIDE || b.h() < MIN_SIDE {
         return None;
     }
-    let len = length(&p);
+    let len = length(p);
     let gap = dist(p[0], p[p.len() - 1]);
     // Closed: the ends meet within a fifth of the shorter side, or the pen
     // went round at least once (gap small against the length).
@@ -155,7 +158,7 @@ pub fn recognise(stroke: &Stroke) -> Option<Shape> {
         return None;
     }
     // Resample by arc length so slow, dense corners do not dominate.
-    let samples = resample(&p, 96);
+    let samples = resample(p, 96);
     let (cx, cy) = b.center();
     let (hw, hh) = (b.w() / 2.0, b.h() / 2.0);
     let mut err = [0.0f64; 3];
@@ -225,6 +228,8 @@ struct Found {
     /// Strokes drawn inside the shape (writing): the topic then stays without
     /// a placeholder name so the writing remains readable.
     writing: bool,
+    /// Those strokes; they become the topic's handwriting and move with it.
+    ink: Vec<StrokeId>,
 }
 
 /// Turns the given strokes of `sheet` into topics and connections, as one
@@ -248,6 +253,7 @@ pub fn sketch_to_structure(
                 b: bbox(&points(s)),
                 node: NodeId::new(),
                 writing: false,
+                ink: Vec::new(),
             });
         }
     }
@@ -316,6 +322,7 @@ pub fn sketch_to_structure(
         let b = bbox(&points(s));
         if let Some(f) = shapes.iter_mut().find(|f| b.inside(&f.b)) {
             f.writing = true;
+            f.ink.push(s.id);
         }
     }
 
@@ -370,6 +377,15 @@ pub fn sketch_to_structure(
         let mut node = Node::new(f.node, None, text, Point::new(cx, cy));
         node.size = Some(size);
         node.kind = kind.map(str::to_string);
+        node.ink = chosen
+            .iter()
+            .filter(|s| f.ink.contains(&s.id))
+            .map(|s| Stroke {
+                origin: Point::new(s.origin.x - cx, s.origin.y - cy),
+                layer: None,
+                ..(*s).clone()
+            })
+            .collect();
         if !bpmn {
             node.style.shape = Some(match f.shape {
                 Shape::Rectangle => ShapeKind::RoundedRectangle,
@@ -404,6 +420,7 @@ pub fn sketch_to_structure(
     let mut removed: Vec<StrokeId> = used_shape;
     removed.extend(links.iter().map(|l| l.2));
     removed.extend(used_heads);
+    removed.extend(shapes.iter().flat_map(|f| f.ink.iter().copied()));
     for id in &removed {
         commands.push(Command::RemoveStroke {
             sheet: sheet.id,
@@ -416,4 +433,78 @@ pub fn sketch_to_structure(
         connections,
         kept: chosen.len() - removed.len(),
     })
+}
+
+/// Points every `step` units along the polyline `corners`.
+fn dense(corners: &[(f64, f64)], step: f64) -> Vec<(f64, f64)> {
+    let mut out = vec![corners[0]];
+    for w in corners.windows(2) {
+        let n = (dist(w[0], w[1]) / step).ceil().max(1.0) as usize;
+        for i in 1..=n {
+            let t = i as f64 / n as f64;
+            out.push((
+                w[0].0 + (w[1].0 - w[0].0) * t,
+                w[0].1 + (w[1].1 - w[0].1) * t,
+            ));
+        }
+    }
+    out
+}
+
+/// What a held stroke becomes: a straight line, or a clean rectangle,
+/// ellipse or diamond. `points` are flat triples `x, y, pressure` in sheet
+/// coordinates; the result has the same form, with the stroke's mean
+/// pressure throughout. `None` when the stroke is neither straight enough
+/// nor one of the shapes.
+pub fn straighten(points: &[f64]) -> Option<Vec<f64>> {
+    let (p, pressure): (Vec<(f64, f64)>, Vec<f64>) = points
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .map(|c| ((c[0], c[1]), c[2]))
+        .unzip();
+    if p.len() < 2 || p.iter().any(|q| !q.0.is_finite() || !q.1.is_finite()) {
+        return None;
+    }
+    let mean = (pressure.iter().sum::<f64>() / pressure.len() as f64).clamp(0.05, 1.0);
+    let ideal = match classify(&p) {
+        Some(shape) => {
+            let b = bbox(&p);
+            let (cx, cy) = b.center();
+            let step = (b.w().max(b.h()) / 48.0).max(2.0);
+            match shape {
+                Shape::Rectangle => dense(
+                    &[
+                        (b.x0, b.y0),
+                        (b.x1, b.y0),
+                        (b.x1, b.y1),
+                        (b.x0, b.y1),
+                        (b.x0, b.y0),
+                    ],
+                    step,
+                ),
+                Shape::Diamond => dense(
+                    &[(cx, b.y0), (b.x1, cy), (cx, b.y1), (b.x0, cy), (cx, b.y0)],
+                    step,
+                ),
+                Shape::Ellipse => (0..=72)
+                    .map(|i| {
+                        let a =
+                            i as f64 / 72.0 * std::f64::consts::TAU - std::f64::consts::FRAC_PI_2;
+                        (cx + b.w() / 2.0 * a.cos(), cy + b.h() / 2.0 * a.sin())
+                    })
+                    .collect(),
+            }
+        }
+        None => {
+            let (a, z) = (p[0], p[p.len() - 1]);
+            let chord = dist(a, z);
+            // Straight enough: the way the pen went is at most a fifth longer than the line.
+            if chord < MIN_SIDE || length(&p) > chord * 1.2 {
+                return None;
+            }
+            dense(&[a, z], (chord / 32.0).max(2.0))
+        }
+    };
+    Some(ideal.into_iter().flat_map(|(x, y)| [x, y, mean]).collect())
 }

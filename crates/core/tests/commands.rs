@@ -1515,3 +1515,91 @@ fn the_editor_shows_the_document_some_steps_back_without_changing_it() {
     );
     assert_eq!(ed.document().title, "two");
 }
+
+fn ink_stroke(n: u128) -> Stroke {
+    Stroke {
+        id: StrokeId(mindmap_core::uuid::Uuid::from_u128(n)),
+        tool: StrokeTool::Pen,
+        color: Color::hex("#1a3a8f"),
+        width: 2.0,
+        opacity: 1.0,
+        layer: None,
+        origin: Point::new(-20.0, 4.0),
+        points: vec![0.0, 0.0, 0.5, 12.0, -3.0, 0.6, 24.0, 2.0, 0.4],
+        cut_ends: [false, false],
+    }
+}
+
+/// Handwriting on a topic and pages: set, undo, and what is refused.
+#[test]
+fn handwriting_and_pages_on_topics() {
+    let d = roundtrip(Command::SetNodeInk {
+        sheet: sid(S),
+        node: nid(2),
+        ink: vec![ink_stroke(1), ink_stroke(2)],
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].ink.len(), 2);
+    // Twice the same stroke, a stroke on a layer, a broken stroke.
+    rejected(Command::SetNodeInk {
+        sheet: sid(S),
+        node: nid(2),
+        ink: vec![ink_stroke(1), ink_stroke(1)],
+    });
+    let mut on_layer = ink_stroke(3);
+    on_layer.layer = Some(LayerId(mindmap_core::uuid::Uuid::from_u128(9)));
+    rejected(Command::SetNodeInk {
+        sheet: sid(S),
+        node: nid(2),
+        ink: vec![on_layer],
+    });
+    let mut broken = ink_stroke(4);
+    broken.points.push(1.0);
+    rejected(Command::SetNodeInk {
+        sheet: sid(S),
+        node: nid(2),
+        ink: vec![broken],
+    });
+
+    let page = Page {
+        lines: PageLines::Squared,
+        spacing: 20.0,
+    };
+    let d = roundtrip(Command::SetPage {
+        sheet: sid(S),
+        node: nid(2),
+        page: Some(page),
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].page, Some(page));
+    for spacing in [0.0, f64::NAN, 1000.0] {
+        rejected(Command::SetPage {
+            sheet: sid(S),
+            node: nid(2),
+            page: Some(Page {
+                lines: PageLines::Ruled,
+                spacing,
+            }),
+        });
+    }
+}
+
+/// A removed topic takes its handwriting along, and undo brings both back.
+#[test]
+fn removing_a_topic_with_handwriting_is_undone_exactly() {
+    let mut editor = Editor::new(fixture());
+    editor
+        .execute(Command::SetNodeInk {
+            sheet: sid(S),
+            node: nid(2),
+            ink: vec![ink_stroke(1)],
+        })
+        .unwrap();
+    let before = editor.document().clone();
+    editor
+        .execute(Command::RemoveNode {
+            sheet: sid(S),
+            node: nid(2),
+        })
+        .unwrap();
+    editor.undo().unwrap().unwrap();
+    assert_eq!(editor.document(), &before);
+}

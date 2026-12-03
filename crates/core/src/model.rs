@@ -474,6 +474,45 @@ pub struct Node {
     /// Per-node overrides, the most specific style layer.
     #[serde(default)]
     pub style: Style,
+    /// Handwriting on the topic. Stroke origins are relative to the topic's
+    /// centre (`position`), so the writing moves with the topic.
+    #[serde(default)]
+    pub ink: Vec<Stroke>,
+    /// Present when the topic is a page to write on (ruled, squared, ...).
+    #[serde(default)]
+    pub page: Option<Page>,
+}
+
+/// The lines printed on a page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum PageLines {
+    Blank,
+    #[default]
+    Ruled,
+    Squared,
+    Dotted,
+}
+
+/// A topic used as a sheet of paper: fixed size, printed lines, handwriting.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Page {
+    pub lines: PageLines,
+    /// Distance between lines (or grid cells) in sheet units.
+    pub spacing: f64,
+}
+
+impl Page {
+    pub const MIN_SPACING: f64 = 4.0;
+    pub const MAX_SPACING: f64 = 200.0;
+    /// Most strokes one topic may carry.
+    pub const MAX_INK: usize = 5000;
+
+    pub fn is_valid(&self) -> bool {
+        self.spacing.is_finite() && (Self::MIN_SPACING..=Self::MAX_SPACING).contains(&self.spacing)
+    }
 }
 
 impl Node {
@@ -508,6 +547,8 @@ impl Node {
             tags: Vec::new(),
             template: None,
             style: Style::default(),
+            ink: Vec::new(),
+            page: None,
         }
     }
 }

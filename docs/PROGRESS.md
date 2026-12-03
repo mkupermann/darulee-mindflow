@@ -179,6 +179,13 @@
 ### Präsentation als PowerPoint (2026-12-03)
 - Export „PowerPoint“ im Exportdialog und ⌘K: Titelfolie je Blatt mit der Karte als Bild, eine Folie je Hauptast (drei Ebenen Aufzählung, Fortsetzungsfolien ab 12 Zeilen), Notizen als Sprechernotizen. Geprüft: 5 Rust-Tests (alle Teile wohlgeformt, alle Beziehungen aufgelöst, Inhalte), 1 Sitzungstest, Browser in WebKit und Chromium mit Prüfung der Datei durch python-pptx, Darstellung über die macOS-Schnellansicht. Nicht geprüft: Öffnen in PowerPoint selbst, Keynote und Google Präsentationen.
 
+### Schreiben mit dem Stift (2026-12-03)
+- Schreibgefühl: Glättung (1€-Filter, Aus/Leicht/Stark), Neigung (Bleistift, Buntstift, Pinsel), Vorausschau für die Vorschau (`getPredictedEvents`, sonst der letzte Schritt fortgesetzt).
+- Schrift am Thema (`Node.ink`), Seiten (`Node.page`, liniert/kariert/gepunktet/blanko), Zoom-Fenster mit Weiterrücken und neuer Zeile, Halten begradigt (Rust `straighten`).
+- Radierer wirkt auf Schrift an Themen; Größenänderung einer Seite lässt die Schrift an ihrem Platz; Schrift in Skizzen-Kästen wird Schrift des neuen Themas.
+- Geprüft: Rust (Befehle mit Rückgängig, Zufallsfolgen, Validierung, Begradigen, Skizze), Vitest (Filter, Neigung, Vorausschau, Zoom-Fenster-Geometrie), Browser WebKit und Chromium (21 Prüfungen mit der Maus, Export als SVG).
+- **Nicht geprüft:** echte Stifte. Weder Apple Pencil noch Windows Ink noch ein Grafiktablett standen zur Verfügung; Druck, Neigung (`altitudeAngle`, `tiltX/tiltY`) und die Handballen-Erkennung sind nur mit der Maus und in Unit-Tests geprüft. Die Glättungswerte sind an synthetischem Zittern eingestellt, nicht an echter Handschrift. iPad und Windows nicht ausprobiert.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

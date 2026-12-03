@@ -115,6 +115,16 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Format im Exportdialog nicht zu finden, wenn man „PowerPoint“ sucht | 6 Wiedererkennen | 2 | behoben: eigener ⌘K-Eintrag, öffnet den Dialog mit PowerPoint gewählt |
 | Hauptast ohne Unterthemen ergibt eine fast leere Folie | 8 Ästhetik | 1 | offen, bewusst: die Folie trägt den Titel und die Sprechernotiz |
 
+## Schreiben mit dem Stift (03.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Schrift in einem Kasten blieb beim Verschieben zurück (Befund aus Skizze → Struktur) | 1 Sichtbarkeit, 2 Übereinstimmung | 2 | behoben: Schrift gehört zum Thema |
+| Zoom-Rahmen lag nach dem Öffnen unter der Zeichenleiste | 1 Sichtbarkeit | 2 | behoben: Ansicht folgt dem Rahmen zwischen Leiste und Fenster |
+| Begradigen beim Halten kann bei einer langen Pause mitten im Strich ungewollt greifen | 5 Fehlervermeidung, 3 Kontrolle | 2 | entschärft: abschaltbar („Halten begradigt“), ⌘Z nimmt den Strich zurück; nur ab 24 px Strichlänge |
+| Markieren mit dem Textmarker auf einem Thema soll nicht ins Thema wandern | 2 Übereinstimmung | 2 | behoben: Marker und Airbrush bleiben auf dem Blatt, außer auf Seiten |
+| Schrift am Thema lässt sich nicht mit dem Lasso auswählen | 7 Flexibilität | 1 | offen |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

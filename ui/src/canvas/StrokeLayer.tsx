@@ -50,7 +50,7 @@ export function textureFilter(tool: StrokeTool, softId: string): string | undefi
   return undefined
 }
 
-const StrokeView = memo(function StrokeView({ stroke, dx, dy, faded, selected, zoom }: { stroke: Stroke; dx: number; dy: number; faded: boolean; selected: boolean; zoom: number }) {
+export const StrokeView = memo(function StrokeView({ stroke, dx, dy, faded, selected, zoom }: { stroke: Stroke; dx: number; dy: number; faded: boolean; selected: boolean; zoom: number }) {
   const look = LOOKS[stroke.tool]
   const key = `stk-${stroke.id.replace(/[^a-zA-Z0-9]/g, '')}`
   const soft = look.texture === 'soft'

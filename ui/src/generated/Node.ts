@@ -3,9 +3,11 @@ import type { Attachment } from "./Attachment";
 import type { Card } from "./Card";
 import type { Link } from "./Link";
 import type { NodeId } from "./NodeId";
+import type { Page } from "./Page";
 import type { PersonId } from "./PersonId";
 import type { Point } from "./Point";
 import type { Review } from "./Review";
+import type { Stroke } from "./Stroke";
 import type { Style } from "./Style";
 import type { Table } from "./Table";
 import type { Task } from "./Task";
@@ -82,4 +84,13 @@ tags: Array<string>, template: string | null,
 /**
  * Per-node overrides, the most specific style layer.
  */
-style: Style, };
+style: Style, 
+/**
+ * Handwriting on the topic. Stroke origins are relative to the topic's
+ * centre (`position`), so the writing moves with the topic.
+ */
+ink: Array<Stroke>, 
+/**
+ * Present when the topic is a page to write on (ruled, squared, ...).
+ */
+page: Page | null, };

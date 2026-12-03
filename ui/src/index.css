@@ -4315,3 +4315,72 @@ button.layer-name {
   fill: #c92a2a;
   text-decoration: line-through;
 }
+
+/* Writing: options row of the drawing bar, pages and the zoom window. */
+.draw-writing {
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.draw-label {
+  margin-right: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.draw-check {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.mini.on {
+  border-color: var(--accent);
+  background: var(--accent-soft, rgba(26, 115, 232, 0.12));
+}
+.zoom-writer {
+  position: absolute;
+  right: 0;
+  bottom: 14px;
+  left: 0;
+  z-index: 13;
+  display: flex;
+  flex-direction: column;
+  width: min(900px, calc(100% - 32px));
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+.zoom-writer-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.zoom-writer-bar strong {
+  white-space: nowrap;
+}
+.zoom-writer-bar .draw-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zoom-writer-strip {
+  background: #ffffff;
+  cursor: crosshair;
+  touch-action: none;
+}
+.zoom-writer-strip svg {
+  display: block;
+}
+.zoom-box {
+  fill: rgba(26, 115, 232, 0.07);
+  stroke: #1a73e8;
+  stroke-opacity: 0.7;
+  pointer-events: none;
+}

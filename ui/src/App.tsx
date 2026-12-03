@@ -48,6 +48,10 @@ import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
 import { touchedNodes } from './canvas/touched'
+import { ZoomWriter } from './draw/ZoomWriter'
+import { firstBox, STRIP_HEIGHT, type ZoomBox } from './draw/zoombox'
+import type { PageLines } from './generated/PageLines'
+import type { Style } from './generated/Style'
 import { DrawBar } from './draw/DrawBar'
 import { LayerPanel } from './draw/LayerPanel'
 import { activeLayer, added, CONTENT, DRAWING, drawingBelow, editableStrokes, freeName, layerCommands, layerOfStroke, layersOf, patched, shifted, stored, strokesByLayer } from './draw/layers'
@@ -549,6 +553,8 @@ export default function App() {
 
   // Drawing: while it is on, the pointer draws on the canvas instead of selecting.
   const [drawing, setDrawing] = useState(false)
+  /** Zoom writing window: the page written on and the part of it shown. */
+  const [zoomWrite, setZoomWrite] = useState<{ node: string; box: ZoomBox } | null>(null)
   const [drawState, setDrawState] = useState<DrawState>(loadDraw)
   const changeDraw = (next: DrawState) => {
     setDrawState(next)
@@ -556,6 +562,7 @@ export default function App() {
   }
   /** Strokes on their way to the core, shown meanwhile. */
   const [pendingStrokes, setPendingStrokes] = useState<Stroke[]>([])
+  const [pendingInk, setPendingInk] = useState<{ node: string; stroke: Stroke }[]>([])
   /** Strokes are sent one after the other, each behind the ones before it. */
   const strokeQueue = useRef<Promise<unknown>>(Promise.resolve())
   const strokeCounts = useRef(new Map<string, number>())
@@ -672,6 +679,33 @@ export default function App() {
     })
   }
   /**
+   * A stroke written on a topic becomes part of its handwriting, relative to
+   * its centre, so it moves with the topic. One undo step per stroke.
+   */
+  const addInk = (node: string, path: { origin: { x: number; y: number }; points: number[] }) => {
+    const pen = currentPen(drawState)
+    const n = sheet?.nodes[node]
+    if (!sheet || !pen || !n) return
+    const sheetId = sheet.id
+    const r2 = (v: number) => Math.round(v * 100) / 100
+    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, layer: null, origin: { x: r2(path.origin.x - n.position.x), y: r2(path.origin.y - n.position.y) }, points: path.points, cut_ends: [false, false] }
+    setPendingInk((list) => [...list, { node, stroke }])
+    strokeQueue.current = strokeQueue.current.then(async () => {
+      // The topic as it is now: an earlier stroke may just have been added.
+      const current = latestDoc.current?.document.sheets.find((s) => s.id === sheetId)?.nodes[node]
+      if (current) await apply(() => api.execute({ type: 'set_node_ink', sheet: sheetId, node, ink: [...current.ink, stroke] }))
+      setPendingInk((list) => list.filter((p) => p.stroke.id !== stroke.id))
+    })
+  }
+  /** The straight line or clean shape for a held stroke, from the core; null when it is neither. */
+  const straighten = async (world: number[]): Promise<number[] | null> => {
+    try {
+      return (await api.call<{ points: number[] | null }>('straighten', { points: world })).points
+    } catch {
+      return null
+    }
+  }
+  /**
    * Replaces strokes by what the eraser left of them (nothing removes them),
    * as one undo step. Each part takes the place of its stroke in the drawing
    * order and keeps its tool, colour and layer.
@@ -690,6 +724,20 @@ export default function App() {
         const old = current.strokes[index]
         commands.push({ type: 'remove_stroke', sheet: sheetId, stroke: c.id })
         c.pieces.forEach((p, k) => commands.push({ type: 'add_stroke', sheet: sheetId, index: index + k, stroke: { ...old, id: newId(), points: p.points, cut_ends: p.cut } }))
+      }
+      // Handwriting on topics (ids `ink:<topic>:<stroke>`): each topic gets its new handwriting in one command.
+      const byTopic = new Map<string, Map<string, Piece[]>>()
+      for (const c of changes) {
+        const m = /^ink:([^:]+):(.+)$/.exec(c.id)
+        if (!m) continue
+        if (!byTopic.has(m[1])) byTopic.set(m[1], new Map())
+        byTopic.get(m[1])!.set(m[2], c.pieces)
+      }
+      for (const [node, cut] of byTopic) {
+        const n = current.nodes[node]
+        if (!n) continue
+        const ink = n.ink.flatMap((s) => (cut.has(s.id) ? cut.get(s.id)!.map((p) => ({ ...s, id: newId(), points: p.points, cut_ends: p.cut })) : [s]))
+        commands.push({ type: 'set_node_ink', sheet: sheetId, node, ink })
       }
       setSelectedStrokes([])
       return commands.length ? apply(() => api.execute({ type: 'batch', commands })) : null
@@ -1708,6 +1756,76 @@ export default function App() {
     }
   }
 
+  /** A page to write on in the middle of the view (A4 upright in sheet units), as one undo step. Returns its id. */
+  const insertPage = async (lines: PageLines = 'ruled', at?: Vec): Promise<string | null> => {
+    if (!sheet) return null
+    const id = newId()
+    const view = visibleWorld(viewport)
+    const position = at ?? { x: Math.round(view.x + view.w / 2), y: Math.round(view.y + view.h / 2) }
+    const spacing = lines === 'ruled' ? 32 : 24
+    const style: Style = {
+      shape: 'rectangle',
+      fill: { type: 'solid', color: '#ffffffff' },
+      fill_opacity: 1,
+      border_color: '#d9d5cbff',
+      border_width: 1,
+      border_radius: 2,
+      shadow: true,
+      font_size: 11,
+      text_color: '#8a8a8aff',
+    }
+    const next = await exec({
+      type: 'batch',
+      commands: [
+        { type: 'add_node', sheet: sheet.id, node: id, parent: null, index: sheet.roots.length, text: '', position },
+        { type: 'set_node_size', sheet: sheet.id, node: id, size: { x: 595, y: 842 } },
+        { type: 'set_page', sheet: sheet.id, node: id, page: { lines, spacing } },
+        { type: 'set_style', target: { type: 'node', sheet: sheet.id, node: id }, style },
+      ],
+    })
+    return next ? id : null
+  }
+  const setPageLines = (node: string, lines: PageLines) => {
+    const n = sheet?.nodes[node]
+    if (!sheet || !n?.page) return
+    void exec({ type: 'set_page', sheet: sheet.id, node, page: { lines, spacing: n.page.spacing } })
+  }
+  // The view follows the zoom window's box: between the drawing bar on top and the strip below.
+  const zoomBoxKey = zoomWrite ? `${zoomWrite.node}|${Math.round(zoomWrite.box.x)}|${Math.round(zoomWrite.box.y)}` : ''
+  useEffect(() => {
+    if (!zoomWrite) return
+    const b = zoomWrite.box
+    const h = (STRIP_HEIGHT * b.w) / Math.min(900, viewport.width - 32)
+    // Following the box is a reaction to the box moving, which happens outside render.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setViewport((vp) => {
+      const top = toScreen(vp, { x: b.x, y: b.y })
+      const free = { top: 230, bottom: vp.height - STRIP_HEIGHT - 70 }
+      const inside = top.x >= 16 && top.x + b.w * vp.zoom <= vp.width - 16 && top.y >= free.top && top.y + h * vp.zoom <= free.bottom
+      if (inside) return vp
+      const wantY = (free.top + free.bottom) / 2
+      return { ...vp, cx: b.x + b.w / 2, cy: b.y + h / 2 + (vp.height / 2 - wantY) / vp.zoom }
+    })
+    // Only when the box moves, not on every viewport change (the user may pan away on purpose).
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
+  }, [zoomBoxKey])
+  /** Opens the zoom window on the selected page, a page in view, or a new one. */
+  const toggleZoomWriter = async () => {
+    if (zoomWrite) return setZoomWrite(null)
+    if (!sheet || !scene) return
+    const view = visibleWorld(viewport)
+    const chosen = selection.nodes.find((id) => sheet.nodes[id]?.page)
+    let node = chosen ?? scene.order.find((n) => n.node.page && !n.hidden && intersects(nodeRect(n), view))?.id ?? null
+    if (!node) {
+      node = await insertPage()
+      if (!node) return
+      toast(t('page.none'))
+    }
+    const n = latestDoc.current?.document.sheets.find((s) => s.id === sheet.id)?.nodes[node]
+    if (!n) return
+    setDrawing(true)
+    setZoomWrite({ node, box: firstBox(n, Math.min(900, viewport.width - 32)) })
+  }
   /**
    * Turns drawn boxes into topics and lines between them into connections:
    * the selected strokes, or all strokes on shown, unlocked layers. One undo step.
@@ -2028,6 +2146,19 @@ export default function App() {
             },
           ]
         : []),
+      ...(n?.page
+        ? [
+            {
+              label: t('page.lines'),
+              run: () => {},
+              children: (['ruled', 'squared', 'dotted', 'blank'] as const).map((lines) => ({ label: `${n.page?.lines === lines ? '✓ ' : ''}${t(`page.lines.${lines}`)}`, run: () => setPageLines(node, lines) })),
+            },
+            { label: t('zoomWriter.long'), run: () => {
+              setDrawing(true)
+              setZoomWrite({ node, box: firstBox(n, Math.min(900, viewport.width - 32)) })
+            } },
+          ]
+        : []),
       { label: t('menu.attach'), icon: 'paperclip', run: () => openDetails(node, 'attach') },
       ...(n?.size && !n.kind ? [{ label: t('menu.autoSize'), run: () => void exec({ type: 'set_node_size', sheet: sheet!.id, node, size: null }) }] : []),
       { label: t('menu.addLink'), icon: 'link', run: () => openDetails(node, 'links') },
@@ -2077,6 +2208,7 @@ export default function App() {
     { label: sheet && sheet.kind !== 'mindmap' ? t('menu.newElementHere') : t('menu.newTopicHere'), run: () => createAt(world) },
     { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
     { label: t('table.insertHere'), run: () => insertTable(world) },
+    { label: t('page.insertLong'), run: () => void insertPage('ruled', world) },
     ...(sheet?.kind === 'mindmap' ? [{ label: t('menu.elements'), run: () => elementsOpenOn !== sheet.id && toggleElements() }] : []),
     { label: t('menu.attachHere'), run: () => {
       const input = document.createElement('input')
@@ -2501,6 +2633,8 @@ export default function App() {
     { id: 'tab-next', label: t('tabs.next'), shortcut: '⌃⇥', keywords: 'reiter tab nächster blatt notiz next', run: () => stepTabs(1) },
     { id: 'tab-prev', label: t('tabs.prev'), shortcut: '⌃⇧⇥', keywords: 'reiter tab vorheriger blatt notiz previous', run: () => stepTabs(-1) },
     { id: 'tab-close', label: t('tabs.closeCurrent'), disabled: !(notesOpen && currentNote), keywords: 'reiter tab schließen notiz close', run: () => currentNote && closeTab({ kind: 'note', id: currentNote, name: currentNote }) },
+    { id: 'page', label: t('page.insertLong'), keywords: 'seite page papier paper heft notebook liniert kariert schreiben write goodnotes', run: () => void insertPage() },
+    { id: 'zoom-writer', label: t('zoomWriter.long'), keywords: 'zoom fenster window schreiben write handschrift handwriting stift pen', run: () => void toggleZoomWriter() },
     { id: 'sketch', label: t('sketch.long'), disabled: !sheet.strokes.length, keywords: 'skizze sketch zeichnung drawing form shape erkennen recognise struktur structure kasten box pfeil arrow', run: () => void sketchToStructure() },
     { id: 'convert-bpmn', label: t('convert.toBpmnLong'), disabled: !focused || sheet.kind !== 'mindmap' || !sheet.nodes[focused]?.children.length, keywords: 'bpmn prozess process modell model umwandeln convert ast branch', run: () => focused && void convertBranch(focused, 'bpmn') },
     { id: 'convert-archimate', label: t('convert.toArchimateLong'), disabled: !focused || sheet.kind !== 'mindmap' || !sheet.nodes[focused]?.children.length, keywords: 'archimate architektur architecture modell model umwandeln convert ast branch', run: () => focused && void convertBranch(focused, 'archimate') },
@@ -2857,6 +2991,13 @@ export default function App() {
           onErase={cutStrokes}
           eraser={drawState.eraser}
           pendingStrokes={pendingStrokes}
+          pendingInk={pendingInk}
+          onInk={addInk}
+          onStraighten={straighten}
+          stabilizer={drawState.stabilizer}
+          intoTopics={drawState.intoTopics}
+          holdShapes={drawState.holdShapes}
+          zoomBox={zoomWrite ? { ...zoomWrite.box, h: (STRIP_HEIGHT * zoomWrite.box.w) / Math.min(900, viewport.width - 32) } : null}
           selection={selection}
           onSelection={setSelection}
           panMode={panMode}
@@ -2921,9 +3062,14 @@ export default function App() {
           }}
           onToggleCollapse={toggleCollapse}
           onCreateAt={createAt}
-          onResize={(node, size, position) =>
-            exec({ type: 'batch', commands: [{ type: 'set_node_size', sheet: sheet.id, node, size }, { type: 'move_nodes', sheet: sheet.id, moves: [{ node, position }] }] })
-          }
+          onResize={(node, size, position) => {
+            // Handwriting is kept where it is on the sheet although the centre moves.
+            const n = sheet.nodes[node]
+            const dx = n ? n.position.x - position.x : 0
+            const dy = n ? n.position.y - position.y : 0
+            const ink: Command[] = n?.ink.length ? [{ type: 'set_node_ink', sheet: sheet.id, node, ink: n.ink.map((s) => ({ ...s, origin: { x: s.origin.x + dx, y: s.origin.y + dy } })) }] : []
+            exec({ type: 'batch', commands: [{ type: 'set_node_size', sheet: sheet.id, node, size }, { type: 'move_nodes', sheet: sheet.id, moves: [{ node, position }] }, ...ink] })
+          }}
           problems={problemTexts}
           mastery={showMastery || learnSession ? study?.mastery : undefined}
           animate={gliding && Object.keys(sheet.nodes).length <= 1500}
@@ -3019,6 +3165,19 @@ export default function App() {
           </button>
         </div>
         {minimap && scene.order.length > 1 && <Minimap scene={scene} viewport={viewport} onViewport={setViewport} />}
+        {zoomWrite && sheet?.nodes[zoomWrite.node] && view === 'map' && (
+          <ZoomWriter
+            page={sheet.nodes[zoomWrite.node]}
+            box={zoomWrite.box}
+            onBox={(box) => setZoomWrite((z) => z && { ...z, box })}
+            pen={currentPen(drawState)}
+            stabilizer={drawState.stabilizer}
+            onInk={(path) => addInk(zoomWrite.node, path)}
+            pending={pendingInk.filter((p) => p.node === zoomWrite.node).map((p) => p.stroke)}
+            onClose={() => setZoomWrite(null)}
+            t={t}
+          />
+        )}
         {time && (
           <TimeMachine
             points={time.points}
@@ -3076,6 +3235,9 @@ export default function App() {
             onStyle={styleSelection}
             onDeleteSelection={() => eraseStrokes(selectedStrokeIds)}
             onStructure={() => void sketchToStructure()}
+            onPage={() => void insertPage()}
+            zoomOpen={!!zoomWrite}
+            onToggleZoom={() => void toggleZoomWriter()}
             layersOpen={layersOpen}
             onToggleLayers={() => setLayersOpen((open) => !open)}
             layerName={drawLayer?.name ?? '–'}

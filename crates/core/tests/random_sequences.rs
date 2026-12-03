@@ -56,6 +56,9 @@ enum Op {
     SetTags(u8, Vec<String>),
     Frame(u8, u8, u8),
     Stroke(u8, u8, u8),
+    /// Handwriting on a topic (count of strokes, 0 clears) and its page lines.
+    Ink(u8, u8),
+    Page(u8, u8),
     Batch(Vec<Op>),
 }
 
@@ -98,6 +101,8 @@ fn op() -> impl Strategy<Value = Op> {
         1 => (any::<u8>(), proptest::collection::vec("[a-c ]{0,2}", 0..3)).prop_map(|(n, t)| Op::SetTags(n, t)),
         2 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(k, a, b)| Op::Frame(k, a, b)),
         3 => (any::<u8>(), any::<u8>(), any::<u8>()).prop_map(|(k, a, b)| Op::Stroke(k, a, b)),
+        1 => (any::<u8>(), 0..4u8).prop_map(|(n, c)| Op::Ink(n, c)),
+        1 => (any::<u8>(), any::<u8>()).prop_map(|(n, k)| Op::Page(n, k)),
     ];
     leaf.prop_recursive(1, 8, 4, |inner| {
         proptest::collection::vec(inner, 1..4).prop_map(Op::Batch)
@@ -432,6 +437,44 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
         },
         // Indexes past the end, unknown strokes, a width of zero and a
         // pressure above 1 are rejected on purpose.
+        Op::Ink(n, count) => Command::SetNodeInk {
+            sheet: s,
+            node: node(*n),
+            ink: (0..*count)
+                .map(|i| Stroke {
+                    id: StrokeId(ids.next()),
+                    tool: StrokeTool::Pen,
+                    color: Color("#1a3a8f".into()),
+                    width: 2.0,
+                    opacity: 1.0,
+                    layer: None,
+                    origin: Point {
+                        x: f64::from(i) * 7.0 - 10.0,
+                        y: f64::from(*n % 9),
+                    },
+                    points: vec![0.0, 0.0, 0.5, 6.0, -2.0, 0.7],
+                    cut_ends: [false, false],
+                })
+                .collect(),
+        },
+        Op::Page(n, k) => Command::SetPage {
+            sheet: s,
+            node: node(*n),
+            // Every seventh is cleared, one in eleven has an invalid spacing on purpose.
+            page: (k % 7 != 0).then(|| Page {
+                lines: [
+                    PageLines::Blank,
+                    PageLines::Ruled,
+                    PageLines::Squared,
+                    PageLines::Dotted,
+                ][usize::from(*k % 4)],
+                spacing: if k % 11 == 0 {
+                    0.5
+                } else {
+                    f64::from(*k % 40) + 8.0
+                },
+            }),
+        },
         Op::Stroke(k, a, b) => {
             let strokes: Vec<StrokeId> = sheet.strokes.iter().map(|s| s.id).collect();
             let stroke = pick(&strokes, *a).unwrap_or(StrokeId(Uuid::nil()));

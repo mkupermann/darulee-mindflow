@@ -13,7 +13,7 @@ const node = (id: string, parent: string | null, children: string[], text = id):
   pinned: true,
   kind: null,
   size: null,
-  note_ref: null,
+  note_ref: null, ink: [], page: null,
   study: false,
   cards: [],
   reviews: { c: { due: '2026-01-01', interval: 3, ease: 2.5, repetitions: 1 } as never },

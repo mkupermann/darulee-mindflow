@@ -2,6 +2,9 @@ import { memo, type ReactNode } from 'react'
 import { t } from '../i18n'
 import { assetUrl } from '../api'
 import { NotationMarks } from './NotationMarks'
+import { StrokeView } from './StrokeLayer'
+import type { Page } from '../generated/Page'
+import type { Stroke } from '../generated/Stroke'
 import type { Mastery } from '../generated/Mastery'
 
 /** New, shaky, learning, solid: grey, red, amber, green. */
@@ -40,6 +43,8 @@ interface Props {
   glide?: boolean
   /** Sheet background colour, used for the gap of double borders. */
   sheetColor: string
+  /** Handwriting to show (origins relative to the centre), with what the eraser is about to take. */
+  ink?: { strokes: Stroke[]; faded: ReadonlySet<string> }
 }
 
 /** Drop shadow and glow as one SVG filter. */
@@ -65,7 +70,7 @@ function effects(style: Full, id: string, defs: ReactNode[]): string | undefined
  * One topic, drawn in world units inside a translate+scale group so all
  * numbers inside stay small and the drawing is resolution independent.
  */
-export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, problem, glide, mastery, sheetColor }: Props) {
+export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, dropTarget, hovered, childSide, editing, dimmed, pinned, problem, glide, mastery, sheetColor, ink }: Props) {
   const { style: s, w, h } = n
   const key = n.id.replace(/[^a-zA-Z0-9]/g, '')
   const defs: ReactNode[] = []
@@ -115,6 +120,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           <line x1={0} y1={h} x2={w} y2={h} stroke={css(s.border_color)} strokeWidth={bw} strokeDasharray={dash} strokeLinecap="round" />
         )}
       </g>
+      {n.node.page && <PageLines page={n.node.page} w={w} h={h} id={`pg${key}`} zoom={zoom} />}
       <NotationMarks n={n} ink={css(s.border_width > 0 ? s.border_color : s.text_color)} paper={fill === 'none' || s.fill_opacity === 0 ? css(sheetColor) : s.fill.type === 'solid' ? css(s.fill.color) : '#ffffff'} />
       {n.label && <rect x={n.label.x} y={n.label.y} width={n.label.w} height={n.label.h} fill="transparent" />}
 
@@ -203,6 +209,14 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           fill={css(s.text_color)}
           opacity={0.35}
         />
+      )}
+
+      {ink && ink.strokes.length > 0 && (
+        <g className="node-ink" transform={`translate(${w / 2},${h / 2})`} pointerEvents="none">
+          {ink.strokes.map((st) => (
+            <StrokeView key={st.id} stroke={st} dx={st.origin.x} dy={st.origin.y} faded={ink.faded.has(st.id)} selected={false} zoom={zoom} />
+          ))}
+        </g>
       )}
 
       {showText &&
@@ -439,4 +453,42 @@ function BadgeGlyph({ badge, x, y, size, neutral }: { badge: Badge; x: number; y
     case 'tags':
       return icon(ICON_PATHS.tag, badge.count)
   }
+}
+
+/**
+ * The printed lines of a page, drawn inside the shape: ruled with a margin,
+ * squared, dotted, or nothing. Light enough to write over, and thinner than
+ * a pixel never.
+ */
+export function PageLines({ page, w, h, id, zoom }: { page: Page; w: number; h: number; id: string; zoom: number }) {
+  const s = page.spacing
+  // Lines closer than 3 px on screen would be a grey haze: left out when zoomed far out.
+  if (page.lines === 'blank' || s * zoom < 3) return null
+  const line = Math.max(0.6, 1 / zoom)
+  const color = '#a9c4e2'
+  const top = page.lines === 'ruled' ? s * 2 : 0
+  return (
+    <g pointerEvents="none" className="page-lines">
+      <defs>
+        <clipPath id={`${id}c`}>
+          <rect x={0} y={top} width={w} height={Math.max(0, h - top)} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${id}c)`}>
+        {page.lines === 'ruled' &&
+          Array.from({ length: Math.max(0, Math.floor((h - top) / s)) }, (_, i) => <line key={i} x1={0} x2={w} y1={top + (i + 1) * s} y2={top + (i + 1) * s} stroke={color} strokeWidth={line} />)}
+        {page.lines === 'squared' && (
+          <>
+            {Array.from({ length: Math.floor(w / s) }, (_, i) => <line key={`v${i}`} x1={(i + 1) * s} x2={(i + 1) * s} y1={0} y2={h} stroke={color} strokeWidth={line * 0.8} opacity={0.7} />)}
+            {Array.from({ length: Math.floor(h / s) }, (_, i) => <line key={`h${i}`} x1={0} x2={w} y1={(i + 1) * s} y2={(i + 1) * s} stroke={color} strokeWidth={line * 0.8} opacity={0.7} />)}
+          </>
+        )}
+        {page.lines === 'dotted' &&
+          Array.from({ length: Math.floor(h / s) }, (_, j) =>
+            Array.from({ length: Math.floor(w / s) }, (_, i) => <circle key={`${i}-${j}`} cx={(i + 1) * s} cy={(j + 1) * s} r={Math.max(0.8, 1.1 / zoom)} fill={color} />),
+          )}
+      </g>
+      {page.lines === 'ruled' && <line x1={s * 2.5} x2={s * 2.5} y1={0} y2={h} stroke="#eba9a9" strokeWidth={line} />}
+    </g>
+  )
 }

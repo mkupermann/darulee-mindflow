@@ -276,7 +276,8 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { 
     // Diagram elements keep their size; the text adapts.
     const gap = 6
     const { w: lw, h: lh } = content
-    if (isTitledContainer(node.kind)) {
+    if (isTitledContainer(node.kind) || node.page) {
+      // A container's or a page's title sits in its top-left corner.
       label = { x: 4, y: 2, w: lw, h: lh }
     } else if (style.label_position !== 'inside') {
       const pos = {
@@ -289,8 +290,11 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { 
     }
     return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w: fixed.x, h: fixed.y, dy: 0, label, image, table }
   }
-  const w = Math.ceil(Math.max(shape.w, style.min_width))
-  return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h: Math.ceil(shape.h), dy: shape.dy, label, image, table }
+  // Handwriting lies around the centre; the topic grows until it all fits inside.
+  const ink = inkReach(node)
+  const w = Math.ceil(Math.max(shape.w, style.min_width, ink ? 2 * ink.x + 2 * style.padding_x : 0))
+  const h = Math.ceil(Math.max(shape.h, ink ? 2 * ink.y + 2 * style.padding_y : 0))
+  return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w, h, dy: shape.dy, label, image, table }
 }
 
 /** Topics whose size can be set by hand: diagram elements, and topics that carry a picture or a file. A table sizes its topic itself. */
@@ -309,7 +313,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     children: [],
     text,
     position: { x: 0, y: 0 },
-    collapsed: false, pinned: false, kind: null, size: null, note_ref: null, study: false, cards: [], reviews: {},
+    collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, study: false, cards: [], reviews: {},
     task: null,
     people: [], owners: [],
     links: [],
@@ -488,4 +492,19 @@ export function topmost(sheet: Sheet, ids: Iterable<string>): string[] {
     }
     return true
   })
+}
+
+/** How far the handwriting of a topic reaches from its centre, in each direction, or null without any. */
+export function inkReach(node: Pick<Node, 'ink'>): { x: number; y: number } | null {
+  if (!node.ink.length) return null
+  let x = 0
+  let y = 0
+  for (const s of node.ink) {
+    const m = s.width / 2 + 1
+    for (let i = 0; i + 2 < s.points.length; i += 3) {
+      x = Math.max(x, Math.abs(s.origin.x + s.points[i]) + m)
+      y = Math.max(y, Math.abs(s.origin.y + s.points[i + 1]) + m)
+    }
+  }
+  return { x, y }
 }

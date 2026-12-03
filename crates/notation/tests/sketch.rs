@@ -187,19 +187,77 @@ fn an_arrowhead_drawn_as_its_own_stroke_sets_the_direction() {
 }
 
 #[test]
-fn writing_inside_a_box_stays_and_the_topic_gets_no_placeholder() {
+fn writing_inside_a_box_becomes_the_topics_handwriting() {
     let a = stroke(&rect(0.0, 0.0, 200.0, 90.0));
     // "Ok" written inside: an o (a small closed loop) and a k.
     let o = stroke(&ellipse(60.0, 45.0, 12.0, 14.0));
     let k = stroke(&along((90.0, 30.0), (90.0, 60.0), 8));
+    let k_origin = k.origin;
     let (doc, sheet, ids) = sheet_with(SheetKind::Mindmap, vec![a, o, k]);
     let plan = sketch_to_structure(doc.sheet(sheet).unwrap(), &ids, &names()).unwrap();
-    assert_eq!((plan.topics, plan.connections, plan.kept), (1, 0, 2));
+    assert_eq!((plan.topics, plan.connections, plan.kept), (1, 0, 0));
     let mut editor = Editor::new(doc);
     editor.execute(plan.command).unwrap();
     let s = editor.document().sheet(sheet).unwrap();
-    assert_eq!(s.nodes.values().next().unwrap().text, "");
-    assert_eq!(s.strokes.len(), 2);
+    let topic = s.nodes.values().next().unwrap();
+    assert_eq!(topic.text, "", "no placeholder over the writing");
+    assert_eq!(s.strokes.len(), 0, "the writing left the sheet");
+    assert_eq!(topic.ink.len(), 2, "and sits on the topic");
+    // Relative to the topic's centre, so it stays where it was written.
+    let k_ink = topic.ink.iter().find(|i| i.points.len() == 8 * 3).unwrap();
+    assert!((topic.position.x + k_ink.origin.x - k_origin.x).abs() < 1e-9);
+    assert!((topic.position.y + k_ink.origin.y - k_origin.y).abs() < 1e-9);
+}
+
+/// Holding the pen at the end of a stroke straightens it.
+#[test]
+fn a_held_stroke_becomes_a_clean_line_or_shape() {
+    use mindmap_notation::sketch::straighten;
+    let flat = |pts: &[(f64, f64)]| -> Vec<f64> {
+        pts.iter()
+            .enumerate()
+            .flat_map(|(i, (x, y))| {
+                [
+                    *x,
+                    *y + ((i as f64) * 1.3).sin() * 1.5,
+                    0.4 + (i % 3) as f64 * 0.1,
+                ]
+            })
+            .collect()
+    };
+    // A wobbly line becomes exactly straight, from start to end.
+    let line = straighten(&flat(&along((0.0, 0.0), (200.0, 20.0), 30))).unwrap();
+    let n = line.len() / 3;
+    for i in 0..n {
+        let (x, y) = (line[i * 3], line[i * 3 + 1]);
+        let t = x / 200.0;
+        assert!((y - (t * 20.0)).abs() < 2.0, "point {i} off the line");
+        assert!(
+            (line[i * 3 + 2] - line[2]).abs() < 1e-12,
+            "one pressure throughout"
+        );
+    }
+    // A wobbly rectangle becomes an axis-parallel one: every point on its border.
+    let r = straighten(&flat(&rect(10.0, 10.0, 160.0, 80.0))).unwrap();
+    let (x0, x1) = (
+        r.iter().step_by(3).cloned().fold(f64::MAX, f64::min),
+        r.iter().step_by(3).cloned().fold(f64::MIN, f64::max),
+    );
+    for c in r.chunks(3) {
+        let on_side = (c[0] - x0).abs() < 1e-6 || (c[0] - x1).abs() < 1e-6;
+        let on_top_bottom = r
+            .chunks(3)
+            .any(|d| (d[1] - c[1]).abs() < 1e-6 && (d[0] - c[0]).abs() > 1.0);
+        assert!(on_side || on_top_bottom);
+    }
+    // An ellipse stays an ellipse; a scribble and a curve are left alone.
+    assert!(straighten(&flat(&ellipse(0.0, 0.0, 60.0, 30.0))).is_some());
+    let curve: Vec<(f64, f64)> = (0..40)
+        .map(|i| (i as f64 * 5.0, (i as f64 / 6.0).sin() * 60.0))
+        .collect();
+    assert_eq!(straighten(&flat(&curve)), None);
+    assert_eq!(straighten(&[1.0, 1.0, 0.5]), None);
+    assert_eq!(straighten(&[f64::NAN, 0.0, 0.5, 1.0, 1.0, 0.5]), None);
 }
 
 #[test]

@@ -3,6 +3,7 @@
 
 import type { Pen } from '../canvas/Canvas'
 import type { StrokeTool } from '../generated/StrokeTool'
+import { STABILIZERS, type Stabilizer } from './ink'
 import { LOOKS, TOOLS } from './strokes'
 
 export type DrawTool = StrokeTool | 'eraser' | 'select'
@@ -24,6 +25,12 @@ export interface DrawState {
   eraser: Eraser
   /** Colours chosen outside the palette, newest first. */
   recent: string[]
+  /** How much the hand is calmed while writing. */
+  stabilizer: Stabilizer
+  /** Writing that starts on a topic belongs to the topic and moves with it. */
+  intoTopics: boolean
+  /** Resting the pen at the end of a stroke makes it a straight line or a clean shape. */
+  holdShapes: boolean
 }
 
 const KEY = 'draw'
@@ -32,7 +39,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 export function defaultDraw(): DrawState {
   const pens = {} as Record<StrokeTool, Pen>
   for (const tool of TOOLS) pens[tool] = { tool, color: LOOKS[tool].color, width: LOOKS[tool].width, opacity: 1 }
-  return { tool: 'pen', pens, eraser: { size: 16, whole: false }, recent: [] }
+  return { tool: 'pen', pens, eraser: { size: 16, whole: false }, recent: [], stabilizer: 'light', intoTopics: true, holdShapes: true }
 }
 
 /** What was stored, as far as it is valid; anything else falls back to the defaults. */
@@ -51,6 +58,9 @@ export function parseDraw(raw: string | null): DrawState {
     }
     if (saved.eraser && ERASER_SIZES.includes(saved.eraser.size)) state.eraser.size = saved.eraser.size
     if (saved.eraser && typeof saved.eraser.whole === 'boolean') state.eraser.whole = saved.eraser.whole
+    if (STABILIZERS.includes(saved.stabilizer as Stabilizer)) state.stabilizer = saved.stabilizer as Stabilizer
+    if (typeof saved.intoTopics === 'boolean') state.intoTopics = saved.intoTopics
+    if (typeof saved.holdShapes === 'boolean') state.holdShapes = saved.holdShapes
     if (Array.isArray(saved.recent)) state.recent = saved.recent.filter((c) => typeof c === 'string' && HEX.test(c)).slice(0, 6)
   } catch {
     // Unreadable settings: start with the defaults.

@@ -302,6 +302,18 @@ pub enum Command {
         edge: EdgeId,
         kind: Option<String>,
     },
+    /// Replaces the handwriting of a topic (origins relative to its centre).
+    SetNodeInk {
+        sheet: SheetId,
+        node: NodeId,
+        ink: Vec<Stroke>,
+    },
+    /// Makes a topic a page to write on, changes its lines, or (`None`) makes it an ordinary topic.
+    SetPage {
+        sheet: SheetId,
+        node: NodeId,
+        page: Option<crate::model::Page>,
+    },
     /// Fixed outer size (both at least 1), or `None` to size by content.
     SetNodeSize {
         sheet: SheetId,
@@ -537,6 +549,8 @@ impl Command {
             | SetReview { sheet, .. }
             | SetEdgeKind { sheet, .. }
             | SetNodeSize { sheet, .. }
+            | SetNodeInk { sheet, .. }
+            | SetPage { sheet, .. }
             | SetEdgeEnds { sheet, .. }
             | SetNote { sheet, .. }
             | SetTable { sheet, .. }
@@ -1189,6 +1203,26 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 kind: std::mem::replace(&mut e.kind, kind),
             })
         }
+        SetNodeInk { node, ink, .. } => {
+            validate_ink(&ink)?;
+            let n = node_mut(sheet, node)?;
+            Ok(SetNodeInk {
+                sheet: sheet_id,
+                node,
+                ink: std::mem::replace(&mut n.ink, ink),
+            })
+        }
+        SetPage { node, page, .. } => {
+            if page.is_some_and(|p| !p.is_valid()) {
+                return Err(CommandError::InvalidValue("page spacing"));
+            }
+            let n = node_mut(sheet, node)?;
+            Ok(SetPage {
+                sheet: sheet_id,
+                node,
+                page: std::mem::replace(&mut n.page, page),
+            })
+        }
         SetNodeSize { node, size, .. } => {
             if let Some(s) = size
                 && !(s.x.is_finite() && s.y.is_finite() && s.x >= 1.0 && s.y >= 1.0)
@@ -1677,11 +1711,35 @@ fn validate_node_content(node: &Node, refs: &Refs) -> CommandResult<()> {
             return Err(CommandError::LinkExists(l.id));
         }
     }
+    validate_ink(&node.ink)?;
+    if node.page.is_some_and(|p| !p.is_valid()) {
+        return Err(CommandError::InvalidValue("page spacing"));
+    }
     let mut attachments = BTreeSet::new();
     for a in &node.attachments {
         validate_attachment(a)?;
         if !attachments.insert(a.id) {
             return Err(CommandError::AttachmentExists(a.id));
+        }
+    }
+    Ok(())
+}
+
+/// Handwriting of a topic: valid strokes, unique ids, on no layer, not too many.
+fn validate_ink(ink: &[Stroke]) -> CommandResult<()> {
+    if ink.len() > crate::model::Page::MAX_INK {
+        return Err(CommandError::InvalidValue("too many strokes on one topic"));
+    }
+    let mut ids = BTreeSet::new();
+    for s in ink {
+        s.validate().map_err(CommandError::InvalidValue)?;
+        if s.layer.is_some() {
+            return Err(CommandError::InvalidValue(
+                "handwriting on a topic has no layer",
+            ));
+        }
+        if !ids.insert(s.id) {
+            return Err(CommandError::StrokeExists(s.id));
         }
     }
     Ok(())

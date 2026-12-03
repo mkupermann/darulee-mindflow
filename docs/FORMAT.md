@@ -142,6 +142,13 @@ Blätter haben `strokes`: eine Liste in Zeichenreihenfolge (spätere liegen oben
 - `color`: konkrete Farbe (`#rrggbb` oder `#rrggbbaa`), `width` über 0 bis 500, `opacity` 0 bis 1.
 - `points`: flache Dreiergruppen `dx, dy, Druck`, Versatz zu `origin` in Blatteinheiten, Druck 0 bis 1. Mindestens ein Punkt, höchstens 20 000. Verschieben ändert nur `origin`.
 
+## Handschrift am Thema und Seiten
+
+Jedes Thema hat `ink` (Liste von Strichen wie oben, Standard leer) und `page` (Standard `null`). Beide Felder dürfen in älteren Dateien fehlen; eine neue Formatversion war nicht nötig.
+
+- `ink`: Striche, deren `origin` relativ zum Mittelpunkt des Themas (`position`) liegt; so wandert die Schrift mit dem Thema. `layer` ist immer `null`. Höchstens 5 000 Striche je Thema, Kennungen innerhalb des Themas eindeutig.
+- `page`: `{ "lines": "ruled" | "squared" | "dotted" | "blank", "spacing": 32 }`. Ein Thema mit `page` ist eine Seite zum Schreiben (feste Größe, A4 hoch = 595 × 842 Einheiten beim Einfügen). `spacing` ist der Linien- bzw. Kästchenabstand, 4 bis 200.
+
 ## Ebenen
 
 Blätter haben `layers`: die Ebenen von unten nach oben. Fehlt das Feld oder ist es leer, hat das Blatt die zwei Ebenen, mit denen jedes Blatt beginnt: den Inhalt unten und eine Zeichenebene darüber. Gespeichert wird die Liste erst, wenn der Nutzer sie ändert. Eine neue Formatversion war dafür nicht nötig.

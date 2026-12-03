@@ -617,3 +617,22 @@ fn exports_a_presentation_with_the_map_as_picture() {
     // Drawn at twice the size.
     assert_eq!(u32::from_be_bytes(pic[16..20].try_into().unwrap()), 600);
 }
+
+/// Straightening a held stroke is a question to the core that changes nothing.
+#[test]
+fn straightening_answers_without_changing_the_document() {
+    let mut s = session();
+    let before = s.state().document;
+    let wobbly: Vec<f64> = (0..20)
+        .flat_map(|i| [f64::from(i) * 10.0, f64::from(i % 2) * 2.0, 0.5])
+        .collect();
+    let r = mindmap_session::dispatch(&mut s, "straighten", json!({ "points": wobbly })).unwrap();
+    let pts = r["points"].as_array().unwrap();
+    assert!(pts.len() >= 6);
+    let curve: Vec<f64> = (0..30)
+        .flat_map(|i| [f64::from(i) * 5.0, (f64::from(i) / 4.0).sin() * 50.0, 0.5])
+        .collect();
+    let r = mindmap_session::dispatch(&mut s, "straighten", json!({ "points": curve })).unwrap();
+    assert!(r["points"].is_null());
+    assert_eq!(s.state().document, before);
+}

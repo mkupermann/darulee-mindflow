@@ -1,5 +1,6 @@
 // The bar of drawing tools shown above the canvas while drawing.
 
+import { STABILIZERS } from './ink'
 import { useMemo } from 'react'
 import type { Stroke } from '../generated/Stroke'
 import type { StrokeTool } from '../generated/StrokeTool'
@@ -35,6 +36,11 @@ interface Props {
   onDeleteSelection: () => void
   /** Turns the selected strokes (or, without a selection, all open strokes) into topics and connections. */
   onStructure: () => void
+  /** Puts a page to write on into the view. */
+  onPage: () => void
+  /** The zoom writing window is open; toggles it. */
+  zoomOpen: boolean
+  onToggleZoom: () => void
   layersOpen: boolean
   onToggleLayers: () => void
   /** Name of the layer new strokes go to. */
@@ -42,7 +48,7 @@ interface Props {
   t: (key: MessageKey) => string
 }
 
-export function DrawBar({ state, onChange, onClose, selection, onStyle, onDeleteSelection, onStructure, layersOpen, onToggleLayers, layerName, t }: Props) {
+export function DrawBar({ state, onChange, onClose, selection, onStyle, onDeleteSelection, onStructure, onPage, zoomOpen, onToggleZoom, layersOpen, onToggleLayers, layerName, t }: Props) {
   const selecting = state.tool === 'select'
   // With the selection tool the controls show and change the selected strokes.
   const first = selecting ? (selection[0] ?? null) : null
@@ -178,6 +184,29 @@ export function DrawBar({ state, onChange, onClose, selection, onStyle, onDelete
           <span className="draw-hint">{t(state.eraser.whole ? 'draw.eraser.wholeNote' : 'draw.eraser.note')}</span>
         </div>
       )}
+      <div className="draw-row draw-writing">
+        <button type="button" className="mini" title={t('page.insertHint')} onClick={onPage}>
+          ▭ {t('page.insert')}
+        </button>
+        <button type="button" className={`mini ${zoomOpen ? 'on' : ''}`} aria-pressed={zoomOpen} title={t('zoomWriter.hint')} onClick={onToggleZoom}>
+          🔍 {t('zoomWriter.title')}
+        </button>
+        <span className="draw-sep" />
+        <div className="draw-modes" role="group" aria-label={t('draw.stabilizer')} title={t('draw.stabilizerHint')}>
+          <span className="draw-label">{t('draw.stabilizer')}</span>
+          {STABILIZERS.map((level) => (
+            <button key={level} type="button" className={`draw-mode ${state.stabilizer === level ? 'on' : ''}`} aria-pressed={state.stabilizer === level} onClick={() => onChange({ ...state, stabilizer: level })}>
+              {t(`draw.stabilizer.${level}`)}
+            </button>
+          ))}
+        </div>
+        <label className="draw-check" title={t('draw.intoTopicsHint')}>
+          <input type="checkbox" checked={state.intoTopics} onChange={(e) => onChange({ ...state, intoTopics: e.target.checked })} /> {t('draw.intoTopics')}
+        </label>
+        <label className="draw-check" title={t('draw.holdShapesHint')}>
+          <input type="checkbox" checked={state.holdShapes} onChange={(e) => onChange({ ...state, holdShapes: e.target.checked })} /> {t('draw.holdShapes')}
+        </label>
+      </div>
       <div className="draw-hint">
         {t('draw.onLayer')}: <strong>{layerName}</strong> · {t('draw.hint')}
       </div>

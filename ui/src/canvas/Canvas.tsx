@@ -11,6 +11,7 @@ import { cssFont, fontStack } from './fonts'
 import { ANCHORS, anchoredEdge, anchorPoint, attachPoints, boneX, center, dropTargetAt, fishBone, linePath, nearestAnchor, radialLine, routePath, segments, snapBox, taperedPath, type AnchorKind, type Guide } from './geometry'
 import { NodeView } from './NodeView'
 import { softBlur, strokeBase, StrokeDefs, StrokeLayer, strokeTransform, textureFilter } from './StrokeLayer'
+import { HOLD_DRIFT, HOLD_MS, OneEuro, predict, stabilizer, tiltOf, withTilt, writes, type Stabilizer } from '../draw/ink'
 import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simulatedPressure, strokeBounds, strokeOpacity } from '../draw/strokes'
 import type { Stroke } from '../generated/Stroke'
 import { editableStrokes, layersOf, strokesByLayer } from '../draw/layers'
@@ -120,6 +121,20 @@ interface Props {
   eraser?: { size: number; whole: boolean }
   /** Strokes drawn but not yet confirmed by the core. */
   pendingStrokes?: Stroke[]
+  /** How much the hand is calmed while drawing. */
+  stabilizer?: Stabilizer
+  /** Writing that starts on a topic goes to the topic (pages take every tool). */
+  intoTopics?: boolean
+  /** Resting the pen at the end of a stroke straightens it. */
+  holdShapes?: boolean
+  /** A stroke written on a topic: its points in sheet coordinates (origin + flat triples). */
+  onInk?: (node: string, path: { origin: Vec; points: number[] }) => void
+  /** Asks the core for the straight version of a held stroke (sheet coordinates). */
+  onStraighten?: (world: number[]) => Promise<number[] | null>
+  /** Handwriting written on topics but not yet confirmed by the core (origins relative to the topic). */
+  pendingInk?: { node: string; stroke: Stroke }[]
+  /** The part of a page the zoom writing window shows (sheet coordinates). */
+  zoomBox?: Rect | null
 }
 
 export interface Pen {
@@ -137,7 +152,26 @@ type Interaction =
   | { kind: 'drag'; start: Vec; pointer: number; ids: string[]; moving: Set<string>; active: boolean }
   | { kind: 'marquee'; start: Vec; pointer: number; additive: boolean; base: Selection }
   /** `world`: the path so far in sheet coordinates (flat triples x, y, pressure). */
-  | { kind: 'draw'; pointer: number; world: number[]; last: Vec; pressure: number; frame: number }
+  | {
+      kind: 'draw'
+      pointer: number
+      world: number[]
+      last: Vec
+      pressure: number
+      frame: number
+      /** The topic the writing goes to, or null for the sheet. */
+      target: string | null
+      /** Calms the hand (screen coordinates), or null. */
+      calm: { x: OneEuro; y: OneEuro } | null
+      /** Where the pen will be in a moment (preview only, sheet coordinates). */
+      ahead: number[]
+      /** Resting timer for straightening, where the rest began, and whether it happened. */
+      hold: number
+      holdAt: Vec
+      snapped: boolean
+      /** Length drawn on screen so far. */
+      length: number
+    }
   /** `last`: where the eraser was at the previous event (sheet coordinates). */
   | { kind: 'erase'; pointer: number; last: Vec }
   | { kind: 'stroke-drag'; pointer: number; start: Vec; ids: string[]; active: boolean }
@@ -145,6 +179,7 @@ type Interaction =
   | { kind: 'lasso'; pointer: number; points: Vec[]; base: string[]; frame: number }
 
 const DRAG_THRESHOLD = 4
+const NO_IDS: ReadonlySet<string> = new Set()
 const CULL_MARGIN_PX = 240
 /** From this many topics in view, pan and zoom move the finished drawing instead of re-drawing per event. */
 const HEAVY_VIEW = 600
@@ -372,10 +407,25 @@ export function Canvas(props: Props) {
         interaction.current = { kind: 'erase', pointer: e.pointerId, last: w }
         eraseAt(w, w)
       } else {
-        const it: Interaction = { kind: 'draw', pointer: e.pointerId, world: [], last: p, pressure: 0.45, frame: 0 }
+        const it: Extract<Interaction, { kind: 'draw' }> = {
+          kind: 'draw',
+          pointer: e.pointerId,
+          world: [],
+          last: p,
+          pressure: 0.45,
+          frame: 0,
+          target: writeTarget(p),
+          calm: stabilizer(props.stabilizer ?? 'light'),
+          ahead: [],
+          hold: 0,
+          holdAt: p,
+          snapped: false,
+          length: 0,
+        }
         interaction.current = it
         addPoint(it, e.nativeEvent)
         showPreview(it)
+        armHold(it, p)
       }
       return
     }
@@ -484,15 +534,52 @@ export function Canvas(props: Props) {
     ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
   }
 
+  /**
+   * The topic a stroke starting at screen point `p` is written on: a page
+   * takes every tool, an ordinary topic only the writing tools (marker and
+   * airbrush highlight on the sheet). Null when writing goes to the sheet.
+   */
+  const writeTarget = (p: Vec): string | null => {
+    const pen = props.draw
+    if (!props.intoTopics || !pen || typeof pen !== 'object' || contentOff) return null
+    for (let i = visible.length - 1; i >= 0; i--) {
+      const n = visible[i]
+      const r = screenRect(n)
+      if (p.x < r.x || p.y < r.y || p.x > r.x + r.w || p.y > r.y + r.h) continue
+      return n.node.page || writes(pen.tool) ? n.id : null
+    }
+    return null
+  }
+  /** (Re)starts the resting timer: a pen that rests at the end of a long enough stroke straightens it. */
+  const armHold = (it: Extract<Interaction, { kind: 'draw' }>, p: Vec) => {
+    clearTimeout(it.hold)
+    it.holdAt = p
+    if (!props.holdShapes || !props.onStraighten || it.snapped) return
+    it.hold = window.setTimeout(() => {
+      if (interaction.current !== it || it.snapped || it.length < 24) return
+      void props.onStraighten?.(it.world.slice()).then((pts) => {
+        if (!pts || interaction.current !== it) return
+        it.world = pts
+        it.snapped = true
+        showPreview(it)
+      })
+    }, HOLD_MS)
+  }
+
   /** Adds the position of a pointer event to the stroke being drawn. */
   const addPoint = (it: Extract<Interaction, { kind: 'draw' }>, ev: PointerEvent) => {
     const pen = props.draw
     if (!pen || typeof pen !== 'object') return
-    const s = local(ev)
+    if (it.snapped) return
+    const raw = local(ev)
+    // The stabilizer works on screen positions, so it calms the same at every zoom.
+    const s = it.calm ? { x: it.calm.x.filter(raw.x, ev.timeStamp), y: it.calm.y.filter(raw.y, ev.timeStamp) } : raw
     const dist = Math.hypot(s.x - it.last.x, s.y - it.last.y)
     if (it.world.length && dist < 0.5) return
     // Without a pressure signal the speed stands in for it: fast is light.
-    it.pressure = hasPressure(ev.pointerType, ev.pressure) ? Math.max(0.02, Math.min(1, ev.pressure)) : simulatedPressure(it.pressure, dist)
+    const pressure = hasPressure(ev.pointerType, ev.pressure) ? Math.max(0.02, Math.min(1, ev.pressure)) : simulatedPressure(it.pressure, dist)
+    it.pressure = withTilt(pen.tool, pressure, tiltOf(ev))
+    it.length += it.world.length ? dist : 0
     it.last = s
     const w = toWorld(vp, s)
     it.world.push(w.x, w.y, it.pressure)
@@ -503,7 +590,8 @@ export function Canvas(props: Props) {
     const el = previewRef.current
     if (!el || !pen || typeof pen !== 'object') return
     const base = strokeBase(vp)
-    const rel = it.world.slice()
+    // The look ahead closes the gap between the line and the tip; the stored stroke never has it.
+    const rel = it.snapped ? it.world.slice() : it.world.concat(it.ahead)
     for (let i = 0; i < rel.length; i += 3) {
       rel[i] -= base.x
       rel[i + 1] -= base.y
@@ -516,7 +604,7 @@ export function Canvas(props: Props) {
     const eraser = props.eraser ?? { size: 16, whole: false }
     const radius = eraser.size / 2 / vp.zoom
     if (eraser.whole) {
-      const hit = editable.filter((s) => !erasing.has(s.id) && (hitStroke(s, to, radius) || hitStroke(s, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, radius)))
+      const hit = erasable.filter((s) => !erasing.has(s.id) && (hitStroke(s, to, radius) || hitStroke(s, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, radius)))
       if (hit.length) setErasing((old) => new Set([...old, ...hit.map((s) => s.id)]))
       return
     }
@@ -524,7 +612,7 @@ export function Canvas(props: Props) {
     const path = from.x === to.x && from.y === to.y ? [to] : [from, to]
     const tolerance = 0.25 / vp.zoom
     let changed = false
-    for (const s of editable) {
+    for (const s of erasable) {
       const current = cutsRef.current.get(s.id) ?? [s]
       if (!current.length) continue
       let next: Stroke[] | null = null
@@ -579,6 +667,16 @@ export function Canvas(props: Props) {
       // The system reports more positions than it sends events; all of them shape the stroke.
       const events = e.nativeEvent.getCoalescedEvents?.() ?? []
       for (const ev of events.length ? events : [e.nativeEvent]) addPoint(it, ev)
+      // Where the pen goes next: the system's own guess where there is one (Chromium, WebView2), else the last step continued.
+      const guessed = e.nativeEvent.getPredictedEvents?.() ?? []
+      const last = guessed[guessed.length - 1]
+      if (last) {
+        const w = toWorld(vp, local(last))
+        it.ahead = [w.x, w.y, it.pressure]
+      } else {
+        it.ahead = predict(it.world, 14 / vp.zoom)
+      }
+      if (Math.hypot(p.x - it.holdAt.x, p.y - it.holdAt.y) > HOLD_DRIFT) armHold(it, p)
       if (!it.frame) {
         it.frame = requestAnimationFrame(() => {
           it.frame = 0
@@ -679,9 +777,14 @@ export function Canvas(props: Props) {
     interaction.current = null
     if (it.kind === 'draw') {
       cancelAnimationFrame(it.frame)
+      clearTimeout(it.hold)
       previewRef.current?.setAttribute('d', '')
       // Detail finer than a quarter of a screen pixel is not kept.
-      if (it.world.length && e.type !== 'pointercancel') props.onStroke?.(finishStroke(it.world, 0.25 / vp.zoom))
+      if (it.world.length && e.type !== 'pointercancel') {
+        const path = finishStroke(it.world, 0.25 / vp.zoom)
+        if (it.target && scene.nodes.has(it.target)) props.onInk?.(it.target, path)
+        else props.onStroke?.(path)
+      }
       return
     }
     if (it.kind === 'erase') {
@@ -978,10 +1081,31 @@ export function Canvas(props: Props) {
     setStrokeOffset(null)
     cutsRef.current = new Map()
     setCuts((old) => (old.size ? new Map() : old))
-  }, [sheet.strokes])
+  }, [sheet.strokes, sheet.nodes])
   const layers = useMemo(() => layersOf(sheet), [sheet])
   const byLayer = useMemo(() => strokesByLayer({ layers: sheet.layers, strokes }), [sheet.layers, strokes])
   const editable = useMemo(() => editableStrokes(sheet), [sheet])
+  /** Handwriting on topics as strokes in sheet coordinates, for the eraser; ids `ink:<topic>:<stroke>`. */
+  const erasable = (() => {
+    const content = layersOf(sheet).find((l) => l.content)
+    if (content && (!content.visible || content.locked)) return editable
+    const proxies: Stroke[] = []
+    for (const n of scene.order) {
+      if (n.hidden || !n.node.ink.length) continue
+      for (const s of n.node.ink) proxies.push({ ...s, id: `ink:${n.id}:${s.id}`, origin: { x: n.node.position.x + s.origin.x, y: n.node.position.y + s.origin.y } })
+    }
+    return proxies.length ? [...editable, ...proxies] : editable
+  })()
+  /** The handwriting of a topic as drawn: confirmed, waiting for the core, and what the eraser is doing to it. */
+  const inkFor = (n: SceneNode): { strokes: Stroke[]; faded: ReadonlySet<string> } | undefined => {
+    const own = n.node.ink
+    const pending = props.pendingInk?.length ? props.pendingInk.filter((p) => p.node === n.id && !own.some((s) => s.id === p.stroke.id)).map((p) => p.stroke) : []
+    if (!own.length && !pending.length) return undefined
+    const proxy = (s: Stroke) => `ink:${n.id}:${s.id}`
+    const strokes = cuts.size ? own.flatMap((s) => cuts.get(proxy(s))?.map((part) => ({ ...part, origin: s.origin })) ?? [s]) : own
+    const faded = erasing.size ? new Set(own.filter((s) => erasing.has(proxy(s))).map((s) => s.id)) : NO_IDS
+    return { strokes: pending.length ? [...strokes, ...pending] : strokes, faded }
+  }
   const contentLayer = layers.find((l) => l.content) ?? layers[0]
   /** Topics cannot be picked while their layer is hidden or locked. */
   const contentOff = !contentLayer.visible || contentLayer.locked
@@ -1182,6 +1306,7 @@ export function Canvas(props: Props) {
                 mastery={props.mastery?.[n.id]}
                 sheetColor={sheetColor}
                 glide={!props.forExport}
+                ink={inkFor(n)}
               />
             )
           })}
@@ -1211,6 +1336,11 @@ export function Canvas(props: Props) {
           )
         })}
         {strokeLayers('above')}
+        {props.zoomBox &&
+          (() => {
+            const tl = toScreen(vp, props.zoomBox)
+            return <rect className="zoom-box" x={tl.x} y={tl.y} width={props.zoomBox.w * vp.zoom} height={props.zoomBox.h * vp.zoom} rx={3} strokeWidth={1.5} />
+          })()}
         {pen &&
           (() => {
             const view = visibleWorld(vp, 200)
