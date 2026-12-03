@@ -7,15 +7,23 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { parseLocated, renderBlock } from '../knowledge/markdownRender'
 import type { MessageKey } from '../i18n'
 import { replaceLines, toggleCheck } from './editing'
+import { newId } from '../api'
+import { HandPad } from '../draw/HandPad'
+import { inkNoteOf, inkSvg, parseInkSvg } from '../draw/inkfile'
+import { loadDraw } from '../draw/pens'
+import type { Stroke } from '../generated/Stroke'
+import { vault } from './vault'
 
 interface Props {
   source: string
   onChange: (text: string) => void
   onLink: (url: string) => void
   t: (key: MessageKey) => string
+  /** Name of the note shown; handwriting embeds (`![[X.ink.svg]]`) are found relative to it. */
+  note?: string
 }
 
-export function EditablePreview({ source, onChange, onLink, t }: Props) {
+export function EditablePreview({ source, onChange, onLink, t, note }: Props) {
   /** The part being edited: its first line and how many lines it has now. */
   const [editing, setEditing] = useState<{ from: number; count: number } | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
@@ -87,6 +95,16 @@ export function EditablePreview({ source, onChange, onLink, t }: Props) {
       out.push(<div key="editing" className="md-block editing">{editor}</div>)
       shown = true
     }
+    const inkNote = note && b.block.kind === 'p' ? inkNoteOf(b.block.text, note) : null
+    if (inkNote) {
+      // The note's handwriting: written on right here, saved into its picture file.
+      out.push(
+        <div key={`${b.from}-${i}`} className="md-block md-ink">
+          <InkEmbed name={inkNote} t={t} />
+        </div>,
+      )
+      continue
+    }
     out.push(
       <div
         key={`${b.from}-${i}`}
@@ -112,5 +130,48 @@ export function EditablePreview({ source, onChange, onLink, t }: Props) {
         {located.length ? t('notes.continue') : t('notes.startWriting')}
       </button>
     </div>
+  )
+}
+
+/**
+ * The handwriting of a note file: loaded from `<name>.ink.svg`, written on
+ * in a pad, and saved back after every stroke (one file, also readable as a
+ * picture outside the app). Writes are queued so none overtakes another.
+ */
+function InkEmbed({ name, t }: { name: string; t: (key: MessageKey) => string }) {
+  const [ink, setInk] = useState<Stroke[] | null>(null)
+  const latest = useRef<Stroke[]>([])
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let live = true
+    vault
+      .readInk(name)
+      .then((svg) => {
+        if (!live) return
+        latest.current = parseInkSvg(svg)
+        setInk(latest.current)
+      })
+      .catch(() => live && setFailed(true))
+    return () => {
+      live = false
+    }
+  }, [name])
+  const save = (next: Stroke[]) => {
+    latest.current = next
+    setInk(next)
+    queue.current = queue.current.then(() => vault.writeInk(name, inkSvg(next))).catch(() => setFailed(true))
+  }
+  if (failed) return <p className="muted small">{t('handnote.fileFailed')}</p>
+  if (!ink) return <p className="muted small">…</p>
+  return (
+    <HandPad
+      strokes={ink}
+      onAdd={(s) => save([...latest.current, s])}
+      onErase={(ids) => save(latest.current.filter((s) => !ids.includes(s.id)))}
+      stabilizer={loadDraw().stabilizer}
+      newId={newId}
+      t={t}
+    />
   )
 }

@@ -8,6 +8,11 @@ fn links_are_found_and_retargeted() {
         wikilinks("a [[Ziel]] b [[Ordner/Plan|der Plan]] [[Ziel#Teil]] [[ ]] [[offen"),
         ["Ziel", "Ordner/Plan", "Ziel"]
     );
+    // Embedded files are no links to notes; an embedded note is.
+    assert_eq!(
+        wikilinks("![[Skizze.ink.svg]] ![[Bild.png]] ![[Notiz]] [[Version 1.2]]"),
+        ["Notiz", "Version 1.2"]
+    );
     assert_eq!(
         retarget_links(
             "[[Ziel]] [[ziel|so]] [[Ziel#Teil]] [[Zielgruppe]] [[A/Ziel]]",
@@ -185,4 +190,39 @@ fn topics_link_to_notes_and_maps_bundle_them() {
     );
     assert!(dispatch(&mut copy, "vault_list", json!(null)).unwrap()["path"].is_null());
     assert!(dispatch(&mut copy, "vault_read", json!({ "name": "x" })).is_err());
+}
+
+/// A handwritten note keeps its picture beside the note; names that would
+/// leave the folder and things that are no SVG are refused.
+#[test]
+fn handwriting_pictures_sit_beside_their_note() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Session::new_document("", "Blatt", "Projekt");
+    dispatch(&mut s, "vault_open", json!({ "path": dir.path() })).unwrap();
+    let r = dispatch(&mut s, "vault_ink_read", json!({ "name": "Ordner/Skizze" })).unwrap();
+    assert!(r["svg"].is_null(), "no picture yet");
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg"><path d="M0,0L1,1"/></svg>"#;
+    dispatch(
+        &mut s,
+        "vault_ink_write",
+        json!({ "name": "Ordner/Skizze", "content": svg }),
+    )
+    .unwrap();
+    assert!(dir.path().join("Ordner/Skizze.ink.svg").exists());
+    let r = dispatch(&mut s, "vault_ink_read", json!({ "name": "Ordner/Skizze" })).unwrap();
+    assert_eq!(r["svg"], svg);
+    // The picture is not a note of its own.
+    let list = dispatch(&mut s, "vault_list", json!(null)).unwrap();
+    assert_eq!(list["notes"].as_array().unwrap().len(), 0);
+    for (name, content) in [("../draussen", svg), ("Gut", "<html>nein</html>")] {
+        assert!(
+            dispatch(
+                &mut s,
+                "vault_ink_write",
+                json!({ "name": name, "content": content })
+            )
+            .is_err()
+        );
+    }
+    let _ = Vault::open(dir.path()).unwrap();
 }

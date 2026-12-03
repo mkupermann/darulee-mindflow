@@ -28,6 +28,9 @@ export const vault = {
   create: (name: string, content: string) => call<null>('vault_create', { name, content }),
   remove: (name: string) => call<null>('vault_delete', { name }),
   search: (query: string) => call<NoteHit[]>('vault_search', { query }),
+  /** The handwriting picture of a note (`<name>.ink.svg`), or null. */
+  readInk: async (name: string) => (await call<{ svg: string | null }>('vault_ink_read', { name })).svg,
+  writeInk: (name: string, svg: string) => call<null>('vault_ink_write', { name, content: svg }),
 }
 
 export const VAULT_KEY = 'vault.path'

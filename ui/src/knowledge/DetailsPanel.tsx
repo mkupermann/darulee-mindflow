@@ -18,6 +18,9 @@ import type { TaskStatus } from '../generated/TaskStatus'
 import { t } from '../i18n'
 import { findNode, formatBytes, initials, nodeIn, personColor, type KnowledgeCtx, responsibleFor } from './context'
 import { Markdown } from './Markdown'
+import { HandPad } from '../draw/HandPad'
+import { loadDraw } from '../draw/pens'
+import type { Stroke } from '../generated/Stroke'
 import { normalize } from './query'
 
 const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
@@ -318,6 +321,8 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
           </>
         )}
       </section>
+
+      <TopicHandNote ctx={ctx} node={node} />
 
       <section data-section="tags">
         <h3>{t('details.tags')}</h3>
@@ -742,5 +747,50 @@ function NoteFilePreview({ name, onLink }: { name: string; onLink: (url: string)
     <div className="note-view">
       <Markdown source={state.text.length > 1500 ? `${state.text.slice(0, 1500)} …` : state.text} onLink={onLink} />
     </div>
+  )
+}
+
+/**
+ * The handwritten note of a topic: a ruled pad in the details, next to the
+ * typed note. Strokes are kept locally until the core has them, so quick
+ * writing never loses a stroke.
+ */
+function TopicHandNote({ ctx, node }: { ctx: KnowledgeCtx; node: Node }) {
+  const [open, setOpen] = useState(false)
+  const [ink, setInk] = useState<Stroke[]>(node.note_ink)
+  const latest = useRef(node.note_ink)
+  useEffect(() => {
+    latest.current = node.note_ink
+    // The core's state replaces the local one once it arrives.
+    // oxlint-disable-next-line react/set-state-in-effect
+    setInk(node.note_ink)
+  }, [node.note_ink])
+  const save = (next: Stroke[]) => {
+    latest.current = next
+    setInk(next)
+    void ctx.exec({ type: 'set_note_ink', sheet: ctx.sheet.id, node: node.id, ink: next })
+  }
+  const shown = open || ink.length > 0
+  return (
+    <section data-section="handnote">
+      <header>
+        <h3>{t('handnote.title')}</h3>
+        {!shown && (
+          <button className="mini" onClick={() => setOpen(true)} title={t('handnote.startHint')}>
+            ✍ {t('handnote.start')}
+          </button>
+        )}
+      </header>
+      {shown && (
+        <HandPad
+          strokes={ink}
+          onAdd={(s) => save([...latest.current, s])}
+          onErase={(ids) => save(latest.current.filter((s) => !ids.includes(s.id)))}
+          stabilizer={loadDraw().stabilizer}
+          newId={newId}
+          t={t}
+        />
+      )}
+    </section>
   )
 }

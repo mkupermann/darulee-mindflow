@@ -481,6 +481,10 @@ pub struct Node {
     /// Present when the topic is a page to write on (ruled, squared, ...).
     #[serde(default)]
     pub page: Option<Page>,
+    /// A handwritten note, the counterpart of `note` written with a pen.
+    /// Coordinates are those of a note pad [`Page::NOTE_WIDTH`] units wide.
+    #[serde(default)]
+    pub note_ink: Vec<Stroke>,
 }
 
 /// The lines printed on a page.
@@ -510,8 +514,47 @@ impl Page {
     /// Most strokes one topic may carry.
     pub const MAX_INK: usize = 5000;
 
+    /// Width of the pad a handwritten note is written on, in its own units.
+    pub const NOTE_WIDTH: f64 = 600.0;
+    /// Size of a new page: A4 upright, one unit per point.
+    pub const A4: Point = Point { x: 595.0, y: 842.0 };
+
     pub fn is_valid(&self) -> bool {
         self.spacing.is_finite() && (Self::MIN_SPACING..=Self::MAX_SPACING).contains(&self.spacing)
+    }
+
+    /// The usual distance between lines for a kind of page.
+    pub fn standard(lines: PageLines) -> Self {
+        Page {
+            lines,
+            spacing: if lines == PageLines::Ruled {
+                32.0
+            } else {
+                24.0
+            },
+        }
+    }
+
+    /// A new page to write on, centred on `position`: white paper with a soft shadow.
+    pub fn node(id: NodeId, position: Point, lines: PageLines) -> Node {
+        let mut n = Node::new(id, None, "", position);
+        n.size = Some(Self::A4);
+        n.page = Some(Self::standard(lines));
+        n.style = Style {
+            shape: Some(crate::style::ShapeKind::Rectangle),
+            fill: Some(crate::style::Fill::Solid {
+                color: Color::hex("#ffffffff"),
+            }),
+            fill_opacity: Some(1.0),
+            border_color: Some(Color::hex("#d9d5cbff")),
+            border_width: Some(1.0),
+            border_radius: Some(2.0),
+            shadow: Some(true),
+            font_size: Some(11.0),
+            text_color: Some(Color::hex("#8a8a8aff")),
+            ..Style::default()
+        };
+        n
     }
 }
 
@@ -549,6 +592,7 @@ impl Node {
             style: Style::default(),
             ink: Vec::new(),
             page: None,
+            note_ink: Vec::new(),
         }
     }
 }

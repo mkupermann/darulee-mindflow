@@ -409,7 +409,7 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
               />
             )}
             <div className="note-read" ref={readRef} hidden={layout.mode === 'text'}>
-              <EditablePreview source={draft} onChange={(text) => edit(text, 0)} onLink={follow} t={t} />
+              <EditablePreview source={draft} onChange={(text) => edit(text, 0)} onLink={follow} t={t} note={note.name} />
               {missing.length > 0 && (
                 <p className="muted small">
                   {t('notes.missing')} {missing.map((m) => `[[${m}]]`).join(', ')}

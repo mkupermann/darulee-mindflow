@@ -4384,3 +4384,54 @@ button.layer-name {
   stroke-opacity: 0.7;
   pointer-events: none;
 }
+
+/* Note pad for handwritten notes (topic details and note files). */
+.hand-pad {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.hand-pad-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.hand-pad-pen {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--panel);
+  cursor: pointer;
+}
+.hand-pad-pen span {
+  display: block;
+  width: 100%;
+  border-radius: 2px;
+}
+.hand-pad-pen.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--accent-soft, rgba(26, 115, 232, 0.18));
+}
+.hand-pad-paper {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #ffffff;
+  cursor: crosshair;
+  touch-action: none;
+}
+.hand-pad-paper.erasing {
+  cursor: cell;
+}
+.hand-pad-paper svg {
+  display: block;
+}
+.md-ink {
+  cursor: default;
+}

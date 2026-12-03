@@ -835,6 +835,25 @@ pub fn now_utc() -> String {
     )
 }
 
+/// A page to write on, placed by the UI.
+#[derive(Deserialize)]
+struct PageParams {
+    sheet: SheetId,
+    node: NodeId,
+    position: Point,
+    #[serde(default)]
+    lines: mindmap_core::PageLines,
+}
+
+/// A handwritten note for a topic: a new sheet with a page, linked from the topic.
+#[derive(Deserialize)]
+struct HandNoteParams {
+    sheet: SheetId,
+    node: NodeId,
+    #[serde(default)]
+    locale: String,
+}
+
 /// Strokes of a sheet turned into topics and connections.
 #[derive(Deserialize)]
 struct SketchParams {
@@ -1170,6 +1189,17 @@ fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Val
             session.need_vault()?.delete(&p.name).map_err(fail)?;
             Ok(Value::Null)
         }
+        "vault_ink_read" => {
+            let svg = session.need_vault()?.read_ink(&p.name).map_err(fail)?;
+            Ok(serde_json::json!({ "svg": svg }))
+        }
+        "vault_ink_write" => {
+            session
+                .need_vault()?
+                .write_ink(&p.name, &p.content)
+                .map_err(fail)?;
+            Ok(Value::Null)
+        }
         "vault_search" => {
             Ok(serde_json::to_value(session.need_vault()?.search(&p.query)).expect("serializes"))
         }
@@ -1347,7 +1377,8 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             project_call(session, method, p)
         }
         "vault_open" | "vault_close" | "vault_list" | "vault_read" | "vault_write"
-        | "vault_create" | "vault_delete" | "vault_search" => {
+        | "vault_create" | "vault_delete" | "vault_search" | "vault_ink_read"
+        | "vault_ink_write" => {
             let p: VaultParams = if p.is_null() {
                 VaultParams::default()
             } else {
@@ -1459,6 +1490,81 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 .execute(Command::RestoreDocument {
                     document: Box::new(document),
                 })
+                .map_err(|e| ApiError::new("command_rejected", e))?;
+        }
+        "add_page" => {
+            let p: PageParams = params(p)?;
+            let sheet = session
+                .document()
+                .sheet(p.sheet)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+            let index = sheet.roots.len();
+            let page = mindmap_core::Page::node(p.node, p.position, p.lines);
+            session
+                .editor
+                .execute(Command::InsertSubtree {
+                    sheet: p.sheet,
+                    index,
+                    nodes: vec![page],
+                    edges: Vec::new(),
+                })
+                .map_err(|e| ApiError::new("command_rejected", e))?;
+        }
+        "handwritten_note" => {
+            let p: HandNoteParams = params(p)?;
+            let doc = session.document();
+            let index = doc
+                .sheet_index(p.sheet)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+            let topic = doc.sheets[index]
+                .nodes
+                .get(&p.node)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown topic"))?;
+            let title = topic.text.lines().next().unwrap_or("").trim().to_string();
+            let word = if p.locale.starts_with("de") {
+                "Notiz"
+            } else {
+                "Note"
+            };
+            let name = if title.is_empty() {
+                word.to_string()
+            } else {
+                format!("{word}: {title}")
+            };
+            let mut made = mindmap_core::Sheet::new(
+                mindmap_core::SheetId::new(),
+                name,
+                mindmap_core::SheetKind::Mindmap,
+            );
+            let page = mindmap_core::Page::node(
+                NodeId::new(),
+                Point::new(0.0, 0.0),
+                mindmap_core::PageLines::Ruled,
+            );
+            made.roots.push(page.id);
+            made.nodes.insert(page.id, page);
+            let link = mindmap_core::Link {
+                id: mindmap_core::LinkId::new(),
+                target: mindmap_core::LinkTarget::Sheet { sheet: made.id },
+                title: String::new(),
+            };
+            let cmd = Command::Batch {
+                commands: vec![
+                    Command::AddSheet {
+                        sheet: made,
+                        index: index + 1,
+                    },
+                    Command::AddLink {
+                        sheet: p.sheet,
+                        node: p.node,
+                        index: topic.links.len(),
+                        link,
+                    },
+                ],
+            };
+            session
+                .editor
+                .execute(cmd)
                 .map_err(|e| ApiError::new("command_rejected", e))?;
         }
         "sketch_to_structure" => {

@@ -636,3 +636,36 @@ fn straightening_answers_without_changing_the_document() {
     assert!(r["points"].is_null());
     assert_eq!(s.state().document, before);
 }
+
+/// A page is placed by the core; a handwritten note is a new sheet with a page,
+/// linked from the topic; one undo removes it again.
+#[test]
+fn pages_and_handwritten_notes() {
+    let mut s = session();
+    let st = s.state();
+    let sheet = st.document.sheets[0].id;
+    let root = st.document.sheets[0].roots[0];
+    let page = NodeId::new();
+    let st = dispatch(&mut s, "add_page", json!({ "sheet": sheet, "node": page, "position": Point::new(600.0, 0.0), "lines": "dotted" })).unwrap();
+    let made = &st.document.sheets[0].nodes[&page];
+    assert_eq!(made.page.unwrap().lines, mindmap_core::PageLines::Dotted);
+    assert_eq!(made.position, Point::new(600.0, 0.0));
+
+    let before = s.state().document;
+    let st = dispatch(
+        &mut s,
+        "handwritten_note",
+        json!({ "sheet": sheet, "node": root, "locale": "de" }),
+    )
+    .unwrap();
+    assert_eq!(st.document.sheets.len(), 2);
+    let note = &st.document.sheets[1];
+    assert_eq!(note.name, "Notiz: Zentrales Thema");
+    assert_eq!(note.nodes.values().filter(|n| n.page.is_some()).count(), 1);
+    assert!(matches!(
+        st.document.sheets[0].nodes[&root].links.last().map(|l| &l.target),
+        Some(mindmap_core::LinkTarget::Sheet { sheet }) if *sheet == note.id
+    ));
+    let st = dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert_eq!(st.document, before);
+}

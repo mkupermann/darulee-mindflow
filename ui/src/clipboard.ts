@@ -141,7 +141,7 @@ export function outlineToClip(items: OutlineItem[], newId: () => string): Clip |
     pinned: false,
     kind: null,
     size: null,
-    note_ref: null, ink: [], page: null,
+    note_ref: null, ink: [], page: null, note_ink: [],
     study: false,
     cards: [],
     reviews: {},

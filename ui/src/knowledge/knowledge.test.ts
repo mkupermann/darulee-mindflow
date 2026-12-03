@@ -8,7 +8,7 @@ import { matches, normalize, parseQuery, search, withAncestors } from './query'
 import { responsibleFor } from './context'
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
-  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, study: false, cards: [], reviews: {}, task: null, people: [], owners: [], links: [],
+  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, people: [], owners: [], links: [],
   attachments: [], spans: [], note: '', table: null, tags: [], template: null, style: {}, ...extra,
 })
 

@@ -4,7 +4,7 @@ import type { Sheet } from './generated/Sheet'
 import { reparentOnly } from './ops'
 
 const node = (id: string, parent: string | null, children: string[], x: number, y: number) => ({
-  id, parent, children, text: id, position: { x, y }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, study: false, cards: [], reviews: {}, task: null, people: [], owners: [], links: [], attachments: [],
+  id, parent, children, text: id, position: { x, y }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, people: [], owners: [], links: [], attachments: [],
   spans: [], note: '', table: null, tags: [], template: null, style: {},
 })
 

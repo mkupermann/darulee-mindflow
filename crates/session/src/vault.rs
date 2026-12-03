@@ -61,10 +61,13 @@ fn skipped(name: &str) -> bool {
 }
 
 /// Targets of the `[[links]]` in `text`: the name without alias and heading.
+/// An embedded file (`![[Bild.png]]`, `![[Notiz.ink.svg]]`) is no link to a
+/// note; an embedded note (`![[Notiz]]`) is.
 pub fn wikilinks(text: &str) -> Vec<String> {
     let mut out = Vec::new();
     let mut rest = text;
     while let Some(i) = rest.find("[[") {
+        let embed = i > 0 && rest.as_bytes()[i - 1] == b'!';
         let after = &rest[i + 2..];
         let Some(end) = after.find("]]") else { break };
         let inner = &after[..end];
@@ -77,7 +80,14 @@ pub fn wikilinks(text: &str) -> Vec<String> {
                 .next()
                 .unwrap_or_default()
                 .trim();
-            if !target.is_empty() {
+            let file = embed
+                && target.rsplit_once('.').is_some_and(|(_, ext)| {
+                    !ext.eq_ignore_ascii_case("md")
+                        && !ext.is_empty()
+                        && ext.len() <= 5
+                        && !ext.contains('/')
+                });
+            if !target.is_empty() && !file {
                 out.push(target.to_string());
             }
         }
@@ -221,6 +231,40 @@ impl Vault {
         std::fs::rename(&tmp, &path)?;
         Ok(())
     }
+
+    /// The picture of a handwritten note: `<name>.ink.svg` beside the note.
+    /// Any SVG viewer (and Obsidian, through `![[<name>.ink.svg]]`) shows it;
+    /// the strokes for editing travel inside it.
+    fn ink_path(&self, name: &str) -> Result<PathBuf, VaultError> {
+        Ok(self.path(name)?.with_extension("ink.svg"))
+    }
+
+    /// The handwriting picture of a note, or `None` when it has none yet.
+    pub fn read_ink(&self, name: &str) -> Result<Option<String>, VaultError> {
+        match std::fs::read_to_string(self.ink_path(name)?) {
+            Ok(s) => Ok(Some(s)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e.into()),
+        }
+    }
+
+    /// Writes the handwriting picture of a note (an SVG document), the same safe way as notes.
+    pub fn write_ink(&self, name: &str, svg: &str) -> Result<(), VaultError> {
+        if !svg.trim_start().starts_with("<svg") || svg.len() > Self::MAX_INK_BYTES {
+            return Err(VaultError::BadName(format!("{name}.ink.svg")));
+        }
+        let path = self.ink_path(name)?;
+        if let Some(dir) = path.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        let tmp = path.with_extension("svg.tmp");
+        std::fs::write(&tmp, svg)?;
+        std::fs::rename(&tmp, &path)?;
+        Ok(())
+    }
+
+    /// Largest handwriting picture accepted.
+    pub const MAX_INK_BYTES: usize = 32 * 1024 * 1024;
 
     pub fn create(&self, name: &str, content: &str) -> Result<(), VaultError> {
         if self.path(name)?.exists() {

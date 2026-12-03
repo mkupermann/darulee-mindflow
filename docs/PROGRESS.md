@@ -186,6 +186,12 @@
 - Geprüft: Rust (Befehle mit Rückgängig, Zufallsfolgen, Validierung, Begradigen, Skizze), Vitest (Filter, Neigung, Vorausschau, Zoom-Fenster-Geometrie), Browser WebKit und Chromium (21 Prüfungen mit der Maus, Export als SVG).
 - **Nicht geprüft:** echte Stifte. Weder Apple Pencil noch Windows Ink noch ein Grafiktablett standen zur Verfügung; Druck, Neigung (`altitudeAngle`, `tiltX/tiltY`) und die Handballen-Erkennung sind nur mit der Maus und in Unit-Tests geprüft. Die Glättungswerte sind an synthetischem Zittern eingestellt, nicht an echter Handschrift. iPad und Windows nicht ausprobiert.
 
+### Handschriftliche Notizen (2026-12-03)
+- Drei Wege (Kontextmenü „Handschriftliche Notiz“ und ⌘K): am Thema (`Node.note_ink`, Schreibblock im Detailbereich), auf eigenem Blatt (`handwritten_note`: neues Blatt mit Seite, Link vom Thema; „Seite“ hängt weitere Seiten darunter an), als Datei im Notizordner (`Name.md` + `Name.ink.svg`, im Notizfenster beschreibbar).
+- Fehler behoben: Seiten ließen sich im Zeichenmodus nicht verschieben oder verkleinern (Griff oben, Ecke unten rechts).
+- Geprüft: Rust (Befehl, Seite, Sitzung, Notizordner inkl. abgelehnter Namen), Vitest (SVG hin und zurück, Einbettung), Browser WebKit und Chromium (13 Prüfungen, dazu die früheren Schreibtests).
+- Nicht geprüft: Anzeige der `.ink.svg` in Obsidian selbst; echte Stifte (siehe oben).
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

@@ -308,6 +308,12 @@ pub enum Command {
         node: NodeId,
         ink: Vec<Stroke>,
     },
+    /// Replaces the handwritten note of a topic.
+    SetNoteInk {
+        sheet: SheetId,
+        node: NodeId,
+        ink: Vec<Stroke>,
+    },
     /// Makes a topic a page to write on, changes its lines, or (`None`) makes it an ordinary topic.
     SetPage {
         sheet: SheetId,
@@ -550,6 +556,7 @@ impl Command {
             | SetEdgeKind { sheet, .. }
             | SetNodeSize { sheet, .. }
             | SetNodeInk { sheet, .. }
+            | SetNoteInk { sheet, .. }
             | SetPage { sheet, .. }
             | SetEdgeEnds { sheet, .. }
             | SetNote { sheet, .. }
@@ -1212,6 +1219,15 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 ink: std::mem::replace(&mut n.ink, ink),
             })
         }
+        SetNoteInk { node, ink, .. } => {
+            validate_ink(&ink)?;
+            let n = node_mut(sheet, node)?;
+            Ok(SetNoteInk {
+                sheet: sheet_id,
+                node,
+                ink: std::mem::replace(&mut n.note_ink, ink),
+            })
+        }
         SetPage { node, page, .. } => {
             if page.is_some_and(|p| !p.is_valid()) {
                 return Err(CommandError::InvalidValue("page spacing"));
@@ -1712,6 +1728,7 @@ fn validate_node_content(node: &Node, refs: &Refs) -> CommandResult<()> {
         }
     }
     validate_ink(&node.ink)?;
+    validate_ink(&node.note_ink)?;
     if node.page.is_some_and(|p| !p.is_valid()) {
         return Err(CommandError::InvalidValue("page spacing"));
     }

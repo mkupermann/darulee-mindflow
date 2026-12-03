@@ -49,9 +49,10 @@ import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
 import { touchedNodes } from './canvas/touched'
 import { ZoomWriter } from './draw/ZoomWriter'
+import { inkEmbed, inkSvg } from './draw/inkfile'
+import { leafName } from './notes/vault'
 import { firstBox, STRIP_HEIGHT, type ZoomBox } from './draw/zoombox'
 import type { PageLines } from './generated/PageLines'
-import type { Style } from './generated/Style'
 import { DrawBar } from './draw/DrawBar'
 import { LayerPanel } from './draw/LayerPanel'
 import { activeLayer, added, CONTENT, DRAWING, drawingBelow, editableStrokes, freeName, layerCommands, layerOfStroke, layersOf, patched, shifted, stored, strokesByLayer } from './draw/layers'
@@ -1729,7 +1730,7 @@ export default function App() {
    * else in a folder the user picks. The topic's own note moves into the new
    * file when the topic has no note file yet; otherwise the topic links to it.
    */
-  const addMarkdownNote = async (node: string) => {
+  const addMarkdownNote = async (node: string, handwriting = false) => {
     if (!sheet || !doc) return
     const n = sheet.nodes[node]
     if (!n) return
@@ -1744,7 +1745,13 @@ export default function App() {
       }
       const name = await freeNoteName(noteNameFor(n.text.split('\n')[0]), async (x) => (await vaultApi.read(x)).exists)
       const own = !n.note_ref
-      await vaultApi.create(name, noteSkeleton(sheet, node, { includeNote: own }))
+      if (handwriting) {
+        // A note that is a handwriting picture: the Markdown shows it (also in Obsidian), the picture keeps the strokes.
+        await vaultApi.writeInk(name, inkSvg([]))
+        await vaultApi.create(name, `# ${n.text.split('\n')[0].trim() || leafName(name)}\n\n${inkEmbed(leafName(name))}\n`)
+      } else {
+        await vaultApi.create(name, noteSkeleton(sheet, node, { includeNote: own }))
+      }
       const commands: Command[] = own
         ? [{ type: 'set_note_ref', sheet: sheet.id, node, note_ref: name }, ...(n.note ? [{ type: 'set_note', sheet: sheet.id, node, note: '' } as Command] : [])]
         : [{ type: 'add_link', sheet: sheet.id, node, index: n.links.length, link: { id: newId(), target: { type: 'url', url: noteUrl(name) }, title: name } }]
@@ -1756,34 +1763,39 @@ export default function App() {
     }
   }
 
-  /** A page to write on in the middle of the view (A4 upright in sheet units), as one undo step. Returns its id. */
+  /**
+   * A page to write on (A4 upright in sheet units), as one undo step; returns its id.
+   * Without a place: below the lowest page of the sheet, like turning over a
+   * page, or in the middle of the view when there is none.
+   */
   const insertPage = async (lines: PageLines = 'ruled', at?: Vec): Promise<string | null> => {
     if (!sheet) return null
     const id = newId()
     const view = visibleWorld(viewport)
-    const position = at ?? { x: Math.round(view.x + view.w / 2), y: Math.round(view.y + view.h / 2) }
-    const spacing = lines === 'ruled' ? 32 : 24
-    const style: Style = {
-      shape: 'rectangle',
-      fill: { type: 'solid', color: '#ffffffff' },
-      fill_opacity: 1,
-      border_color: '#d9d5cbff',
-      border_width: 1,
-      border_radius: 2,
-      shadow: true,
-      font_size: 11,
-      text_color: '#8a8a8aff',
-    }
-    const next = await exec({
-      type: 'batch',
-      commands: [
-        { type: 'add_node', sheet: sheet.id, node: id, parent: null, index: sheet.roots.length, text: '', position },
-        { type: 'set_node_size', sheet: sheet.id, node: id, size: { x: 595, y: 842 } },
-        { type: 'set_page', sheet: sheet.id, node: id, page: { lines, spacing } },
-        { type: 'set_style', target: { type: 'node', sheet: sheet.id, node: id }, style },
-      ],
-    })
-    return next ? id : null
+    const pages = Object.values(sheet.nodes).filter((n) => n.page && n.size)
+    const last = pages.sort((a, b) => b.position.y + b.size!.y / 2 - (a.position.y + a.size!.y / 2))[0]
+    const position = at ?? (last ? { x: last.position.x, y: Math.round(last.position.y + last.size!.y + 40) } : { x: Math.round(view.x + view.w / 2), y: Math.round(view.y + view.h / 2) })
+    const next = await apply(() => api.call<DocState>('add_page', { sheet: sheet.id, node: id, position, lines }))
+    if (!next) return null
+    if (last && !at && !intersects({ x: position.x - 300, y: position.y - 421, w: 600, h: 842 }, view)) setViewport((vp) => ({ ...vp, cx: position.x, cy: position.y - 421 + vp.height / 2 / vp.zoom - 60 / vp.zoom }))
+    return id
+  }
+  /** A handwritten note for a topic on a sheet of its own (pages, zoom window, export), linked from the topic. */
+  const addHandNoteSheet = async (node: string) => {
+    if (!sheet || !doc) return
+    const before = doc.document.sheets.length
+    const next = await apply(() => api.call<DocState>('handwritten_note', { sheet: sheet.id, node, locale: language ?? (navigator.language || 'en') }))
+    if (!next || next.document.sheets.length !== before + 1) return
+    const made = next.document.sheets[next.document.sheets.findIndex((s) => s.id === sheet.id) + 1]
+    if (!made) return
+    setNotesOpen(false)
+    setView('map')
+    setFitPending(true)
+    setSheetId(made.id)
+    setSelection(EMPTY_SELECTION)
+    setDrawing(true)
+    if (!currentPen(drawState)) changeDraw({ ...drawState, tool: 'pen' })
+    toast(t('handnote.sheetMade'))
   }
   const setPageLines = (node: string, lines: PageLines) => {
     const n = sheet?.nodes[node]
@@ -2133,6 +2145,16 @@ export default function App() {
       line,
       { label: n?.note ? t('menu.editNote') : t('menu.addNote'), icon: 'note', run: () => openDetails(node, 'note') },
       { label: t('menu.newMarkdown'), icon: 'note', run: () => void addMarkdownNote(node) },
+      {
+        label: t('handnote.menu'),
+        icon: 'note' as const,
+        run: () => {},
+        children: [
+          { label: t('handnote.atTopic'), run: () => openDetails(node, 'handnote') },
+          { label: t('handnote.asSheet'), run: () => void addHandNoteSheet(node) },
+          { label: t('handnote.asFile'), run: () => void addMarkdownNote(node, true) },
+        ],
+      },
       ...(sheet?.kind === 'mindmap' && n?.children.length
         ? [
             {
@@ -2633,6 +2655,9 @@ export default function App() {
     { id: 'tab-next', label: t('tabs.next'), shortcut: '⌃⇥', keywords: 'reiter tab nächster blatt notiz next', run: () => stepTabs(1) },
     { id: 'tab-prev', label: t('tabs.prev'), shortcut: '⌃⇧⇥', keywords: 'reiter tab vorheriger blatt notiz previous', run: () => stepTabs(-1) },
     { id: 'tab-close', label: t('tabs.closeCurrent'), disabled: !(notesOpen && currentNote), keywords: 'reiter tab schließen notiz close', run: () => currentNote && closeTab({ kind: 'note', id: currentNote, name: currentNote }) },
+    { id: 'handnote-topic', label: t('handnote.atTopicLong'), disabled: !focused, keywords: 'handschrift handwriting notiz note stift pen schreiben', run: () => focused && openDetails(focused, 'handnote') },
+    { id: 'handnote-sheet', label: t('handnote.asSheetLong'), disabled: !focused, keywords: 'handschrift handwriting notiz note blatt sheet seiten pages stift pen', run: () => focused && void addHandNoteSheet(focused) },
+    { id: 'handnote-file', label: t('handnote.asFileLong'), disabled: !focused, keywords: 'handschrift handwriting notiz note datei file obsidian ordner folder stift pen', run: () => focused && void addMarkdownNote(focused, true) },
     { id: 'page', label: t('page.insertLong'), keywords: 'seite page papier paper heft notebook liniert kariert schreiben write goodnotes', run: () => void insertPage() },
     { id: 'zoom-writer', label: t('zoomWriter.long'), keywords: 'zoom fenster window schreiben write handschrift handwriting stift pen', run: () => void toggleZoomWriter() },
     { id: 'sketch', label: t('sketch.long'), disabled: !sheet.strokes.length, keywords: 'skizze sketch zeichnung drawing form shape erkennen recognise struktur structure kasten box pfeil arrow', run: () => void sketchToStructure() },

@@ -147,6 +147,7 @@ Blätter haben `strokes`: eine Liste in Zeichenreihenfolge (spätere liegen oben
 Jedes Thema hat `ink` (Liste von Strichen wie oben, Standard leer) und `page` (Standard `null`). Beide Felder dürfen in älteren Dateien fehlen; eine neue Formatversion war nicht nötig.
 
 - `ink`: Striche, deren `origin` relativ zum Mittelpunkt des Themas (`position`) liegt; so wandert die Schrift mit dem Thema. `layer` ist immer `null`. Höchstens 5 000 Striche je Thema, Kennungen innerhalb des Themas eindeutig.
+- `note_ink`: die handschriftliche Notiz des Themas (Liste von Strichen, Standard leer), in Koordinaten eines Notizblocks von 600 Einheiten Breite; sie wird nicht auf der Fläche gezeichnet.
 - `page`: `{ "lines": "ruled" | "squared" | "dotted" | "blank", "spacing": 32 }`. Ein Thema mit `page` ist eine Seite zum Schreiben (feste Größe, A4 hoch = 595 × 842 Einheiten beim Einfügen). `spacing` ist der Linien- bzw. Kästchenabstand, 4 bis 200.
 
 ## Ebenen
@@ -162,3 +163,7 @@ Blätter haben `layers`: die Ebenen von unten nach oben. Fehlt das Feld oder ist
 - Striche haben `layer` (Ebenen-Id oder `null`). `null` oder eine Ebene, die es nicht mehr gibt, steht für die unterste Zeichenebene.
 
 Striche haben außerdem `cut_ends: [Anfang, Ende]`: dieses Ende hat der Radierer geschnitten und es endet stumpf statt in der Spitze des Werkzeugs. Fehlt das Feld, gilt `[false, false]`.
+
+## Handschriftliche Notiz als Datei im Notizordner
+
+Neben der Markdown-Notiz `Name.md` liegt `Name.ink.svg`. Die Notiz bindet das Bild mit `![[Name.ink.svg]]` ein (Obsidian zeigt es an). Das SVG ist ein gewöhnliches Bild (Breite 600, Höhe wächst mit der Schrift, weißer Grund, ein `<path>` je Strich) und trägt die Striche zum Weiterbearbeiten in `<metadata id="darulee-ink">` als JSON `{ "version": 1, "width": 600, "strokes": [...] }` (Striche wie oben, XML-maskiert). Ein Bild ohne diese Daten wird als leere Handschrift gelesen. Eingebettete Dateien (`![[x.png]]`, `![[x.ink.svg]]`) zählen nicht als Verweise auf Notizen; eine eingebettete Notiz ohne Endung schon.

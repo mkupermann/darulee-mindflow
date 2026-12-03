@@ -437,6 +437,24 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
         },
         // Indexes past the end, unknown strokes, a width of zero and a
         // pressure above 1 are rejected on purpose.
+        Op::Ink(n, count) if count % 2 == 1 && n % 3 == 0 => Command::SetNoteInk {
+            sheet: s,
+            node: node(*n),
+            ink: vec![Stroke {
+                id: StrokeId(ids.next()),
+                tool: StrokeTool::Pencil,
+                color: Color("#202124".into()),
+                width: 2.5,
+                opacity: 1.0,
+                layer: None,
+                origin: Point {
+                    x: 40.0,
+                    y: f64::from(*n),
+                },
+                points: vec![0.0, 0.0, 0.5, 9.0, 3.0, 0.6],
+                cut_ends: [false, false],
+            }],
+        },
         Op::Ink(n, count) => Command::SetNodeInk {
             sheet: s,
             node: node(*n),

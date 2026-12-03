@@ -126,6 +126,15 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Schrift am Thema lässt sich nicht mit dem Lasso auswählen | 7 Flexibilität | 1 | offen |
 | Seite ließ sich im Zeichenmodus nicht verschieben oder verkleinern (Meldung des Auftraggebers): jeder Druck schrieb | 3 Kontrolle, 7 Flexibilität | 3 | behoben: Griff an der Oberkante und Ecke unten rechts, immer sichtbar und mit jedem Werkzeug nutzbar |
 
+## Handschriftliche Notizen (03.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Eingebettete Handschrift erschien als „noch nicht angelegte Notiz“ (Klick hätte eine falsche Notiz angelegt) | 5 Fehlervermeidung | 3 | behoben: eingebettete Dateien zählen nicht als Notizverweise |
+| Drei Ablageorte sind erklärungsbedürftig | 6 Wiedererkennen | 2 | entschärft: Untermenü nennt den Ort („am Thema“, „eigenes Blatt“, „Datei im Notizordner“), ⌘K ebenso |
+| Stifte im schmalen Detailbereich wirkten sehr dünn | 8 Ästhetik | 1 | behoben: kräftigere Breiten im Schreibblock |
+| Der Schreibblock hat kein Zoom-Fenster | 7 Flexibilität | 1 | offen: dafür gibt es die Notiz auf eigenem Blatt |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

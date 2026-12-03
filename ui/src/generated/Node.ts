@@ -93,4 +93,9 @@ ink: Array<Stroke>,
 /**
  * Present when the topic is a page to write on (ruled, squared, ...).
  */
-page: Page | null, };
+page: Page | null, 
+/**
+ * A handwritten note, the counterpart of `note` written with a pen.
+ * Coordinates are those of a note pad [`Page::NOTE_WIDTH`] units wide.
+ */
+note_ink: Array<Stroke>, };

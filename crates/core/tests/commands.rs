@@ -1603,3 +1603,34 @@ fn removing_a_topic_with_handwriting_is_undone_exactly() {
     editor.undo().unwrap().unwrap();
     assert_eq!(editor.document(), &before);
 }
+
+/// The handwritten note of a topic, and a new page as the core makes it.
+#[test]
+fn handwritten_notes_and_new_pages() {
+    let d = roundtrip(Command::SetNoteInk {
+        sheet: sid(S),
+        node: nid(2),
+        ink: vec![ink_stroke(5), ink_stroke(6)],
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].note_ink.len(), 2);
+    assert!(
+        sheet(&d).nodes[&nid(2)].ink.is_empty(),
+        "the note is not drawn on the topic"
+    );
+    rejected(Command::SetNoteInk {
+        sheet: sid(S),
+        node: nid(2),
+        ink: vec![ink_stroke(5), ink_stroke(5)],
+    });
+    // A new page is a valid free topic that the core accepts as it is.
+    let page = Page::node(nid(77), Point::new(400.0, 0.0), PageLines::Squared);
+    assert_eq!(page.page.unwrap().spacing, 24.0);
+    assert_eq!(page.size, Some(Page::A4));
+    let d = roundtrip(Command::InsertSubtree {
+        sheet: sid(S),
+        index: sheet(&fixture()).roots.len(),
+        nodes: vec![page],
+        edges: vec![],
+    });
+    assert!(sheet(&d).nodes[&nid(77)].page.is_some());
+}
