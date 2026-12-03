@@ -153,7 +153,9 @@
 - Striche sind Befehle im Kern (`add_stroke`, `remove_stroke`, `move_strokes`, `set_stroke_style`) und Vektorobjekte im Dateiformat; Export wie am Bildschirm.
 - Auswahlwerkzeug: Striche anklicken oder per Rahmen wählen, verschieben, umfärben, Stärke und Deckkraft ändern, löschen.
 - Ebenen (Palette über die Zeichenleiste oder ⌘K „Ebenen“): Inhalt und beliebig viele Zeichenebenen; ein- und ausblenden, sperren, Deckkraft, umbenennen, Reihenfolge, duplizieren, nach unten vereinen, löschen. Befehle `set_layers`, `set_stroke_layers`.
-- Offen: Striche an Themen hängen; Teilstücke radieren; Mischmodi und Gruppen für Ebenen; Freihand-Lasso. Siehe `docs/DECISIONS.md` (2026-12-03).
+- Radierer schneidet Teile heraus (oder entfernt ganze Striche), vier Größen; Auswahl mit Freihand-Lasso.
+- Mindmaps: Themen liegen nie aufeinander; frei stehende und verschobene Zweige weichen an die nächste freie Stelle aus (`crates/layout/src/separate.rs`).
+- Offen: Striche an Themen hängen; Mischmodi und Gruppen für Ebenen. Siehe `docs/DECISIONS.md` (2026-12-03).
 
 ### Bilder und Dateien auf der Fläche (2026-12-03)
 - Themen mit Bild lassen sich am Bild ziehen; Themen mit Bild oder Datei haben einen Griff zum Ändern der Größe, das Bild wächst mit.

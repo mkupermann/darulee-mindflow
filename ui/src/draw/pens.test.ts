@@ -27,6 +27,8 @@ describe('pens', () => {
     expect(s.pens.pen).toEqual(defaultDraw().pens.pen)
     expect(s.recent).toEqual(['#123456'])
     expect(parseDraw('{broken')).toEqual(defaultDraw())
+    expect(parseDraw(JSON.stringify({ eraser: { size: 32, whole: true } })).eraser).toEqual({ size: 32, whole: true })
+    expect(parseDraw(JSON.stringify({ eraser: { size: 33, whole: 'yes' } })).eraser).toEqual(defaultDraw().eraser)
     expect(parseDraw(JSON.stringify({ tool: 'laser' })).tool).toBe('pen')
   })
 })

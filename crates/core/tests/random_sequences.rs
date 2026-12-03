@@ -460,6 +460,7 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                             y: -f64::from(*b),
                         },
                         points: vec![0.0, 0.0, 0.5, f64::from(*a), 2.0, f64::from(*b % 6) / 4.0],
+                        cut_ends: [a % 2 == 0, b % 3 == 0],
                     },
                     index: usize::from(*b % 4),
                 },

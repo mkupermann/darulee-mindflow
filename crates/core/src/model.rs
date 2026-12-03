@@ -315,6 +315,10 @@ pub struct Stroke {
     /// The path as flat triples `dx, dy, pressure`: offsets from `origin`
     /// and the pressure from 0 to 1 (0.5 where the device reports none).
     pub points: Vec<f64>,
+    /// Start and end were cut by the eraser: they end bluntly instead of in
+    /// the tool's own tip.
+    #[serde(default)]
+    pub cut_ends: [bool; 2],
 }
 
 impl Stroke {

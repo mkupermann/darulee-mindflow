@@ -14,6 +14,7 @@ import { softBlur, strokeBase, StrokeDefs, StrokeLayer, strokeTransform, texture
 import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simulatedPressure, strokeBounds, strokeOpacity } from '../draw/strokes'
 import type { Stroke } from '../generated/Stroke'
 import { editableStrokes, layersOf, strokesByLayer } from '../draw/layers'
+import { cutStroke, inLasso, type Piece } from '../draw/erase'
 import type { StrokeTool } from '../generated/StrokeTool'
 import { paint } from './paint'
 import { measureWithCanvas } from './text'
@@ -105,7 +106,10 @@ interface Props {
   /** A stroke was drawn: where it lies and its points relative to that (flat triples x, y, pressure). */
   onStroke?: (path: { origin: Vec; points: number[] }) => void
   /** The eraser went over these strokes. */
-  onErase?: (ids: string[]) => void
+  /** What the eraser left of the strokes it went over; an empty list removes the stroke. */
+  onErase?: (changes: { id: string; pieces: Piece[] }[]) => void
+  /** Size and mode of the eraser. */
+  eraser?: { size: number; whole: boolean }
   /** Strokes drawn but not yet confirmed by the core. */
   pendingStrokes?: Stroke[]
 }
@@ -126,9 +130,11 @@ type Interaction =
   | { kind: 'marquee'; start: Vec; pointer: number; additive: boolean; base: Selection }
   /** `world`: the path so far in sheet coordinates (flat triples x, y, pressure). */
   | { kind: 'draw'; pointer: number; world: number[]; last: Vec; pressure: number; frame: number }
-  | { kind: 'erase'; pointer: number }
+  /** `last`: where the eraser was at the previous event (sheet coordinates). */
+  | { kind: 'erase'; pointer: number; last: Vec }
   | { kind: 'stroke-drag'; pointer: number; start: Vec; ids: string[]; active: boolean }
-  | { kind: 'stroke-marquee'; pointer: number; start: Vec; base: string[] }
+  /** Freehand lasso around strokes: its points on screen. */
+  | { kind: 'lasso'; pointer: number; points: Vec[]; base: string[]; frame: number }
 
 const DRAG_THRESHOLD = 4
 const CULL_MARGIN_PX = 240
@@ -154,6 +160,13 @@ export function Canvas(props: Props) {
   const [guides, setGuides] = useState<Guide[]>([])
   /** Strokes the eraser has touched in the current gesture. */
   const [erasing, setErasing] = useState<Set<string>>(new Set())
+  /** What partial erasing has left so far of the strokes it touched. */
+  const cutsRef = useRef(new Map<string, Stroke[]>())
+  const [cuts, setCuts] = useState<Map<string, Stroke[]>>(new Map())
+  const cutSerial = useRef(0)
+  /** Where the eraser circle is drawn (screen), while erasing. */
+  const [eraserAt, setEraserAt] = useState<Vec | null>(null)
+  const [lasso, setLasso] = useState<Vec[] | null>(null)
   /** How far the selected strokes are being dragged (sheet units). */
   const [strokeOffset, setStrokeOffset] = useState<{ dx: number; dy: number } | null>(null)
   const previewRef = useRef<SVGPathElement>(null)
@@ -332,15 +345,16 @@ export function Canvas(props: Props) {
           if (ids !== current) props.onSelectStrokes?.(ids)
           if (ids.includes(hit)) interaction.current = { kind: 'stroke-drag', pointer: e.pointerId, start: p, ids, active: false }
         } else {
-          interaction.current = { kind: 'stroke-marquee', pointer: e.pointerId, start: p, base: additive ? current : [] }
+          interaction.current = { kind: 'lasso', pointer: e.pointerId, points: [p], base: additive ? current : [], frame: 0 }
           if (!additive && current.length) props.onSelectStrokes?.([])
         }
         return
       }
       if (props.draw !== 'eraser' && props.onDrawRefused) return props.onDrawRefused()
       if (props.draw === 'eraser') {
-        interaction.current = { kind: 'erase', pointer: e.pointerId }
-        eraseAt(p)
+        const w = toWorld(vp, p)
+        interaction.current = { kind: 'erase', pointer: e.pointerId, last: w }
+        eraseAt(w, w)
       } else {
         const it: Interaction = { kind: 'draw', pointer: e.pointerId, world: [], last: p, pressure: 0.45, frame: 0 }
         interaction.current = it
@@ -481,10 +495,46 @@ export function Canvas(props: Props) {
     el.setAttribute('d', outline(rel, pen.tool, pen.width, false))
     el.setAttribute('fill-opacity', String(strokeOpacity({ tool: pen.tool, opacity: pen.opacity, points: rel })))
   }
-  const eraseAt = (p: Vec) => {
-    const w = toWorld(vp, p)
-    const hit = editable.filter((s) => !erasing.has(s.id) && hitStroke(s, w, 8 / vp.zoom))
-    if (hit.length) setErasing((old) => new Set([...old, ...hit.map((s) => s.id)]))
+  /** The eraser went from `from` to `to` (sheet coordinates). */
+  const eraseAt = (from: Vec, to: Vec) => {
+    const eraser = props.eraser ?? { size: 16, whole: false }
+    const radius = eraser.size / 2 / vp.zoom
+    if (eraser.whole) {
+      const hit = editable.filter((s) => !erasing.has(s.id) && (hitStroke(s, to, radius) || hitStroke(s, { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 }, radius)))
+      if (hit.length) setErasing((old) => new Set([...old, ...hit.map((s) => s.id)]))
+      return
+    }
+    const area = { x: Math.min(from.x, to.x) - radius, y: Math.min(from.y, to.y) - radius, w: Math.abs(to.x - from.x) + 2 * radius, h: Math.abs(to.y - from.y) + 2 * radius }
+    const path = from.x === to.x && from.y === to.y ? [to] : [from, to]
+    const tolerance = 0.25 / vp.zoom
+    let changed = false
+    for (const s of editable) {
+      const current = cutsRef.current.get(s.id) ?? [s]
+      if (!current.length) continue
+      let next: Stroke[] | null = null
+      for (const [k, part] of current.entries()) {
+        const b = strokeBounds(part)
+        const pieces = intersects(b, area) ? cutStroke(part, path, radius, tolerance) : null
+        if (!pieces && !next) continue
+        next ??= current.slice(0, k)
+        if (!pieces) next.push(part)
+        else for (const piece of pieces) next.push({ ...part, id: `${s.id}~${++cutSerial.current}`, points: piece.points, cut_ends: piece.cut })
+      }
+      if (next) {
+        cutsRef.current.set(s.id, next)
+        changed = true
+      }
+    }
+    if (changed) setCuts(new Map(cutsRef.current))
+  }
+  /** Strokes caught by the lasso drawn so far. */
+  const lassoHits = (it: Extract<Interaction, { kind: 'lasso' }>) => {
+    const poly = it.points.map((q) => toWorld(vp, q))
+    const xs = poly.map((q) => q.x)
+    const ys = poly.map((q) => q.y)
+    const box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+    const hits = editable.filter((s) => intersects(strokeBounds(s), box) && inLasso(s, poly)).map((s) => s.id)
+    return [...new Set([...it.base, ...hits])]
   }
   /** The topmost stroke at a place that can be picked. */
   const strokeAt = (w: Vec): string | null => {
@@ -499,6 +549,7 @@ export function Canvas(props: Props) {
   const onPointerMove = (e: ReactPointerEvent) => {
     const it = interaction.current
     const p = local(e)
+    if (!it && props.draw === 'eraser' && e.pointerType !== 'touch') setEraserAt(p)
     if (!it) {
       const el = e.target as Element
       const id = el.closest('[data-node]')?.getAttribute('data-node') ?? el.closest('[data-anchor-host]')?.getAttribute('data-anchor-host') ?? null
@@ -519,20 +570,31 @@ export function Canvas(props: Props) {
       }
       return
     }
-    if (it.kind === 'erase') return eraseAt(p)
+    if (it.kind === 'erase') {
+      const w = toWorld(vp, p)
+      eraseAt(it.last, w)
+      it.last = w
+      return setEraserAt(p)
+    }
     if (it.kind === 'stroke-drag') {
       const d = { x: p.x - it.start.x, y: p.y - it.start.y }
       if (!it.active && Math.hypot(d.x, d.y) < DRAG_THRESHOLD) return
       it.active = true
       return setStrokeOffset({ dx: d.x / vp.zoom, dy: d.y / vp.zoom })
     }
-    if (it.kind === 'stroke-marquee') {
-      const r: Rect = { x: Math.min(it.start.x, p.x), y: Math.min(it.start.y, p.y), w: Math.abs(p.x - it.start.x), h: Math.abs(p.y - it.start.y) }
-      setMarquee(r)
-      const tl = toWorld(vp, r)
-      const world: Rect = { x: tl.x, y: tl.y, w: r.w / vp.zoom, h: r.h / vp.zoom }
-      const hits = editable.filter((s) => intersects(strokeBounds(s), world)).map((s) => s.id)
-      return props.onSelectStrokes?.([...new Set([...it.base, ...hits])])
+    if (it.kind === 'lasso') {
+      const prev = it.points[it.points.length - 1]
+      if (Math.hypot(p.x - prev.x, p.y - prev.y) < 3) return
+      it.points.push(p)
+      setLasso(it.points.slice())
+      // The catch is worked out once per frame, not per pointer event.
+      if (!it.frame) {
+        it.frame = requestAnimationFrame(() => {
+          it.frame = 0
+          if (interaction.current === it) props.onSelectStrokes?.(lassoHits(it))
+        })
+      }
+      return
     }
 
     if (it.kind === 'pan') {
@@ -606,7 +668,10 @@ export function Canvas(props: Props) {
       return
     }
     if (it.kind === 'erase') {
-      if (erasing.size) props.onErase?.([...erasing])
+      if (erasing.size) props.onErase?.([...erasing].map((id) => ({ id, pieces: [] })))
+      if (cutsRef.current.size) props.onErase?.([...cutsRef.current].map(([id, parts]) => ({ id, pieces: parts.map((s) => ({ points: s.points, cut: [s.cut_ends[0], s.cut_ends[1]] as [boolean, boolean] })) })))
+      // A pointer that is not a mouse leaves: no circle without it.
+      if (e.pointerType !== 'mouse') setEraserAt(null)
       return
     }
     if (it.kind === 'stroke-drag') {
@@ -619,7 +684,12 @@ export function Canvas(props: Props) {
       else setStrokeOffset(null)
       return
     }
-    if (it.kind === 'stroke-marquee') return setMarquee(null)
+    if (it.kind === 'lasso') {
+      cancelAnimationFrame(it.frame)
+      setLasso(null)
+      if (it.points.length >= 3) props.onSelectStrokes?.(lassoHits(it))
+      return
+    }
     if ((it.kind === 'connect' || it.kind === 'reconnect') && draft) {
       const target = draft.target
       const anchor = (target?.anchor ?? null) as Anchor | null
@@ -875,18 +945,22 @@ export function Canvas(props: Props) {
   const dotR = Math.min(1.4, Math.max(0.8, px / 24))
   const gridColor = css(sheetStyle.grid_color)
 
-  const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : props.draw === 'eraser' ? 'cell' : props.draw === 'select' ? 'default' : props.draw ? 'crosshair' : 'default'
+  const cursor = panning ? 'grabbing' : props.panMode ? 'grab' : props.draw === 'eraser' ? 'none' : props.draw === 'select' ? 'default' : props.draw ? 'crosshair' : 'default'
   const pen = props.draw && typeof props.draw === 'object' ? props.draw : null
   const strokes = useMemo(() => {
     const known = new Set(sheet.strokes.map((s) => s.id))
     const waiting = (props.pendingStrokes ?? []).filter((s) => !known.has(s.id))
-    return waiting.length ? [...sheet.strokes, ...waiting] : sheet.strokes
-  }, [sheet.strokes, props.pendingStrokes])
+    // Strokes being erased are shown as what is left of them.
+    const shown = cuts.size ? sheet.strokes.flatMap((s) => cuts.get(s.id) ?? [s]) : sheet.strokes
+    return waiting.length ? [...shown, ...waiting] : shown
+  }, [sheet.strokes, props.pendingStrokes, cuts])
   // Erased strokes fade, and dragged ones keep their offset, until the core has changed them.
   useEffect(() => {
     if (interaction.current) return
     setErasing((old) => (old.size ? new Set() : old))
     setStrokeOffset(null)
+    cutsRef.current = new Map()
+    setCuts((old) => (old.size ? new Map() : old))
   }, [sheet.strokes])
   const layers = useMemo(() => layersOf(sheet), [sheet])
   const byLayer = useMemo(() => strokesByLayer({ layers: sheet.layers, strokes }), [sheet.layers, strokes])
@@ -912,7 +986,10 @@ export function Canvas(props: Props) {
       onPointerMove={onPointerMove}
       onPointerUp={finish}
       onPointerCancel={finish}
-      onPointerLeave={() => setHovered(null)}
+      onPointerLeave={() => {
+        setHovered(null)
+        if (!interaction.current) setEraserAt(null)
+      }}
       onDoubleClick={onDoubleClick}
       onContextMenu={(e) => {
         e.preventDefault()
@@ -1180,6 +1257,8 @@ export function Canvas(props: Props) {
             const tl = toScreen(vp, resizeBox)
             return <rect x={tl.x} y={tl.y} width={resizeBox.w * z} height={resizeBox.h * z} fill="none" stroke="var(--selection)" strokeDasharray="4 3" pointerEvents="none" />
           })()}
+        {props.draw === 'eraser' && eraserAt && <circle className="eraser-ring" cx={eraserAt.x} cy={eraserAt.y} r={(props.eraser?.size ?? 16) / 2} pointerEvents="none" />}
+        {lasso && lasso.length > 1 && <path className="lasso" d={`M${lasso.map((q) => `${q.x},${q.y}`).join('L')}Z`} pointerEvents="none" />}
         {marquee && (
           <rect
             x={marquee.x}

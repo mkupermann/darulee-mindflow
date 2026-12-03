@@ -1249,6 +1249,7 @@ fn stroke(id: u128) -> Stroke {
         layer: None,
         origin: Point { x: 10.0, y: 20.0 },
         points: vec![0.0, 0.0, 0.2, 5.0, 1.0, 0.8, 9.5, -2.0, 1.0],
+        cut_ends: [false, false],
     }
 }
 

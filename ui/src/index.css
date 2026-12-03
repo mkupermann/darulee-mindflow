@@ -3896,3 +3896,45 @@ button.layer-name {
   top: 136px;
   max-height: calc(100% - 240px);
 }
+
+.eraser-ring {
+  fill: rgba(255, 255, 255, 0.35);
+  stroke: var(--fg);
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+
+.lasso {
+  fill: var(--selection);
+  fill-opacity: 0.06;
+  stroke: var(--selection);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.draw-modes {
+  display: flex;
+  gap: 2px;
+}
+
+.draw-mode {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  cursor: pointer;
+}
+
+.draw-mode.on {
+  border-color: var(--selection);
+  background: var(--hover);
+  font-weight: 600;
+}
+
+.draw-eraser-size span {
+  display: block;
+  border: 1.5px solid var(--fg);
+  border-radius: 50%;
+}

@@ -5,11 +5,12 @@
 
 pub mod arrange;
 pub mod route;
+mod separate;
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-pub use arrange::arrange;
+pub use arrange::{arrange, arrange_separated};
 pub use route::{Rect, route_orthogonal, route_orthogonal_anchored};
 
 /// Measured size of a node's shape and the space it wants around it.

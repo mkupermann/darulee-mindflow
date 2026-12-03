@@ -67,7 +67,8 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Ebenen sind nur über die Zeichenleiste und ⌘K erreichbar, nicht über einen eigenen Knopf in der Werkzeugleiste | 6 Wiedererkennen | 2 | offen; die Werkzeugleiste ist bei 1440 px voll |
 | Regler verloren bei schneller Bedienung Schritte; ⌘Z wirkte nicht, solange ein Regler den Fokus hatte | 1 Sichtbarkeit, 3 Kontrolle | 3 | behoben |
 | Zeichnen auf ausgeblendeter oder gesperrter Ebene: wird verweigert, Meldung nennt den Grund und den Ausweg | 9 Fehler erkennen und beheben | – | umgesetzt |
-| Zeichnen: der Radierer löscht ganze Striche, Teilstücke nicht; die Leiste sagt das | 2 Übereinstimmung mit der Welt | 1 | offen |
+| Zeichnen: der Radierer löscht ganze Striche, Teilstücke nicht | 2 Übereinstimmung mit der Welt | 1 | behoben: Teilradieren als Standard, ganze Striche wählbar, Kreis zeigt die Größe |
+| Themen landen auf anderen Themen, wenn ein Zweig verschoben, ein frei stehendes Thema angelegt wird oder der Baum hineinwächst (Meldung des Auftraggebers) | 8 Ästhetik, 5 Fehlervermeidung | 3 | behoben: Ausweichen an die nächste freie Stelle |
 | Werkzeugleiste bei 1440 px mit offener Seitenleiste: Suchfeld zeigt den Platzhalter gekürzt, seit „Zeichnen“ dazukam | 8 Ästhetik | 1 | offen |
 | Zeichenwerkzeuge zeigen als Symbol einen Probestrich in der eigenen Farbe; Name darunter, Erklärung im Tooltip | 6 Wiedererkennen | – | umgesetzt |
 

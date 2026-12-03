@@ -4,7 +4,7 @@ import { useMemo } from 'react'
 import type { Stroke } from '../generated/Stroke'
 import type { StrokeTool } from '../generated/StrokeTool'
 import type { MessageKey } from '../i18n'
-import { currentPen, withPen, type DrawState, type DrawTool } from './pens'
+import { currentPen, ERASER_SIZES, withPen, type DrawState, type DrawTool } from './pens'
 import { SmoothRange } from './SmoothRange'
 import { LOOKS, outline, PALETTE, strokeOpacity, TOOLS } from './strokes'
 
@@ -144,8 +144,27 @@ export function DrawBar({ state, onChange, onClose, selection, onStyle, onDelete
             </>
           )}
         </div>
+      ) : selecting ? (
+        <div className="draw-row draw-options draw-hint">{t('draw.select.none')}</div>
       ) : (
-        <div className="draw-row draw-options draw-hint">{selecting ? t('draw.select.none') : t('draw.eraser.note')}</div>
+        <div className="draw-row draw-options">
+          <div className="draw-modes" role="group" aria-label={t('draw.eraser.mode')}>
+            {([false, true] as const).map((whole) => (
+              <button key={String(whole)} type="button" className={`draw-mode ${state.eraser.whole === whole ? 'on' : ''}`} aria-pressed={state.eraser.whole === whole} title={t(whole ? 'draw.eraser.wholeHint' : 'draw.eraser.partHint')} onClick={() => onChange({ ...state, eraser: { ...state.eraser, whole } })}>
+                {t(whole ? 'draw.eraser.whole' : 'draw.eraser.part')}
+              </button>
+            ))}
+          </div>
+          <span className="draw-sep" />
+          <div className="draw-widths" role="group" aria-label={t('draw.eraser.size')}>
+            {ERASER_SIZES.map((size, i) => (
+              <button key={size} type="button" className={`draw-width draw-eraser-size ${state.eraser.size === size ? 'on' : ''}`} aria-pressed={state.eraser.size === size} title={`${t('draw.eraser.size')} ${size}`} aria-label={`${t('draw.eraser.size')} ${size}`} onClick={() => onChange({ ...state, eraser: { ...state.eraser, size } })}>
+                <span style={{ width: 6 + i * 4, height: 6 + i * 4 }} />
+              </button>
+            ))}
+          </div>
+          <span className="draw-hint">{t(state.eraser.whole ? 'draw.eraser.wholeNote' : 'draw.eraser.note')}</span>
+        </div>
       )}
       <div className="draw-hint">
         {t('draw.onLayer')}: <strong>{layerName}</strong> · {t('draw.hint')}

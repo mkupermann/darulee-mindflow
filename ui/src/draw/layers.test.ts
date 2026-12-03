@@ -4,7 +4,7 @@ import type { Stroke } from '../generated/Stroke'
 import { activeLayer, added, CONTENT, DRAWING, drawingBelow, editableStrokes, freeName, layerCommands, layerOfStroke, layersOf, patched, shifted, stored, strokesByLayer, visibleStrokes } from './layers'
 
 const layer = (id: string, content = false, over: Partial<Layer> = {}): Layer => ({ id, name: id, visible: true, locked: false, opacity: 1, content, ...over })
-const stroke = (id: string, on: string | null): Stroke => ({ id, tool: 'pen', color: '#000000', width: 2, opacity: 1, layer: on, origin: { x: 0, y: 0 }, points: [0, 0, 0.5] })
+const stroke = (id: string, on: string | null): Stroke => ({ id, tool: 'pen', color: '#000000', width: 2, opacity: 1, layer: on, origin: { x: 0, y: 0 }, points: [0, 0, 0.5], cut_ends: [false, false] })
 const names = { content: 'Inhalt', drawing: 'Zeichnung' }
 
 describe('layers', () => {

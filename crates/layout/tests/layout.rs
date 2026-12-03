@@ -470,3 +470,335 @@ fn fishbone_causes_sit_on_the_drawn_bone() {
         }
     }
 }
+
+// ---------- topics never lie on each other ----------
+
+const NONE: &dyn Fn(&str) -> bool = &|_| false;
+
+fn nid(i: u128) -> NodeId {
+    NodeId(Uuid::from_u128(i))
+}
+
+/// Pairs of visible topics whose boxes overlap.
+fn clashes(sheet: &Sheet, sizes: &HashMap<NodeId, NodeSize>) -> Vec<(NodeId, NodeId)> {
+    let ids: Vec<NodeId> = visible(sheet)
+        .into_iter()
+        .filter(|id| sizes.contains_key(id))
+        .collect();
+    let mut out = Vec::new();
+    for (i, &a) in ids.iter().enumerate() {
+        for &b in &ids[i + 1..] {
+            if overlap(&rect(sheet, sizes, a), &rect(sheet, sizes, b)) {
+                out.push((a, b));
+            }
+        }
+    }
+    out
+}
+
+/// A central topic with three children, laid out as a mind map.
+fn central() -> (Sheet, HashMap<NodeId, NodeSize>) {
+    let (mut sheet, map) = build(
+        &[0, 0, 0],
+        &[(160.0, 50.0), (100.0, 30.0), (100.0, 30.0), (100.0, 30.0)],
+        &[],
+    );
+    let moves = arrange(&sheet, LayoutKind::Mindmap, &map);
+    apply_moves(&mut sheet, &moves);
+    (sheet, map)
+}
+
+fn add_root(
+    sheet: &mut Sheet,
+    map: &mut HashMap<NodeId, NodeSize>,
+    id: NodeId,
+    at: Point,
+    size: (f64, f64),
+) {
+    sheet.nodes.insert(id, Node::new(id, None, "frei", at));
+    sheet.roots.push(id);
+    map.insert(
+        id,
+        NodeSize {
+            w: size.0,
+            h: size.1,
+            margin: 8.0,
+        },
+    );
+}
+
+#[test]
+fn a_floating_topic_on_the_tree_moves_to_the_nearest_free_place() {
+    let (mut sheet, mut map) = central();
+    let before = sheet.clone();
+    let child = sheet.nodes[&sheet.roots[0]].children[0];
+    let at = sheet.nodes[&child].position;
+    add_root(
+        &mut sheet,
+        &mut map,
+        nid(500),
+        Point::new(at.x + 10.0, at.y + 5.0),
+        (90.0, 30.0),
+    );
+    assert!(!clashes(&sheet, &map).is_empty());
+    let moves = arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[], NONE);
+    apply_moves(&mut sheet, &moves);
+    assert!(
+        clashes(&sheet, &map).is_empty(),
+        "{:?}",
+        clashes(&sheet, &map)
+    );
+    // The central tree stays; only the floating topic moved, and not far.
+    for id in before.nodes.keys() {
+        assert_eq!(sheet.nodes[id].position, before.nodes[id].position);
+    }
+    let p = sheet.nodes[&nid(500)].position;
+    let moved = ((p.x - at.x - 10.0).powi(2) + (p.y - at.y - 5.0).powi(2)).sqrt();
+    assert!(moved < 60.0, "moved {moved}");
+    // Nothing to do the second time.
+    assert!(arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[], NONE).is_empty());
+}
+
+#[test]
+fn a_new_branch_pushes_a_floating_topic_away() {
+    let (mut sheet, mut map) = central();
+    let root = sheet.roots[0];
+    // A floating topic just below the lowest child on the right.
+    let lowest = sheet.nodes[&root]
+        .children
+        .iter()
+        .map(|c| sheet.nodes[c].position)
+        .filter(|p| p.x > 0.0)
+        .fold(
+            Point::new(0.0, f64::MIN),
+            |a, p| if p.y > a.y { p } else { a },
+        );
+    add_root(
+        &mut sheet,
+        &mut map,
+        nid(500),
+        Point::new(lowest.x, lowest.y + 46.0),
+        (100.0, 30.0),
+    );
+    assert!(arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[], NONE).is_empty());
+    // New children make the band of the tree grow into the floating topic.
+    for i in 0..4 {
+        let id = nid(600 + i);
+        sheet
+            .nodes
+            .insert(id, Node::new(id, Some(root), "neu", Point::default()));
+        sheet.nodes.get_mut(&root).unwrap().children.push(id);
+        map.insert(
+            id,
+            NodeSize {
+                w: 100.0,
+                h: 30.0,
+                margin: 8.0,
+            },
+        );
+    }
+    let moves = arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[nid(603)], NONE);
+    apply_moves(&mut sheet, &moves);
+    assert!(
+        clashes(&sheet, &map).is_empty(),
+        "{:?}",
+        clashes(&sheet, &map)
+    );
+    let plain = arrange(&sheet, LayoutKind::Mindmap, &map);
+    assert!(
+        plain.iter().all(|m| m.node == nid(500)),
+        "the tree itself is arranged as without separation"
+    );
+}
+
+#[test]
+fn a_pinned_branch_dropped_on_the_tree_gives_way() {
+    let (mut sheet, map) = central();
+    let root = sheet.roots[0];
+    let kids = sheet.nodes[&root].children.clone();
+    // Drop the first child on the second one and pin it there.
+    let target = sheet.nodes[&kids[1]].position;
+    let n = sheet.nodes.get_mut(&kids[0]).unwrap();
+    n.pinned = true;
+    n.position = Point::new(target.x + 4.0, target.y + 3.0);
+    let moves = arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[kids[0]], NONE);
+    apply_moves(&mut sheet, &moves);
+    assert!(
+        clashes(&sheet, &map).is_empty(),
+        "{:?}",
+        clashes(&sheet, &map)
+    );
+    let p = sheet.nodes[&kids[0]].position;
+    assert!(
+        (p.x - target.x).abs() + (p.y - target.y).abs() < 80.0,
+        "lands next to where it was dropped: {p:?}"
+    );
+    assert!(arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[], NONE).is_empty());
+}
+
+#[test]
+fn the_block_moved_last_gives_way() {
+    for (moved, still) in [(nid(500), nid(501)), (nid(501), nid(500))] {
+        let (mut sheet, mut map) = central();
+        add_root(
+            &mut sheet,
+            &mut map,
+            nid(500),
+            Point::new(0.0, 400.0),
+            (120.0, 40.0),
+        );
+        add_root(
+            &mut sheet,
+            &mut map,
+            nid(501),
+            Point::new(20.0, 410.0),
+            (120.0, 40.0),
+        );
+        let before = sheet.nodes[&still].position;
+        let moves = arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[moved], NONE);
+        apply_moves(&mut sheet, &moves);
+        assert!(clashes(&sheet, &map).is_empty());
+        assert_eq!(
+            sheet.nodes[&still].position, before,
+            "{still:?} stays, {moved:?} gives way"
+        );
+    }
+}
+
+#[test]
+fn free_sheets_shift_only_what_was_just_moved() {
+    let (mut sheet, mut map) = central();
+    add_root(
+        &mut sheet,
+        &mut map,
+        nid(500),
+        Point::new(0.0, 300.0),
+        (120.0, 40.0),
+    );
+    // Old content that overlaps stays as the user left it.
+    add_root(
+        &mut sheet,
+        &mut map,
+        nid(501),
+        Point::new(30.0, 310.0),
+        (120.0, 40.0),
+    );
+    assert!(arrange_separated(&sheet, LayoutKind::Free, &map, &[], NONE).is_empty());
+    // A topic dropped on the central one moves aside; nothing else moves.
+    let c = sheet.nodes[&sheet.roots[0]].position;
+    add_root(
+        &mut sheet,
+        &mut map,
+        nid(502),
+        Point::new(c.x + 5.0, c.y),
+        (80.0, 30.0),
+    );
+    let moves = arrange_separated(&sheet, LayoutKind::Free, &map, &[nid(502)], NONE);
+    assert_eq!(moves.len(), 1);
+    assert_eq!(moves[0].node, nid(502));
+    apply_moves(&mut sheet, &moves);
+    let r = rect(&sheet, &map, nid(502));
+    for id in visible(&sheet).into_iter().filter(|&id| id != nid(502)) {
+        assert!(!overlap(&r, &rect(&sheet, &map, id)));
+    }
+}
+
+#[test]
+fn pools_and_groups_may_hold_topics() {
+    let (mut sheet, mut map) = central();
+    let c = sheet.nodes[&sheet.roots[0]].position;
+    add_root(&mut sheet, &mut map, nid(500), c, (900.0, 500.0));
+    sheet.nodes.get_mut(&nid(500)).unwrap().kind = Some("bpmn.pool".into());
+    let pool = |k: &str| k == "bpmn.pool";
+    assert!(arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[nid(500)], &pool).is_empty());
+    // Without telling it is a container, the pool would be pushed away.
+    assert!(!arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[nid(500)], NONE).is_empty());
+}
+
+#[test]
+fn connected_diagram_elements_move_together() {
+    let (mut sheet, mut map) = central();
+    let c = sheet.nodes[&sheet.roots[0]].position;
+    add_root(
+        &mut sheet,
+        &mut map,
+        nid(500),
+        Point::new(c.x, c.y + 10.0),
+        (100.0, 60.0),
+    );
+    add_root(
+        &mut sheet,
+        &mut map,
+        nid(501),
+        Point::new(c.x + 400.0, c.y + 300.0),
+        (100.0, 60.0),
+    );
+    for id in [nid(500), nid(501)] {
+        sheet.nodes.get_mut(&id).unwrap().kind = Some("bpmn.task".into());
+    }
+    let e = EdgeId(Uuid::from_u128(700));
+    sheet
+        .edges
+        .insert(e, Edge::new(e, nid(500), nid(501), String::new()));
+    let (a, b) = (
+        sheet.nodes[&nid(500)].position,
+        sheet.nodes[&nid(501)].position,
+    );
+    let moves = arrange_separated(&sheet, LayoutKind::Mindmap, &map, &[], NONE);
+    apply_moves(&mut sheet, &moves);
+    assert!(clashes(&sheet, &map).is_empty());
+    let (a2, b2) = (
+        sheet.nodes[&nid(500)].position,
+        sheet.nodes[&nid(501)].position,
+    );
+    assert!(a2 != a, "the element on the tree moved");
+    assert!(
+        ((a2.x - a.x) - (b2.x - b.x)).abs() < 1e-9 && ((a2.y - a.y) - (b2.y - b.y)).abs() < 1e-9,
+        "both by the same amount"
+    );
+}
+
+#[test]
+fn other_sheet_kinds_are_left_alone() {
+    let (mut sheet, mut map) = central();
+    sheet.kind = SheetKind::Bpmn;
+    let c = sheet.nodes[&sheet.roots[0]].position;
+    add_root(&mut sheet, &mut map, nid(500), c, (90.0, 30.0));
+    assert!(arrange_separated(&sheet, LayoutKind::Free, &map, &[nid(500)], NONE).is_empty());
+}
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(150))]
+
+    #[test]
+    fn no_topic_lies_on_another_after_separation(
+        parents in proptest::collection::vec(0usize..1000, 0..30),
+        sizes in proptest::collection::vec((20.0..220.0f64, 18.0..80.0f64), 31),
+        floating in proptest::collection::vec((-400.0..400.0f64, -300.0..300.0f64, 30.0..160.0f64, 20.0..60.0f64), 0..6),
+        pinned in proptest::collection::vec((0usize..1000, -300.0..300.0f64, -300.0..300.0f64), 0..4),
+        kind_index in 0usize..7,
+        last_floating in proptest::bool::ANY,
+    ) {
+        let kind = KINDS[kind_index];
+        let (mut sheet, mut map) = build(&parents, &sizes, &[]);
+        let moves = arrange(&sheet, kind, &map);
+        apply_moves(&mut sheet, &moves);
+        for (i, &(x, y, w, h)) in floating.iter().enumerate() {
+            add_root(&mut sheet, &mut map, nid(5000 + i as u128), Point::new(x, y), (w, h));
+        }
+        let n = parents.len();
+        for &(i, x, y) in &pinned {
+            if n == 0 { break; }
+            let id = NodeId(Uuid::from_u128((i % n) as u128 + 2));
+            let node = sheet.nodes.get_mut(&id).unwrap();
+            node.pinned = true;
+            node.position = Point::new(x, y);
+        }
+        let last: Vec<NodeId> = if last_floating && !floating.is_empty() { vec![nid(5000)] } else { vec![] };
+        let moves = arrange_separated(&sheet, kind, &map, &last, NONE);
+        apply_moves(&mut sheet, &moves);
+        let clash = clashes(&sheet, &map);
+        prop_assert!(clash.is_empty(), "{:?}: {:?}", kind, clash);
+        prop_assert!(arrange_separated(&sheet, kind, &map, &[], NONE).is_empty(), "{:?} is not stable", kind);
+    }
+}

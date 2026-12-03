@@ -152,3 +152,5 @@ Blätter haben `layers`: die Ebenen von unten nach oben. Fehlt das Feld oder ist
 - Genau eine Ebene hat `content: true`; sie trägt Themen, Linien und Rahmen. Alle anderen tragen Striche.
 - `opacity` 0 bis 1 gilt für die Ebene als Ganzes. Namen sind getrimmt, nicht leer, höchstens 80 Zeichen. Höchstens 64 Ebenen.
 - Striche haben `layer` (Ebenen-Id oder `null`). `null` oder eine Ebene, die es nicht mehr gibt, steht für die unterste Zeichenebene.
+
+Striche haben außerdem `cut_ends: [Anfang, Ende]`: dieses Ende hat der Radierer geschnitten und es endet stumpf statt in der Spitze des Werkzeugs. Fehlt das Feld, gilt `[false, false]`.

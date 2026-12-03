@@ -12,7 +12,7 @@ use mindmap_core::{
     Command, Document, EdgeId, Editor, LayoutKind, LineShape, NodeId, Point, ResolvedSheet, SheetId,
 };
 use mindmap_io::Package;
-use mindmap_layout::{NodeSize, Rect, arrange, route_orthogonal_anchored};
+use mindmap_layout::{NodeSize, Rect, route_orthogonal_anchored};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use ts_rs::TS;
@@ -773,6 +773,10 @@ struct LayoutParams {
     /// Fold the moves into the last undo step (automatic re-layout after an edit).
     #[serde(default)]
     amend: bool,
+    /// Topics just moved or created: on mind maps they give way when they
+    /// land on other topics.
+    #[serde(default)]
+    last: Vec<NodeId>,
 }
 
 #[derive(Deserialize)]
@@ -1346,7 +1350,10 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 .sheet(p.sheet)
                 .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
             let kind = p.kind.unwrap_or(sheet.layout);
-            let moves = arrange(sheet, kind, &p.sizes);
+            let container =
+                |kind: &str| mindmap_notation::element(kind).is_some_and(|e| e.container);
+            let moves =
+                mindmap_layout::arrange_separated(sheet, kind, &p.sizes, &p.last, &container);
             if !moves.is_empty() {
                 let cmd = Command::MoveNodes {
                     sheet: p.sheet,

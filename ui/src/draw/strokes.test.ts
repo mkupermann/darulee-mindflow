@@ -26,6 +26,7 @@ const stroke = (over: Partial<Stroke> = {}): Stroke => ({
   layer: null,
   origin: { x: 100, y: 50 },
   points: [0, 0, 0.5, 40, 0, 0.5, 40, 30, 0.5],
+  cut_ends: [false, false],
   ...over,
 })
 

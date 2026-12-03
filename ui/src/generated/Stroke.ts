@@ -35,4 +35,9 @@ origin: Point,
  * The path as flat triples `dx, dy, pressure`: offsets from `origin`
  * and the pressure from 0 to 1 (0.5 where the device reports none).
  */
-points: Array<number>, };
+points: Array<number>, 
+/**
+ * Start and end were cut by the eraser: they end bluntly instead of in
+ * the tool's own tip.
+ */
+cut_ends: [boolean, boolean], };

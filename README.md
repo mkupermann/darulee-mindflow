@@ -17,7 +17,7 @@ There are no releases yet. To use the app, [build it from source](#build-from-so
 - Quick capture (⇧⌘K): type one thought per line or paste an indented list or Markdown; the lines become topics.
 - Each topic can have a Markdown note, tags, web and e-mail links, links to other topics, and any number of attached images and files.
 - Audio, video and screen recordings are made in the app and attached to the topic.
-- Drawing and highlighting on every sheet with pen, finger or mouse: pencil, crayon, fountain pen, fineliner, brush, marker and airbrush, each with its own colour and width, plus an eraser. A pen's pressure shapes the stroke; without a pressure signal the speed stands in for it. Strokes are vector objects and export exactly as shown. The selection tool picks strokes to move, recolour, resize in width or delete them.
+- Drawing and highlighting on every sheet with pen, finger or mouse: pencil, crayon, fountain pen, fineliner, brush, marker and airbrush, each with its own colour and width, plus an eraser. A pen's pressure shapes the stroke; without a pressure signal the speed stands in for it. Strokes are vector objects and export exactly as shown. The eraser removes the parts it touches (or whole strokes, if you prefer) in four sizes. The selection tool picks strokes by click or freehand lasso to move, recolour, resize in width or delete them.
 - Layers as in drawing programs: the content of the sheet and any number of drawing layers, each to show or hide, lock, fade, rename and stack in any order (drawing below or above the topics), plus duplicate, merge down and delete. Hidden layers are left out of exports.
 - Topics with a picture or a file can be moved by the picture and sized by the handle at their corner; the picture grows with the topic.
 
@@ -29,6 +29,7 @@ There are no releases yet. To use the app, [build it from source](#build-from-so
 
 **Present**
 - Layouts: mind map, radial, tree to the right, tree downwards, org chart, fishbone, timeline, or free placement.
+- Topics never lie on top of each other on a mind map: a floating topic or a branch dragged elsewhere moves to the nearest free place when the tree grows into it or it is dropped onto other topics. Lines may cross.
 - A sheet without edges: pan and zoom freely, fit to window, overview map.
 - Presentation mode (⇧⌘P) shows the branches step by step.
 - Light and dark appearance of the interface, independent of the document's colour scheme.

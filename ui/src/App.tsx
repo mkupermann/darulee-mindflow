@@ -41,12 +41,14 @@ import { NotesView } from './notes/NotesView'
 import { dailyName, noteNameFor, vault as vaultApi, VAULT_KEY, type VaultListing } from './notes/vault'
 import { ALIGN_MODES, arrangeBoxes, type AlignMode } from './arrange'
 import { NotationPanel } from './notation/NotationPanel'
+import { touchedNodes } from './canvas/touched'
 import { DrawBar } from './draw/DrawBar'
 import { LayerPanel } from './draw/LayerPanel'
 import { activeLayer, added, CONTENT, DRAWING, drawingBelow, freeName, layerCommands, layerOfStroke, layersOf, patched, shifted, stored, strokesByLayer } from './draw/layers'
 import type { Layer } from './generated/Layer'
 import { currentPen, loadDraw, storeDraw, type DrawState, type DrawTool } from './draw/pens'
 import { TOOLS } from './draw/strokes'
+import type { Piece } from './draw/erase'
 import type { Stroke } from './generated/Stroke'
 import { addElement, defaultRelation, freeSpot, GAP } from './notation/notation'
 import type { ElementInfo } from './generated/ElementInfo'
@@ -322,21 +324,25 @@ export default function App() {
 
   /**
    * Re-arranges the sheet after a change when it uses an automatic layout.
-   * The moves join the change's undo step. Sizes are measured from the new
-   * state exactly as it will be drawn.
+   * On mind maps no topic may then lie on another: `last` names the topics
+   * the change created or moved, which give way first (on a sheet without
+   * automatic layout only they move). The moves join the change's undo step.
+   * Sizes are measured from the new state exactly as it will be drawn.
    */
   const relayout = useCallback(
-    async (state: DocState | null, sheetToArrange: string | null): Promise<DocState | null> => {
+    async (state: DocState | null, sheetToArrange: string | null, last: string[] = []): Promise<DocState | null> => {
       const target = state?.document.sheets.find((x) => x.id === sheetToArrange) ?? state?.document.sheets[0]
-      if (!state || !target || target.layout === 'free') return state
+      if (!state || !target) return state
+      const known = last.filter((id) => id in target.nodes)
+      if (target.layout === 'free' && (target.kind !== 'mindmap' || !known.length)) return state
       const arranged = buildScene(withPreviews(state, pendingAdds.values()).document.sheets.find((x) => x.id === target.id) ?? target, state.resolved[target.id], measureWithCanvas)
-      return (await apply(() => api.layout(target.id, nodeSizes(arranged), { amend: true }))) ?? state
+      return (await apply(() => api.layout(target.id, nodeSizes(arranged), { amend: true, last: known }))) ?? state
     },
     [apply, pendingAdds],
   )
 
   const exec = useCallback(
-    async (command: Command, mergeKey?: string) => relayout(await apply(() => api.execute(command, mergeKey)), sheetId),
+    async (command: Command, mergeKey?: string) => relayout(await apply(() => api.execute(command, mergeKey)), sheetId, touchedNodes(command)),
     [apply, relayout, sheetId],
   )
 
@@ -380,8 +386,16 @@ export default function App() {
 
   /** Like `exec`, but the command is built from the newest document when it runs. */
   const update = useCallback(
-    async (build: (document: DocState['document']) => Command | null, mergeKey?: string) =>
-      relayout(await apply(() => api.update((state) => build(state.document), mergeKey)), sheetId),
+    async (build: (document: DocState['document']) => Command | null, mergeKey?: string) => {
+      let built: Command | null = null
+      const next = await apply(() =>
+        api.update((state) => {
+          built = build(state.document)
+          return built
+        }, mergeKey),
+      )
+      return relayout(next, sheetId, touchedNodes(built))
+    },
     [apply, relayout, sheetId],
   )
 
@@ -558,7 +572,7 @@ export default function App() {
     const pen = currentPen(drawState)
     if (!sheet || !pen) return
     const sheetId = sheet.id
-    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, layer: sheet.layers.length ? (drawLayer?.id ?? null) : null, origin: path.origin, points: path.points }
+    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, layer: sheet.layers.length ? (drawLayer?.id ?? null) : null, origin: path.origin, points: path.points, cut_ends: [false, false] }
     setPendingStrokes((list) => [...list, stroke])
     strokeQueue.current = strokeQueue.current.then(async () => {
       const index = strokeCounts.current.get(sheetId) ?? 0
@@ -567,11 +581,31 @@ export default function App() {
       setPendingStrokes((list) => list.filter((s) => s.id !== stroke.id))
     })
   }
-  const eraseStrokes = (ids: string[]) => {
-    if (!sheet || !ids.length) return
+  /**
+   * Replaces strokes by what the eraser left of them (nothing removes them),
+   * as one undo step. Each part takes the place of its stroke in the drawing
+   * order and keeps its tool, colour and layer.
+   */
+  const cutStrokes = (changes: { id: string; pieces: Piece[] }[]) => {
+    if (!sheet || !changes.length) return
     const sheetId = sheet.id
-    strokeQueue.current = strokeQueue.current.then(() => apply(() => api.execute({ type: 'batch', commands: ids.map((stroke) => ({ type: 'remove_stroke', sheet: sheetId, stroke })) })))
+    strokeQueue.current = strokeQueue.current.then(() => {
+      const current = latestDoc.current?.document.sheets.find((s) => s.id === sheetId)
+      if (!current) return null
+      const at = new Map(current.strokes.map((s, i) => [s.id, i]))
+      const commands: Command[] = []
+      // From the back, so that the places of the strokes before stay valid.
+      for (const c of changes.filter((c) => at.has(c.id)).sort((a, b) => at.get(b.id)! - at.get(a.id)!)) {
+        const index = at.get(c.id)!
+        const old = current.strokes[index]
+        commands.push({ type: 'remove_stroke', sheet: sheetId, stroke: c.id })
+        c.pieces.forEach((p, k) => commands.push({ type: 'add_stroke', sheet: sheetId, index: index + k, stroke: { ...old, id: newId(), points: p.points, cut_ends: p.cut } }))
+      }
+      setSelectedStrokes([])
+      return commands.length ? apply(() => api.execute({ type: 'batch', commands })) : null
+    })
   }
+  const eraseStrokes = (ids: string[]) => cutStrokes(ids.map((id) => ({ id, pieces: [] })))
   const paletteWidth = sheet && (sheet.kind !== 'mindmap' || elementsOpen) ? 250 : 0
 
   // Fit content when a document or sheet is first shown.
@@ -2479,7 +2513,8 @@ export default function App() {
           onSelectStrokes={setSelectedStrokes}
           onMoveStrokes={(moves) => void apply(() => api.execute({ type: 'move_strokes', sheet: sheet.id, moves }))}
           onStroke={addStroke}
-          onErase={eraseStrokes}
+          onErase={cutStrokes}
+          eraser={drawState.eraser}
           pendingStrokes={pendingStrokes}
           selection={selection}
           onSelection={setSelection}

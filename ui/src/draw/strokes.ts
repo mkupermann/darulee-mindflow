@@ -61,13 +61,16 @@ function outlinePath(pts: number[][]): string {
   return `${d}Z`
 }
 
-/** The outline of a path given as flat triples `x, y, pressure`. */
-export function outline(points: ArrayLike<number>, tool: StrokeTool, width: number, finished = true): string {
+/**
+ * The outline of a path given as flat triples `x, y, pressure`. An end the
+ * eraser cut (`cut`) is blunt: no taper, no round cap.
+ */
+export function outline(points: ArrayLike<number>, tool: StrokeTool, width: number, finished = true, cut: readonly [boolean, boolean] = [false, false]): string {
   const look = LOOKS[tool]
   const input: number[][] = []
   for (let i = 0; i + 2 < points.length; i += 3) input.push([points[i], points[i + 1], points[i + 2]])
   if (!input.length) return ''
-  const end = { taper: look.taper ? look.taper * width : false, cap: look.round }
+  const tip = (isCut: boolean) => (isCut ? { taper: 0, cap: false } : { taper: look.taper ? look.taper * width : false, cap: look.round })
   return outlinePath(
     getStroke(input, {
       size: width,
@@ -76,8 +79,8 @@ export function outline(points: ArrayLike<number>, tool: StrokeTool, width: numb
       streamline: look.streamline,
       simulatePressure: false,
       last: finished,
-      start: end,
-      end,
+      start: tip(cut[0]),
+      end: tip(cut[1]),
     }),
   )
 }
@@ -86,11 +89,11 @@ const paths = new Map<string, string>()
 
 /** The outline of a stroke relative to its origin. The path of a stroke never changes, so it is computed once. */
 export function strokePath(s: Stroke): string {
-  const key = `${s.id}|${s.tool}|${s.width}`
+  const key = `${s.id}|${s.tool}|${s.width}|${s.cut_ends[0] ? 1 : 0}${s.cut_ends[1] ? 1 : 0}`
   let d = paths.get(key)
   if (d === undefined) {
     if (paths.size > 20000) paths.clear()
-    d = outline(s.points, s.tool, s.width)
+    d = outline(s.points, s.tool, s.width, true, s.cut_ends)
     paths.set(key, d)
   }
   return d

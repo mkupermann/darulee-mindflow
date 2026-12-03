@@ -401,6 +401,71 @@ pub fn arrange(
     kind: LayoutKind,
     sizes: &HashMap<NodeId, NodeSize>,
 ) -> Vec<NodeMove> {
+    changed(sheet, arranged(sheet, kind, sizes))
+}
+
+/// Like [`arrange`], and on mind maps no topic lies on another afterwards:
+/// floating topics and pinned branches move to the nearest free place (see
+/// `separate`). `last` names the topics just moved or created; `container`
+/// tells diagram elements that hold others, which may contain topics.
+pub fn arrange_separated(
+    sheet: &Sheet,
+    kind: LayoutKind,
+    sizes: &HashMap<NodeId, NodeSize>,
+    last: &[NodeId],
+    container: &dyn Fn(&str) -> bool,
+) -> Vec<NodeMove> {
+    let mut pos = arranged(sheet, kind, sizes);
+    if !crate::separate::separate(sheet, kind, sizes, &mut pos, last, container) {
+        return changed(sheet, pos);
+    }
+    // A shift can change the arrangement itself: a pinned branch grows away
+    // from its parent, and the parent may just have moved. Arrange and
+    // separate again until nothing changes any more.
+    let mut work = sheet.clone();
+    for _ in 0..6 {
+        for (id, p) in &pos {
+            if let Some(n) = work.nodes.get_mut(id) {
+                n.position = *p;
+            }
+        }
+        pos = arranged(&work, kind, sizes);
+        let shifted = crate::separate::separate(&work, kind, sizes, &mut pos, last, container);
+        let moved = pos.iter().any(|(id, p)| {
+            let old = work.nodes[id].position;
+            (old.x - p.x).abs() > 1e-6 || (old.y - p.y).abs() > 1e-6
+        });
+        if !shifted && !moved {
+            break;
+        }
+    }
+    for (id, p) in &pos {
+        if let Some(n) = work.nodes.get_mut(id) {
+            n.position = *p;
+        }
+    }
+    changed(
+        sheet,
+        work.nodes.iter().map(|(&id, n)| (id, n.position)).collect(),
+    )
+}
+
+fn changed(sheet: &Sheet, pos: BTreeMap<NodeId, Point>) -> Vec<NodeMove> {
+    pos.into_iter()
+        .filter(|(id, p)| {
+            let old = sheet.nodes[id].position;
+            (old.x - p.x).abs() > 1e-6 || (old.y - p.y).abs() > 1e-6
+        })
+        .map(|(node, position)| NodeMove { node, position })
+        .collect()
+}
+
+/// Positions of every node the arrangement places.
+fn arranged(
+    sheet: &Sheet,
+    kind: LayoutKind,
+    sizes: &HashMap<NodeId, NodeSize>,
+) -> BTreeMap<NodeId, Point> {
     let mut ctx = Ctx {
         sheet,
         sizes,
@@ -426,13 +491,6 @@ pub fn arrange(
         }
     }
     ctx.out
-        .into_iter()
-        .filter(|(id, p)| {
-            let old = sheet.nodes[id].position;
-            (old.x - p.x).abs() > 1e-6 || (old.y - p.y).abs() > 1e-6
-        })
-        .map(|(node, position)| NodeMove { node, position })
-        .collect()
 }
 
 /// Box by its edges, for clash tests in the radial layout.

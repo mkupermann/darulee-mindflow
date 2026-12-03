@@ -9,9 +9,19 @@ export type DrawTool = StrokeTool | 'eraser' | 'select'
 
 const isPen = (tool: DrawTool): tool is StrokeTool => tool !== 'eraser' && tool !== 'select'
 
+export interface Eraser {
+  /** Diameter on screen in pixels. */
+  size: number
+  /** Removes whole strokes instead of the parts it touches. */
+  whole: boolean
+}
+
+export const ERASER_SIZES = [8, 16, 32, 64]
+
 export interface DrawState {
   tool: DrawTool
   pens: Record<StrokeTool, Pen>
+  eraser: Eraser
   /** Colours chosen outside the palette, newest first. */
   recent: string[]
 }
@@ -22,7 +32,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 export function defaultDraw(): DrawState {
   const pens = {} as Record<StrokeTool, Pen>
   for (const tool of TOOLS) pens[tool] = { tool, color: LOOKS[tool].color, width: LOOKS[tool].width, opacity: 1 }
-  return { tool: 'pen', pens, recent: [] }
+  return { tool: 'pen', pens, eraser: { size: 16, whole: false }, recent: [] }
 }
 
 /** What was stored, as far as it is valid; anything else falls back to the defaults. */
@@ -39,6 +49,8 @@ export function parseDraw(raw: string | null): DrawState {
       if (typeof pen.width === 'number' && pen.width > 0 && pen.width <= 200) state.pens[tool].width = pen.width
       if (typeof pen.opacity === 'number' && pen.opacity >= 0.1 && pen.opacity <= 1) state.pens[tool].opacity = pen.opacity
     }
+    if (saved.eraser && ERASER_SIZES.includes(saved.eraser.size)) state.eraser.size = saved.eraser.size
+    if (saved.eraser && typeof saved.eraser.whole === 'boolean') state.eraser.whole = saved.eraser.whole
     if (Array.isArray(saved.recent)) state.recent = saved.recent.filter((c) => typeof c === 'string' && HEX.test(c)).slice(0, 6)
   } catch {
     // Unreadable settings: start with the defaults.
