@@ -384,6 +384,19 @@ export function Canvas(props: Props) {
         return
       }
       e.preventDefault()
+      // A page's grip and corner work with every tool: the page can be moved and resized while writing.
+      const pageResize = target.closest('[data-resize]')?.getAttribute('data-resize')
+      if (pageResize && sheet.nodes[pageResize]?.page) {
+        interaction.current = { kind: 'resize', node: pageResize, pointer: e.pointerId }
+        return
+      }
+      const grip = target.closest('[data-grip]')?.getAttribute('data-grip')
+      if (grip && sheet.nodes[grip]) {
+        onSelection({ nodes: [grip], edges: [], frames: [] })
+        const ids = topmost(sheet, [grip])
+        interaction.current = { kind: 'drag', start: p, pointer: e.pointerId, ids, moving: withContained(scene, withDescendants(sheet, ids)), active: false }
+        return
+      }
       if (props.draw === 'select') {
         const additive = e.shiftKey || e.metaKey || e.ctrlKey
         const current = props.selectedStrokes ?? []

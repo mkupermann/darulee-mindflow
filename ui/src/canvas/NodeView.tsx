@@ -121,6 +121,13 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
         )}
       </g>
       {n.node.page && <PageLines page={n.node.page} w={w} h={h} id={`pg${key}`} zoom={zoom} />}
+      {n.node.page && (
+        // A grip along the top edge: moves the page, also while writing on it.
+        <g data-grip={n.id} className="page-grip" style={{ cursor: 'grab' }}>
+          <rect x={0} y={0} width={w} height={18 * inv} fill="transparent" />
+          <rect x={w / 2 - 22 * inv} y={6 * inv} width={44 * inv} height={5 * inv} rx={2.5 * inv} fill="#c9c4b8" />
+        </g>
+      )}
       <NotationMarks n={n} ink={css(s.border_width > 0 ? s.border_color : s.text_color)} paper={fill === 'none' || s.fill_opacity === 0 ? css(sheetColor) : s.fill.type === 'solid' ? css(s.fill.color) : '#ffffff'} />
       {n.label && <rect x={n.label.x} y={n.label.y} width={n.label.w} height={n.label.h} fill="transparent" />}
 
@@ -247,7 +254,7 @@ export const NodeView = memo(function NodeView({ n, sx, sy, zoom, selected, drop
           <path d="M0,-3 V2 M0,4.4 V4.6" stroke="#fff" strokeWidth={1.8} strokeLinecap="round" />
         </g>
       )}
-      {selected && resizable(n.node) && (zoom >= 0.3 || n.node.attachments.length > 0) && (
+      {(selected || !!n.node.page) && resizable(n.node) && (zoom >= 0.3 || n.node.attachments.length > 0 || !!n.node.page) && (
         <g data-resize={n.id} className="resize-handle" style={{ cursor: 'nwse-resize' }}>
           {/* A larger invisible area makes the small handle easy to catch. */}
           <rect x={w - 11 * inv} y={h - 11 * inv} width={22 * inv} height={22 * inv} fill="transparent" />

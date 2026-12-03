@@ -124,6 +124,7 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Begradigen beim Halten kann bei einer langen Pause mitten im Strich ungewollt greifen | 5 Fehlervermeidung, 3 Kontrolle | 2 | entschärft: abschaltbar („Halten begradigt“), ⌘Z nimmt den Strich zurück; nur ab 24 px Strichlänge |
 | Markieren mit dem Textmarker auf einem Thema soll nicht ins Thema wandern | 2 Übereinstimmung | 2 | behoben: Marker und Airbrush bleiben auf dem Blatt, außer auf Seiten |
 | Schrift am Thema lässt sich nicht mit dem Lasso auswählen | 7 Flexibilität | 1 | offen |
+| Seite ließ sich im Zeichenmodus nicht verschieben oder verkleinern (Meldung des Auftraggebers): jeder Druck schrieb | 3 Kontrolle, 7 Flexibilität | 3 | behoben: Griff an der Oberkante und Ecke unten rechts, immer sichtbar und mit jedem Werkzeug nutzbar |
 
 ## Offen vor einer Veröffentlichung
 
