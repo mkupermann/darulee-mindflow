@@ -33,6 +33,8 @@ interface Props {
   /** Changes colour, width or opacity of the selected strokes; `step` names a change that continues the one before. */
   onStyle: (change: { color?: string; width?: number; opacity?: number }, step?: string) => void
   onDeleteSelection: () => void
+  /** Turns the selected strokes (or, without a selection, all open strokes) into topics and connections. */
+  onStructure: () => void
   layersOpen: boolean
   onToggleLayers: () => void
   /** Name of the layer new strokes go to. */
@@ -40,7 +42,7 @@ interface Props {
   t: (key: MessageKey) => string
 }
 
-export function DrawBar({ state, onChange, onClose, selection, onStyle, onDeleteSelection, layersOpen, onToggleLayers, layerName, t }: Props) {
+export function DrawBar({ state, onChange, onClose, selection, onStyle, onDeleteSelection, onStructure, layersOpen, onToggleLayers, layerName, t }: Props) {
   const selecting = state.tool === 'select'
   // With the selection tool the controls show and change the selected strokes.
   const first = selecting ? (selection[0] ?? null) : null
@@ -94,6 +96,16 @@ export function DrawBar({ state, onChange, onClose, selection, onStyle, onDelete
             <path d="M20 4l11 5-11 5-11-5zM9 13.5l11 5 11-5M9 18l11 5 11-5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
           <span>{t('draw.layers')}</span>
+        </button>
+        <button type="button" className="draw-tool draw-structure" title={t('sketch.hint')} onClick={onStructure}>
+          <svg width="40" height="26" viewBox="0 0 40 26" aria-hidden="true">
+            <path d="M4 6.5c2-1.6 7-1.2 9 .2 1 2.6.8 6-.2 8-2.4 1-6.6.8-8.6-.2-.8-2.4-.6-5.6-.2-8z" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" />
+            <path d="M15 11h3m-1.5-2.2L19 11l-2.5 2.2" fill="none" stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" />
+            <rect x="21" y="6" width="9" height="9" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <path d="M30 10.5h3" stroke="currentColor" strokeWidth="1.5" />
+            <rect x="33" y="7.5" width="5" height="6" rx="1.5" fill="currentColor" />
+          </svg>
+          <span>{t('sketch.button')}</span>
         </button>
         <button type="button" className="draw-close" title={t('draw.close')} aria-label={t('draw.close')} onClick={onClose}>
           ×

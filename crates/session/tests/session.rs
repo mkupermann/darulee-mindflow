@@ -517,3 +517,72 @@ fn time_machine_shows_and_restores_earlier_states() {
     let tl = mindmap_session::dispatch(&mut reopened, "timeline", json!(null)).unwrap();
     assert_eq!(tl["versions"].as_array().unwrap().len(), 2);
 }
+
+/// Drawn boxes and an arrow become topics and a connection; one undo brings
+/// the drawing back; strokes that are no shape are refused with a reason.
+#[test]
+fn a_sketch_becomes_topics_and_connections() {
+    let mut s = session();
+    let sheet = s.state().document.sheets[0].id;
+    let mut ids = Vec::new();
+    let mut add = |s: &mut Session, pts: Vec<(f64, f64)>| {
+        let id = mindmap_core::StrokeId::new();
+        let (ox, oy) = pts[0];
+        let flat: Vec<f64> = pts
+            .iter()
+            .flat_map(|(x, y)| [x - ox, y - oy, 0.5])
+            .collect();
+        let stroke = json!({ "id": id, "tool": "fineliner", "color": "#222222", "width": 2.0, "opacity": 1.0, "origin": Point::new(ox, oy), "points": flat });
+        let cmd = json!({ "type": "add_stroke", "sheet": sheet, "index": 0, "stroke": stroke });
+        dispatch(s, "execute", json!({ "command": cmd })).unwrap();
+        ids.push(id);
+    };
+    let rect = |x: f64, y: f64| -> Vec<(f64, f64)> {
+        let c = [
+            (x, y),
+            (x + 120.0, y),
+            (x + 120.0, y + 60.0),
+            (x, y + 60.0),
+            (x, y),
+        ];
+        c.windows(2)
+            .flat_map(|w| {
+                (0..20).map(move |i| {
+                    let t = i as f64 / 20.0;
+                    (
+                        w[0].0 + (w[1].0 - w[0].0) * t,
+                        w[0].1 + (w[1].1 - w[0].1) * t,
+                    )
+                })
+            })
+            .collect()
+    };
+    add(&mut s, rect(400.0, 400.0));
+    add(&mut s, rect(700.0, 400.0));
+    add(
+        &mut s,
+        (0..20).map(|i| (525.0 + i as f64 * 8.5, 430.0)).collect(),
+    );
+    let before = s.state().document;
+    let st = dispatch(
+        &mut s,
+        "sketch_to_structure",
+        json!({ "sheet": sheet, "strokes": ids, "locale": "de" }),
+    )
+    .unwrap();
+    let sh = &st.document.sheets[0];
+    assert_eq!(sh.strokes.len(), 0);
+    assert_eq!(sh.edges.len(), 1);
+    assert!(sh.nodes.values().any(|n| n.text == "Thema 2"));
+    let st = dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert_eq!(st.document, before);
+    let line = ids[2];
+    let e = dispatch(
+        &mut s,
+        "sketch_to_structure",
+        json!({ "sheet": sheet, "strokes": [line] }),
+    )
+    .err()
+    .unwrap();
+    assert_eq!(e.code, "sketch_empty");
+}

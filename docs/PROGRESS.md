@@ -173,6 +173,9 @@
 ### Zeitmaschine (2026-12-03)
 - Knopf „Verlauf“ und ⌘K: Regler über gespeicherte Stände (bis 30, in der Datei unter `versions/`) und die Schritte dieser Sitzung; Abspielen, Vergleichen mit jetzt, Wiederherstellen als ein Rückgängig-Schritt. Geprüft: Rust-Tests in core, io, session; 11 Browserprüfungen in WebKit und Chromium. Nicht geprüft: in der echten Tauri-App.
 
+### Skizze → Struktur (2026-12-03)
+- Knopf „Struktur“ in der Zeichenleiste und ⌘K: gezeichnete Kästen, Kreise, Rauten werden Themen (auf BPMN-Blättern Ereignis, Aufgabe, Gateway), Linien und Pfeile zwischen zwei Formen Verbindungen; ein Rückgängig-Schritt. Geprüft: 9 Rust-Tests, 1 Sitzungstest, mit der Maus gezeichnet in WebKit und Chromium (10 Prüfungen). Nicht geprüft: mit echtem Stift und echter Handzeichnung verschiedener Menschen; die Schwellen sind an synthetischen, leicht verwackelten Formen eingestellt.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

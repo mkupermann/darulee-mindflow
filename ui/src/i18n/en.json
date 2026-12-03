@@ -978,5 +978,11 @@
   "time.restored": "Earlier state restored. ⌘Z takes it back.",
   "time.close": "Close (Esc)",
   "time.frozen": "The time machine is open; the state is only looked at. Close it with Esc.",
-  "time.empty": "No earlier state yet: from now on every change counts, and every save keeps a state in the file."
+  "time.empty": "No earlier state yet: from now on every change counts, and every save keeps a state in the file.",
+  "sketch.button": "Structure",
+  "sketch.hint": "Sketch → structure: drawn boxes, circles and diamonds become topics, lines and arrows between them connections. Uses the selected strokes, otherwise all on open layers. Handwriting is not read.",
+  "sketch.long": "Turn sketch into structure (boxes → topics, arrows → connections)",
+  "sketch.done": "From the sketch: {topics} topics · connections: {lines}. ⌘Z takes it back.",
+  "sketch.noStrokes": "There are no strokes on this sheet that could be turned into structure.",
+  "error.sketch_empty": "No shape was recognised in the sketch. Draw closed boxes, circles or diamonds; lines between two shapes become connections."
 }

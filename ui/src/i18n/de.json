@@ -978,5 +978,11 @@
   "time.restored": "Früherer Stand wiederhergestellt. ⌘Z nimmt es zurück.",
   "time.close": "Schließen (Esc)",
   "time.frozen": "Die Zeitmaschine ist offen; der Stand wird nur angesehen. Schließen mit Esc.",
-  "time.empty": "Noch kein früherer Stand: Ab jetzt zählt jede Änderung, und jedes Sichern legt einen Stand in der Datei ab."
+  "time.empty": "Noch kein früherer Stand: Ab jetzt zählt jede Änderung, und jedes Sichern legt einen Stand in der Datei ab.",
+  "sketch.button": "Struktur",
+  "sketch.hint": "Skizze → Struktur: gezeichnete Kästen, Kreise und Rauten werden Themen, Linien und Pfeile dazwischen Verbindungen. Nimmt die ausgewählten Striche, sonst alle auf offenen Ebenen. Handschrift wird nicht gelesen.",
+  "sketch.long": "Skizze in Struktur umwandeln (Kästen → Themen, Pfeile → Verbindungen)",
+  "sketch.done": "Aus der Skizze: {topics} Themen · Verbindungen: {lines}. ⌘Z nimmt es zurück.",
+  "sketch.noStrokes": "Auf diesem Blatt gibt es keine Striche, die sich umwandeln lassen.",
+  "error.sketch_empty": "In der Skizze wurde keine Form erkannt. Zeichne geschlossene Kästen, Kreise oder Rauten; Linien zwischen zwei Formen werden Verbindungen."
 }

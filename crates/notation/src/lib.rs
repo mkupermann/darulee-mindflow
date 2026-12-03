@@ -7,6 +7,7 @@ pub mod bpmn_xml;
 mod catalog;
 pub mod convert;
 mod rules;
+pub mod sketch;
 
 pub use catalog::{
     ElementInfo, NotationCatalog, RelationInfo, catalog, edge_style, element, kind_style,

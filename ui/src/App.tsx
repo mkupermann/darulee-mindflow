@@ -50,7 +50,7 @@ import { NotationPanel } from './notation/NotationPanel'
 import { touchedNodes } from './canvas/touched'
 import { DrawBar } from './draw/DrawBar'
 import { LayerPanel } from './draw/LayerPanel'
-import { activeLayer, added, CONTENT, DRAWING, drawingBelow, freeName, layerCommands, layerOfStroke, layersOf, patched, shifted, stored, strokesByLayer } from './draw/layers'
+import { activeLayer, added, CONTENT, DRAWING, drawingBelow, editableStrokes, freeName, layerCommands, layerOfStroke, layersOf, patched, shifted, stored, strokesByLayer } from './draw/layers'
 import type { Layer } from './generated/Layer'
 import { currentPen, loadDraw, storeDraw, type DrawState, type DrawTool } from './draw/pens'
 import { TOOLS } from './draw/strokes'
@@ -1708,6 +1708,27 @@ export default function App() {
   }
 
   /**
+   * Turns drawn boxes into topics and lines between them into connections:
+   * the selected strokes, or all strokes on shown, unlocked layers. One undo step.
+   */
+  const sketchToStructure = async () => {
+    if (!sheet || !doc) return
+    const strokes = selectedStrokeIds.length ? selectedStrokeIds : editableStrokes(sheet).map((s) => s.id)
+    if (!strokes.length) {
+      toast(t('sketch.noStrokes'))
+      return
+    }
+    const before = sheet
+    const next = await apply(() => api.call<DocState>('sketch_to_structure', { sheet: sheet.id, strokes, locale: language ?? (navigator.language || 'en') }))
+    const after = next?.document.sheets.find((s) => s.id === before.id)
+    if (!after) return
+    const topics = Object.keys(after.nodes).length - Object.keys(before.nodes).length
+    const lines = Object.keys(after.edges).length - Object.keys(before.edges).length
+    setSelectedStrokes([])
+    toast(t('sketch.done').replace('{topics}', String(topics)).replace('{lines}', String(lines)))
+  }
+
+  /**
    * Turns a branch of a mind map into a BPMN process or an ArchiMate view on
    * a new sheet right after the map; the branch links to it. One undo step.
    */
@@ -2479,6 +2500,7 @@ export default function App() {
     { id: 'tab-next', label: t('tabs.next'), shortcut: '⌃⇥', keywords: 'reiter tab nächster blatt notiz next', run: () => stepTabs(1) },
     { id: 'tab-prev', label: t('tabs.prev'), shortcut: '⌃⇧⇥', keywords: 'reiter tab vorheriger blatt notiz previous', run: () => stepTabs(-1) },
     { id: 'tab-close', label: t('tabs.closeCurrent'), disabled: !(notesOpen && currentNote), keywords: 'reiter tab schließen notiz close', run: () => currentNote && closeTab({ kind: 'note', id: currentNote, name: currentNote }) },
+    { id: 'sketch', label: t('sketch.long'), disabled: !sheet.strokes.length, keywords: 'skizze sketch zeichnung drawing form shape erkennen recognise struktur structure kasten box pfeil arrow', run: () => void sketchToStructure() },
     { id: 'convert-bpmn', label: t('convert.toBpmnLong'), disabled: !focused || sheet.kind !== 'mindmap' || !sheet.nodes[focused]?.children.length, keywords: 'bpmn prozess process modell model umwandeln convert ast branch', run: () => focused && void convertBranch(focused, 'bpmn') },
     { id: 'convert-archimate', label: t('convert.toArchimateLong'), disabled: !focused || sheet.kind !== 'mindmap' || !sheet.nodes[focused]?.children.length, keywords: 'archimate architektur architecture modell model umwandeln convert ast branch', run: () => focused && void convertBranch(focused, 'archimate') },
     { id: 'new-markdown', label: t('menu.newMarkdown'), disabled: !focused, keywords: 'markdown notiz note datei file neu new verknüpfen link obsidian', run: () => focused && void addMarkdownNote(focused) },
@@ -3051,6 +3073,7 @@ export default function App() {
             selection={selectedStrokes}
             onStyle={styleSelection}
             onDeleteSelection={() => eraseStrokes(selectedStrokeIds)}
+            onStructure={() => void sketchToStructure()}
             layersOpen={layersOpen}
             onToggleLayers={() => setLayersOpen((open) => !open)}
             layerName={drawLayer?.name ?? '–'}

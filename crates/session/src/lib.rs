@@ -835,6 +835,15 @@ pub fn now_utc() -> String {
     )
 }
 
+/// Strokes of a sheet turned into topics and connections.
+#[derive(Deserialize)]
+struct SketchParams {
+    sheet: SheetId,
+    strokes: Vec<mindmap_core::StrokeId>,
+    #[serde(default)]
+    locale: String,
+}
+
 /// A branch of a mind map turned into a model on a new sheet.
 #[derive(Deserialize)]
 struct ConvertParams {
@@ -1441,6 +1450,24 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 .execute(Command::RestoreDocument {
                     document: Box::new(document),
                 })
+                .map_err(|e| ApiError::new("command_rejected", e))?;
+        }
+        "sketch_to_structure" => {
+            let p: SketchParams = params(p)?;
+            let sheet = session
+                .document()
+                .sheet(p.sheet)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+            use mindmap_notation::sketch;
+            let plan = sketch::sketch_to_structure(
+                sheet,
+                &p.strokes,
+                &sketch::Names::for_locale(&p.locale),
+            )
+            .map_err(|e| ApiError::new("sketch_empty", e))?;
+            session
+                .editor
+                .execute(plan.command)
                 .map_err(|e| ApiError::new("command_rejected", e))?;
         }
         "convert_branch" => {

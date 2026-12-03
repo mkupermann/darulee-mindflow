@@ -187,6 +187,7 @@ BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to yo
 - Eraser in four sizes that cuts away what it touches, or removes whole strokes; cut ends are blunt.
 - Freehand lasso to select strokes, then move, recolour, change width or opacity, delete.
 - Layers with visibility, lock, opacity, name and order (below or above the topics), plus duplicate, merge down and delete. Hidden layers are left out of exports.
+- Sketch to structure: draw boxes, circles and diamonds with lines or arrows between them, press **Structure** in the drawing bar, and they become topics and connections where you drew them. On a BPMN sheet a circle becomes a start or end event, a box a task, a diamond a gateway, and lines sequence flows. Shapes are recognised by fitting the outline, not by AI; handwriting inside a box stays as drawing and is not read.
 </details>
 
 <details>

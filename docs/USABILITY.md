@@ -99,6 +99,15 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Gelöschte Themen sind im Vergleich unsichtbar | 1 Sichtbarkeit | 2 | behoben: als gestrichelte, durchgestrichene Geister an alter Stelle |
 | Schritte vor dem Öffnen der Datei gibt es nicht als Punkte (nur gespeicherte Stände) | 6 Wiedererkennen | 1 | offen, bewusst: Schritte leben nur in der Sitzung |
 
+## Skizze → Struktur (03.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Nicht erkannte Skizze ohne Erklärung wäre ratlos machend | 9 Fehler erkennen | 2 | behoben: Meldung sagt, was gezeichnet werden muss |
+| Unklar, welche Striche umgewandelt werden | 1 Sichtbarkeit | 2 | behoben: Hinweis am Knopf (Auswahl, sonst alle auf offenen Ebenen); Meldung nennt die Anzahl |
+| Handschrift in Kästen wird nicht gelesen | 2 Übereinstimmung mit der Wirklichkeit | 2 | bewusst offen: ehrlich im Hinweis genannt; die Schrift bleibt als Zeichnung stehen, das Thema bekommt dann keinen Platzhalter |
+| Schrift bewegt sich beim Verschieben des Themas nicht mit | 1 Sichtbarkeit | 2 | offen |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.
