@@ -22,7 +22,7 @@ und die guten Teile in echte BPMN-Prozesse, ArchiMate-Sichten und prüffähige P
 Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README](README.md). Hier die Kurzfassung mit allen Clips; jeder Clip führt zu einem MP4 in voller Qualität. Alle Bilder und Clips macht die App selbst ([`scripts/readme_media.py`](scripts/readme_media.py)).
 
 > [!NOTE]
-> Es gibt noch kein Release. Die App lässt sich unter macOS [aus dem Quelltext bauen](#bauen-und-pruefen); Windows und Linux sind vorbereitet, aber nicht gebaut.
+> Es gibt noch kein Release. Die App lässt sich unter macOS und seit dem 04.12.2026 unter Windows [aus dem Quelltext bauen](#bauen-und-pruefen). Unter Windows entsteht ein MSI-Installationspaket. Linux ist vorbereitet, aber nicht gebaut.
 
 ## Rundgang
 
@@ -89,6 +89,20 @@ npm --prefix ui run tauri dev   # App starten
 ./scripts/package.sh            # Installationspaket für das eigene System
 ```
 
+Unter Windows nur das MSI bauen. Das zweite Format (NSIS, `-setup.exe`) baut noch nicht.
+
+```sh
+./scripts/package.sh --bundles msi
+```
+
+Das Paket liegt danach unter `target/release/bundle/msi/` (etwa 11 MB, x64). Es installiert für alle Benutzer nach `C:\Program Files\D'arulee MindFlow` und braucht Administratorrechte. Unbeaufsichtigt geht es so:
+
+```
+msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
+```
+
+Das Paket ist nicht signiert, SmartScreen warnt beim Doppelklick.
+
 Oberfläche im Browser gegen den echten Kern (für Ansichtsprüfungen):
 
 ```sh
@@ -136,7 +150,7 @@ In der App: ⌘K → „Assistenten verbinden (MCP)“ → einschalten. Der Dial
 
 ## Grenzen
 
-Nicht mit echter Hardware geprüft: Stifte (Druck, Neigung, Drehung, Handballen), Touch-Bildschirme, Windows, Linux, iPad. PowerPoint-Dateien wurden mit python-pptx und der macOS-Schnellansicht geprüft, nicht in PowerPoint selbst. Die Stifte sind Vektorstriche: nah an, aber nicht gleich einer Raster-Pinsel-Engine wie Procreate. Mehr in [docs/PROGRESS.md](docs/PROGRESS.md).
+Nicht mit echter Hardware geprüft: Stifte (Druck, Neigung, Drehung, Handballen), Touch-Bildschirme, Linux, iPad. Windows ist gebaut, aber kaum geprüft: Am 04.12.2026 wurde das MSI unter Windows 11 gebaut, unbeaufsichtigt installiert und die App gestartet. Geprüft sind nur Start und Hauptfenster. Sichern, Öffnen, Export und Aufnahme sind unter Windows ungeprüft. Das NSIS-Paket baut nicht, und die Oberfläche zeigt dort `⌘` statt Strg. PowerPoint-Dateien wurden mit python-pptx und der macOS-Schnellansicht geprüft, nicht in PowerPoint selbst. Die Stifte sind Vektorstriche: nah an, aber nicht gleich einer Raster-Pinsel-Engine wie Procreate. Mehr in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Lizenz / License
 

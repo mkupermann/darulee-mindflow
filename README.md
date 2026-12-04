@@ -43,7 +43,7 @@ Most mind map tools stop where the real work starts. You collect ideas in one ap
 It is written for people who think on paper first and formalise later: knowledge workers, consultants, business analysts and enterprise architects.
 
 > [!NOTE]
-> There is no release yet. You can [build the app from source](#build-from-source) on macOS today; Windows and Linux builds are prepared but untested. See [Status and limitations](#status-and-limitations) before relying on it.
+> There is no release yet. You can [build the app from source](#build-from-source) on macOS and, since 4 December 2026, on Windows, where the build produces an MSI installer. The Linux build is prepared but untested. See [Status and limitations](#status-and-limitations) before relying on it.
 
 ---
 
@@ -375,6 +375,20 @@ npm --prefix ui run tauri dev   # run the app
 
 Installers end up in `target/release/bundle/`.
 
+**Windows.** Build the MSI on its own, because the second Windows format (the NSIS `-setup.exe`) does not build yet:
+
+```sh
+./scripts/package.sh --bundles msi
+```
+
+The result is `target/release/bundle/msi/D'arulee MindFlow_0.1.0_x64_en-US.msi` (about 11 MB, x64). It installs for all users of a machine into `C:\Program Files\D'arulee MindFlow` and needs administrator rights. For an unattended rollout:
+
+```
+msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
+```
+
+The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
+
 **Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (157 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
@@ -437,7 +451,8 @@ The app is in active development. These are the gaps known today, taken from [do
 - **Tested mostly in browser engines.** The whole interface is checked automatically in Chromium against the real Rust core, the main workflows also in WebKit, the engine of the macOS app. In the packaged macOS app, file dialogs, export through the save dialog, media playback, drag and drop from Finder and recording have only partly been tried by hand.
 - **Pens and touch screens** have not been tested with real hardware. Pressure, tilt, pen rotation and palm rejection are verified by calculation and with simulated input; whether the macOS web view reports a graphics tablet's pressure is unknown. The pens are vector strokes: close to, but not the same as, a raster brush engine such as Procreate's.
 - **PowerPoint files** were checked with python-pptx and macOS Quick Look, not opened in PowerPoint, Keynote or Google Slides. Whether Obsidian shows the `.ink.svg` of a handwritten note was not tried.
-- **Windows and Linux have not been built.** The release workflow exists but has never run. The macOS package is neither signed nor notarised.
+- **Windows is built, but barely tested.** On 4 December 2026 the MSI was built on Windows 11, installed unattended and the app started from the installed location. Only the start and the main window were checked. Saving, opening, export and recording are untested on Windows. The NSIS `-setup.exe` fails in `makensis`, so a plain `tauri build` ends with an error even though the MSI is finished, and the release workflow will likely fail on Windows at the same step. The interface shows `⌘` in shortcut hints on Windows where it should say Ctrl. The MSI is not signed and there is no ARM build.
+- **Linux has not been built.** The release workflow exists but has never run. The macOS package is neither signed nor notarised.
 - **Interchange files were not opened in the reference tools.** BPMN and ArchiMate exports pass round-trip and structure tests, but were not opened in Camunda Modeler, bpmn.io or Archi. The importers for other mind map apps were checked against sample files from other projects, not files from installed apps.
 - **Large maps.** Panning and zooming were measured with 5,000 topics; editing a map of that size has a noticeable delay per change.
 - **Accessibility.** Keyboard operation was not tested with a screen reader.
