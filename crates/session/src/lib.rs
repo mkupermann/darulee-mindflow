@@ -1420,7 +1420,7 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
                 return Ok(serde_json::to_value(st).expect("serializes"));
             }
             let deck = if doc.title.trim().is_empty() {
-                "D'arulee MindMap"
+                "D'arulee MindFlow"
             } else {
                 doc.title.trim()
             };

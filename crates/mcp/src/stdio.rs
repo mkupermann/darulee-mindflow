@@ -76,7 +76,8 @@ pub fn post(endpoint: &Endpoint, body: &str) -> Result<Option<String>, String> {
         200 => Ok(Some(text)),
         202 => Ok(None),
         401 => Err(
-            "the app rejected the token; copy the configuration again from D'arulee MindMap".into(),
+            "the app rejected the token; copy the configuration again from D'arulee MindFlow"
+                .into(),
         ),
         _ => Err(format!("HTTP {status}: {text}")),
     }
@@ -110,8 +111,8 @@ pub fn run(identifier: &str) {
             .ok()
             .and_then(|v| v.get("id").cloned());
         let reply = match read_endpoint(identifier) {
-            None => Err("D'arulee MindMap is not set up for assistants: open the app, then Settings → Assistants (MCP) → enable.".to_string()),
-            Some(ep) => post(&ep, &line).map_err(|e| format!("D'arulee MindMap is not reachable (is it running with assistants enabled?): {e}")),
+            None => Err("D'arulee MindFlow is not set up for assistants: open the app, then Settings → Assistants (MCP) → enable.".to_string()),
+            Some(ep) => post(&ep, &line).map_err(|e| format!("D'arulee MindFlow is not reachable (is it running with assistants enabled?): {e}")),
         };
         let out = match reply {
             Ok(Some(text)) => text,

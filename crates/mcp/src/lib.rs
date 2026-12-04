@@ -75,7 +75,7 @@ impl Server {
                 Ok(json!({
                     "protocolVersion": version,
                     "capabilities": { "tools": { "listChanged": false } },
-                    "serverInfo": { "name": SERVER_NAME, "title": "D'arulee MindMap", "version": env!("CARGO_PKG_VERSION") },
+                    "serverInfo": { "name": SERVER_NAME, "title": "D'arulee MindFlow", "version": env!("CARGO_PKG_VERSION") },
                     "instructions": tools::INSTRUCTIONS,
                 }))
             }
@@ -93,7 +93,7 @@ impl Server {
                 match tools::find(name) {
                     None => Err((-32602, format!("unknown tool: {name}"))),
                     Some(tool) if self.read_only && !tool.read_only => Ok(tool_error(
-                        "The document is read-only for assistants (setting in D'arulee MindMap).",
+                        "The document is read-only for assistants (setting in D'arulee MindFlow).",
                     )),
                     Some(tool) => {
                         let before = session.revision();

@@ -11,7 +11,7 @@ use mindmap_core::{
 use mindmap_session::Session;
 use serde_json::{Value, json};
 
-pub const INSTRUCTIONS: &str = "D'arulee MindMap: the document open in the app, with sheets of topics in a tree \
+pub const INSTRUCTIONS: &str = "D'arulee MindFlow: the document open in the app, with sheets of topics in a tree \
 (mind maps). Call get_map first to see topics and their ids; get_selection tells what the user has selected. \
 Every change is one undo step the user can take back with Cmd+Z, and appears in the app immediately. \
 Prefer add_topics with nested children to build several levels in one call. \

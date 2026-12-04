@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "D'arulee MindMap",
+  "productName": "D'arulee MindFlow",
   "version": "0.1.0",
   "identifier": "com.darulee.mindmap",
   "build": {
@@ -19,7 +19,7 @@
   "app": {
     "windows": [
       {
-        "title": "D'arulee MindMap",
+        "title": "D'arulee MindFlow",
         "width": 1280,
         "height": 800,
         "resizable": true,

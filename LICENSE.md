@@ -1,6 +1,6 @@
 Required Notice: Copyright (c) 2026 Michael Kupermann (https://github.com/mkupermann/mindmap-app)
 
-D'arulee MindMap is licensed under the PolyForm Noncommercial License 1.0.0, printed below.
+D'arulee MindFlow is licensed under the PolyForm Noncommercial License 1.0.0, printed below.
 Commercial use needs a separate licence from the copyright holder; see README.md.
 Bundled fonts and third-party libraries keep their own licences; see docs/THIRD-PARTY.md.
 

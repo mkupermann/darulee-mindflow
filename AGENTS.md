@@ -2,7 +2,7 @@
 
 ## 1. Worum es geht
 
-Du entwickelst „D'arulee MindMap“, eine Desktop-Anwendung, mit der Menschen Gedanken und Wissen aufnehmen, ordnen, darstellen und exportieren. Sie soll sich mit den besten Werkzeugen am Markt messen können (XMind, MindManager, Miro, draw.io) und zusätzlich echte BPMN- und ArchiMate-Modellierung beherrschen. Zielgruppe sind Wissensarbeiter, Berater und Architekten, die eine Idee in einer Mindmap skizzieren, sie mit Notizen, Bildern, Ton- und Videoaufnahmen anreichern und später daraus saubere Prozess- oder Architekturdiagramme ableiten.
+Du entwickelst „D'arulee MindFlow“, eine Desktop-Anwendung, mit der Menschen Gedanken und Wissen aufnehmen, ordnen, darstellen und exportieren. Sie soll sich mit den besten Werkzeugen am Markt messen können (XMind, MindManager, Miro, draw.io) und zusätzlich echte BPMN- und ArchiMate-Modellierung beherrschen. Zielgruppe sind Wissensarbeiter, Berater und Architekten, die eine Idee in einer Mindmap skizzieren, sie mit Notizen, Bildern, Ton- und Videoaufnahmen anreichern und später daraus saubere Prozess- oder Architekturdiagramme ableiten.
 
 Du arbeitest eigenständig über viele Sitzungen hinweg. Es gibt niemanden, der zwischendurch Fragen beantwortet. Triff deshalb bei Unklarheiten selbst eine begründete Entscheidung, halte sie in `docs/DECISIONS.md` fest und arbeite weiter. Halte nur an, wenn eine Entscheidung etwas zerstören würde oder außerhalb des Projektordners wirkt.
 

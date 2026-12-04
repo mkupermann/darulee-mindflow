@@ -537,3 +537,9 @@ Wunsch des Auftraggebers: eine Template-Form und eine Blattvorlage nach einer Vo
 - **Beispiel** aus dem Kontext der Vorgabe (Auftragsabwicklung von Bestellung bis Rechnung): P-02 „Auftrag prüfen und erfassen“ übergibt an P-03 „Kommissionieren und versenden“, die Schnittstelle ist vollständig; die Vorlage erzeugt keinen Hinweis (Test).
 - **Tabellenzellen brechen jetzt um** (Spaltenbreite höchstens 240, bis 12 Zeilen, Zeile so hoch wie die längste Zelle). Vorher wurde gekürzt.
 - Geänderte Tests: Die Zahl der Dokumentvorlagen ist bewusst von 7 auf 8 gestiegen; der Tabellentest prüft die Begrenzung nun als „höchstens 12 Zeilen, letzte mit …“ statt „eine gekürzte Zeile“ (Verhalten bewusst geändert, die Absicht „kein grenzenloses Wachsen“ bleibt).
+
+## 2026-12-04 – Name „D'arulee MindFlow“ und eigenes App-Symbol
+Der Auftraggeber hat das Projekt umbenannt (Repo `darulee-mindflow`) und zugestimmt, App und Symbol anzupassen.
+- Angezeigt wird überall „D'arulee MindFlow“: Fenster, Menü, Info, Dateidialog, Willkommen, Assistenten-Schnittstelle, Exportkennung (BPMN, PowerPoint), Paketbeschreibung, Lizenz, Anleitungen. Frühere Einträge in diesem Protokoll und in Prüfberichten bleiben unverändert (Verlauf).
+- Die Kennung `com.darulee.mindmap` und die Paketnamen `mindmap-*` bleiben: Mit neuer Kennung fänden bestehende Installationen ihre gespeicherten Daten (Wiederherstellung, Einstellungen, Webansicht-Speicher) nicht mehr.
+- App-Symbol: das D'arulee-Zeichen (`docs/brand/mark.svg`: ein „D“, das eine kleine Mindmap in den Farben der App umschließt) mit macOS-üblichem Rand als `docs/brand/icon-1024.png`, daraus mit `tauri icon` alle Größen, auch für Android und iOS (für die geplante iPad-Portierung bereitgelegt, ungeprüft).

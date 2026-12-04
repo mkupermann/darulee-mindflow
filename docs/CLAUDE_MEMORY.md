@@ -64,7 +64,7 @@ Was ein Assistent über dieses Repo wissen muss, das nicht schon im Code, in `CL
 
 ## Offen (Stand dieses Gedächtnisses)
 
-- App-Symbol ist noch das Standard-Symbol von Tauri; das D'arulee-Zeichen liegt in `docs/brand/mark.svg` (mit `tauri icon` übernehmen, wenn gewünscht).
-- Der Projektname ist „D'arulee MindFlow“ (README, Repo `darulee-mindflow`). Die App selbst heißt noch „D'arulee MindMap“ (Fenstertitel, Paketname, Sprachdateien); die Kennung `com.darulee.mindmap` bleibt, sonst finden bestehende Installationen ihre Daten nicht.
+- App-Symbol = D'arulee-Zeichen (`docs/brand/mark.svg`, gerendert nach `docs/brand/icon-1024.png`, daraus `npx tauri icon`).
+- Name: „D'arulee MindFlow“ (App, README, Repo `darulee-mindflow`). Die Kennung `com.darulee.mindmap` und die Paketnamen `mindmap-*` bleiben, sonst finden bestehende Installationen ihre Daten nicht.
 - Drehen von Themen und Formen (nur Freihand-Striche drehen); Raster-Pinselmodus für Procreate-nahe Texturen; Handschrifterkennung (bewusst zurückgestellt bis zur Windows-/iPad-Portierung).
 - Portierung auf Windows und iPad findet auf einem anderen Rechner statt: nur Web-Standards und Rust-Kern verwenden, keine macOS-Schnittstellen.

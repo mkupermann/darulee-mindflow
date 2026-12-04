@@ -16,7 +16,7 @@ struct AppInfo {
 #[tauri::command]
 fn app_info() -> AppInfo {
     AppInfo {
-        name: "D'arulee MindMap",
+        name: "D'arulee MindFlow",
         core_version: mindmap_core::VERSION,
     }
 }

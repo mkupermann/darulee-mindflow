@@ -361,7 +361,7 @@ fn core(title: &str) -> String {
 
 fn app(slides: usize) -> String {
     format!(
-        r#"{DECL}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>D'arulee MindMap</Application><Slides>{slides}</Slides><Notes>{slides}</Notes></Properties>"#
+        r#"{DECL}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>D'arulee MindFlow</Application><Slides>{slides}</Slides><Notes>{slides}</Notes></Properties>"#
     )
 }
 

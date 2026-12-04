@@ -75,7 +75,7 @@ export function watchExternalChanges(currentRevision: () => number | null, onCha
 export function snippets(s: McpStatus) {
   const auth = s.token ? { Authorization: `Bearer ${s.token}` } : undefined
   return {
-    claudeDesktop: JSON.stringify({ mcpServers: { 'darulee-mindmap': { command: s.command || 'D\u2019arulee MindMap', args: ['--mcp-stdio'] } } }, null, 2),
+    claudeDesktop: JSON.stringify({ mcpServers: { 'darulee-mindmap': { command: s.command || 'D\u2019arulee MindFlow', args: ['--mcp-stdio'] } } }, null, 2),
     opencode: JSON.stringify({ mcp: { 'darulee-mindmap': { type: 'remote', url: s.url, enabled: true, ...(auth ? { headers: auth } : {}) } } }, null, 2),
     claudeCode: `claude mcp add --transport http darulee-mindmap ${s.url}${s.token ? ` --header "Authorization: Bearer ${s.token}"` : ''}`,
   }

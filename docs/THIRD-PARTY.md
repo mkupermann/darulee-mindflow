@@ -1,6 +1,6 @@
 # Third-party software and fonts
 
-D'arulee MindMap itself is licensed under the PolyForm Noncommercial License 1.0.0 (see `LICENSE.md`). The parts listed here belong to others and keep their own licences.
+D'arulee MindFlow itself is licensed under the PolyForm Noncommercial License 1.0.0 (see `LICENSE.md`). The parts listed here belong to others and keep their own licences.
 
 ## Fonts shipped with the app
 

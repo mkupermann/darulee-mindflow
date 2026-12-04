@@ -60,6 +60,6 @@ jobs:
         with:
           projectPath: ui
           tagName: ${{ github.ref_name }}
-          releaseName: "D'arulee MindMap ${{ github.ref_name }}"
+          releaseName: "D'arulee MindFlow ${{ github.ref_name }}"
           releaseDraft: true
           args: ${{ matrix.args }}

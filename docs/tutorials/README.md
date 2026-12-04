@@ -1,6 +1,6 @@
 # Tutorials
 
-Seven short walk-throughs of D'arulee MindMap. Each takes a few minutes and starts from a new document, so you can read them in any order; the first one is the best place to begin.
+Seven short walk-throughs of D'arulee MindFlow. Each takes a few minutes and starts from a new document, so you can read them in any order; the first one is the best place to begin.
 
 | | Tutorial | What you do |
 |---|---|---|
