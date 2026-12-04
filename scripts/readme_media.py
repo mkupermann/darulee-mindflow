@@ -11,6 +11,7 @@ Pillow, the dev server and a static build of the UI), plus ffmpeg with libx264.
 
 Names: hero layouts bpmn archimate drawing notes tasks architecture
        capture draw diagram links layout-switch convert
+       timemachine sketch writing handnote board pens etvx pptx
 """
 
 import json
@@ -602,6 +603,330 @@ def clip_convert(p):
     c.finish()
 
 
+# ---------- clips of the later features ----------
+
+import math  # noqa: E402
+
+
+def path(c, points, steps=8, delay=8):
+    """A pointer drag through `points` (each a pair), with small steps so the pen sees a line."""
+    page = c.page
+    page.mouse.move(*points[0])
+    page.mouse.down()
+    for a, b in zip(points, points[1:]):
+        for i in range(1, steps + 1):
+            page.mouse.move(a[0] + (b[0] - a[0]) * i / steps, a[1] + (b[1] - a[1]) * i / steps)
+            page.wait_for_timeout(delay)
+    page.mouse.up()
+    c.wait(250)
+
+
+def cursive(x0, y0, width, size=14, loops=None):
+    """Points that look like a word written by hand: a trochoid, loops along a line."""
+    loops = loops or max(3, int(width / (size * 1.1)))
+    pts = []
+    n = loops * 14
+    for i in range(n + 1):
+        t = i / n * loops * 2 * math.pi
+        x = x0 + t / (loops * 2 * math.pi) * width - size * 0.45 * math.sin(t)
+        y = y0 - size * 0.55 * (1 - math.cos(t)) + size * 0.15 * math.sin(t * 0.5)
+        pts.append((x, y))
+    return pts
+
+
+def open_drawing(c):
+    c.page.get_by_role("button", name="Draw and highlight with pen, finger or mouse").click()
+    c.wait(500)
+
+
+def tool(c, name):
+    c.page.locator(".draw-tool", has_text=name).first.click()
+    c.wait(250)
+
+
+def clip_timemachine(p):
+    def prepare(c):
+        ts.build_plan(c.app)
+        fit(c.page)
+        c.wait(600)
+
+    c = Clip(p, "timemachine", prepare)
+    page = c.page
+    c.start()
+    # A few changes, then look back.
+    c.app.node("Budget").click()
+    c.wait(300)
+    for key, text in [("Tab", "Agency quote"), ("Enter", "Travel")]:
+        page.keyboard.press(key)
+        c.wait(250)
+        page.keyboard.type(text, delay=40)
+        page.keyboard.press("Enter")
+        c.wait(450)
+    page.keyboard.press("Escape")
+    c.wait(400)
+    page.get_by_role("button", name="Time machine: look at, compare and restore earlier states").click(force=True)
+    c.wait(900)
+    slider = page.locator(".time-slider")
+    slider.focus()
+    for _ in range(4):
+        page.keyboard.press("ArrowLeft")
+        c.wait(550)
+    page.locator(".time-compare input").check()
+    c.wait(1600)
+    page.locator(".time-compare input").uncheck()
+    c.wait(400)
+    page.get_by_role("button", name="Play").click()
+    c.wait(3600)
+    page.keyboard.press("Escape")
+    c.wait(600)
+    c.finish()
+
+
+def clip_sketch(p):
+    c = Clip(p, "sketch")
+    page = c.page
+    root = page.locator("[data-node]").first
+    c.start()
+    open_drawing(c)
+    tool(c, "Fineliner")
+    x, y = 260, 330
+    # Two boxes, a circle and arrows between them, drawn by hand.
+    box = lambda x, y, w, h: [(x, y), (x + w, y + 2), (x + w - 2, y + h), (x + 2, y + h + 1), (x + 4, y + 2)]
+    path(c, box(x, y, 170, 80), steps=10)
+    path(c, box(x + 330, y, 170, 80), steps=10)
+    circle = [(x + 765 + 70 * math.cos(a / 30 * 2 * math.pi), y + 40 + 42 * math.sin(a / 30 * 2 * math.pi)) for a in range(32)]
+    path(c, circle, steps=2)
+    path(c, [(x + 178, y + 40), (x + 322, y + 42), (x + 306, y + 30)], steps=10)
+    path(c, [(x + 508, y + 40), (x + 690, y + 42), (x + 674, y + 30)], steps=10)
+    c.wait(500)
+    page.locator(".draw-structure").click()
+    c.wait(1600)
+    page.locator(".draw-close").first.click()
+    c.wait(400)
+    for i, word in enumerate(["Idea", "Plan", "Launch"]):
+        nodes = page.locator("[data-node]")
+        page.locator("[data-node]", has_text=f"Topic {i + 1}").first.dblclick()
+        c.wait(250)
+        page.keyboard.press(f"{ts.MOD}+a")
+        page.keyboard.type(word, delay=50)
+        page.keyboard.press("Enter")
+        c.wait(400)
+    del root, nodes
+    c.wait(900)
+    c.finish()
+
+
+def clip_writing(p):
+    c = Clip(p, "writing")
+    page = c.page
+    c.start()
+    open_drawing(c)
+    page.locator(".draw-writing button", has_text="Page").click()
+    c.wait(1200)
+    fit(page)
+    c.wait(900)
+    tool(c, "Fountain pen")
+    pg = page.locator("[data-node] > g > path").last.bounding_box()
+    # A heading and two lines of "handwriting" straight on the page.
+    x0 = pg["x"] + pg["width"] * 0.18
+    for k, width in enumerate([pg["width"] * 0.45, pg["width"] * 0.62, pg["width"] * 0.5]):
+        path(c, cursive(x0, pg["y"] + pg["height"] * (0.16 + k * 0.06), width, size=9), steps=1, delay=6)
+    c.wait(400)
+    # The zoom window: large in the strip, small on the page.
+    page.locator(".draw-writing button", has_text="Zoom window").click()
+    c.wait(1400)
+    strip = page.locator(".zoom-writer-strip").bounding_box()
+    for _ in range(2):
+        path(c, cursive(strip["x"] + 40, strip["y"] + strip["height"] * 0.66, strip["width"] * 0.62, size=44), steps=1, delay=7)
+        c.wait(700)
+    page.locator(".zoom-writer button", has_text="New line").click()
+    c.wait(800)
+    path(c, cursive(strip["x"] + 40, strip["y"] + strip["height"] * 0.66, strip["width"] * 0.5, size=44), steps=1, delay=7)
+    c.wait(1200)
+    page.locator(".zoom-writer .draw-close").click()
+    c.wait(1000)
+    c.finish()
+
+
+def clip_handnote(p):
+    def prepare(c):
+        ts.build_plan(c.app)
+        fit(c.page)
+        c.wait(600)
+
+    c = Clip(p, "handnote", prepare)
+    page = c.page
+    c.start()
+    box = c.app.node("Budget").bounding_box()
+    page.mouse.click(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, button="right")
+    c.wait(600)
+    page.get_by_role("menuitem", name="Handwritten note").click()
+    c.wait(400)
+    page.get_by_role("menuitem", name="On the topic (in the details)").click()
+    c.wait(900)
+    pad = page.locator("[data-section='handnote'] .hand-pad-paper")
+    if not pad.count():
+        page.locator("[data-section='handnote'] button").first.click()
+        c.wait(400)
+    pad.scroll_into_view_if_needed()
+    c.wait(400)
+    pb = pad.bounding_box()
+    for k, width in enumerate([pb["width"] * 0.55, pb["width"] * 0.7, pb["width"] * 0.4]):
+        path(c, cursive(pb["x"] + pb["width"] * 0.12, pb["y"] + 34 + k * 30, width, size=10), steps=1, delay=6)
+    c.wait(500)
+    page.locator("[data-section='handnote'] .hand-pad-pen").nth(2).click()
+    c.wait(300)
+    path(c, [(pb["x"] + pb["width"] * 0.1, pb["y"] + 130), (pb["x"] + pb["width"] * 0.7, pb["y"] + 128)], steps=20)
+    c.wait(1400)
+    c.finish()
+
+
+def clip_board(p):
+    def prepare(c):
+        root = c.page.locator("[data-node]").first
+        root.click()
+        c.page.keyboard.press("Delete")
+        c.wait(300)
+
+    c = Clip(p, "board", prepare)
+    page = c.page
+    bar = lambda label: page.locator(f".board-bar button[aria-label^='{label}']").first
+
+    c.start()
+    bar("Sticky note").click()
+    c.wait(400)
+    page.mouse.click(330, 300)
+    c.wait(700)
+    page.keyboard.type("Customers ask for faster delivery", delay=35)
+    page.keyboard.press("Tab")
+    c.wait(700)
+    page.keyboard.type("Warehouse at its limit", delay=35)
+    page.keyboard.press("Tab")
+    c.wait(700)
+    page.keyboard.type("Second shift?", delay=40)
+    page.keyboard.press("Enter")
+    c.wait(500)
+    bar("Shape").click()
+    c.wait(400)
+    page.locator(".board-flyout button[aria-label='Ellipse']").click()
+    c.wait(300)
+    path(c, [(420, 600), (640, 720)], steps=14)
+    page.keyboard.type("Decision on Friday", delay=40)
+    page.keyboard.press("Enter")
+    c.wait(500)
+    notes = page.locator("[data-node]")
+    first = notes.nth(0).bounding_box()
+    shape = notes.last.bounding_box()
+    bar("Connection").click()
+    c.wait(300)
+    path(c, [(first["x"] + first["width"] / 2, first["y"] + first["height"] * 0.8), (shape["x"] + shape["width"] / 2, shape["y"] + shape["height"] / 2)], steps=16)
+    bar("Frame").click()
+    c.wait(300)
+    path(c, [(first["x"] - 40, first["y"] - 50), (first["x"] + 3 * 205 + 30, shape["y"] + shape["height"] + 40)], steps=16)
+    c.wait(1600)
+    c.finish()
+
+
+def clip_pens(p):
+    def prepare(c):
+        root = c.page.locator("[data-node]").first
+        root.click()
+        c.page.keyboard.press("Delete")
+        c.wait(300)
+
+    c = Clip(p, "pens", prepare)
+    page = c.page
+    c.start()
+    open_drawing(c)
+    page.locator(".draw-check", has_text="Hold to straighten").locator("input").uncheck()
+    y = 270
+    for name in ["Pencil", "Crayon", "Fountain pen", "Brush", "Marker"]:
+        tool(c, name)
+        wave = [(220 + i * 9, y + math.sin(i / 7) * 26) for i in range(60)]
+        path(c, wave, steps=1, delay=10)
+        y += 95
+    # The nib turned: the same wave, broad where it was fine.
+    tool(c, "Fountain pen")
+    slider = page.locator(".draw-nib input[type=range]").first
+    slider.focus()
+    for _ in range(90):
+        page.keyboard.press("ArrowRight")
+    c.wait(400)
+    wave = [(820 + i * 7, 460 + math.sin(i / 6) * 60) for i in range(60)]
+    path(c, wave, steps=1, delay=10)
+    c.wait(1400)
+    c.finish()
+
+
+def clip_etvx(p):
+    c = Clip(p, "etvx")
+    page = c.page
+    c.start()
+    page.locator(".sheet-tab.add", has_text="ETVX").click()
+    c.wait(2200)
+    # The next step after P-03, chained to its exit gate.
+    sheets = ts.state()["document"]["sheets"]
+    index = len(sheets) - 1
+    head = page.locator(f"[data-node='{nid('P-03 · Pick and ship', index)}'] > g > path").first.bounding_box()
+    page.mouse.move(head["x"] + head["width"] / 2, head["y"] + head["height"] / 2, steps=10)
+    page.mouse.click(head["x"] + head["width"] / 2, head["y"] + head["height"] / 2, button="right")
+    c.wait(700)
+    page.get_by_role("menuitem", name="Next process step (chained, exit → entry)").hover()
+    c.wait(400)
+    page.get_by_role("menuitem", name="Next process step (chained, exit → entry)").click()
+    c.wait(1500)
+    fit(page)
+    c.wait(1200)
+    # Close up on the example: the exit gate of P-02 hands over to P-03.
+    sheet = ts.state()["document"]["sheets"][index]
+    p2 = nid("P-02 · Check and enter the order", index)
+    frame = next(f for f in sheet["frames"].values() if p2 in f["members"])
+    exit_id = next(m for m in frame["members"] if sheet["nodes"][m]["kind"] == "etvx.exit")
+    exit_gate = page.locator(f"[data-node='{exit_id}'] > g > path").first
+    eb = exit_gate.bounding_box()
+    page.mouse.click(eb["x"] + eb["width"] / 2, eb["y"] + eb["height"] / 2)
+    c.wait(300)
+    for _ in range(6):
+        page.keyboard.press(f"{ts.MOD}+Equal")
+        c.wait(300)
+    box = exit_gate.bounding_box()
+    page.mouse.move(720, 480)
+    # The right part of the exit gate ("covers entry") and the handover line beside it.
+    page.mouse.wheel(box["x"] + box["width"] - 900, box["y"] - 250)
+    c.wait(2600)
+    c.finish()
+
+
+def shot_pptx(p):
+    """A presentation made by the app, as macOS Quick Look shows it (title slide and two branch slides)."""
+    out = WORK / "Plan.pptx"
+    c = Clip(p, "pptx-shot", lambda c: (ts.build_plan(c.app), fit(c.page)))
+    c.answers.append(str(out))
+    page = c.page
+    page.keyboard.press(f"{ts.MOD}+k")
+    page.keyboard.type("PowerPoint")
+    c.wait(300)
+    page.keyboard.press("Enter")
+    c.wait(700)
+    page.locator(".export-dialog footer button.primary").click()
+    c.wait(2500)
+    c.ctx.close()
+    c.browser.close()
+    preview = WORK / "ql"
+    preview.mkdir(exist_ok=True)
+    subprocess.run(["qlmanage", "-p", "-o", str(preview), str(out)], check=False, capture_output=True)
+    html = next(preview.glob("*.qlpreview/Preview.html"), None)
+    if not html:
+        raise RuntimeError("Quick Look gave no preview")
+    b = p.chromium.launch()
+    pg = b.new_page(viewport={"width": 900, "height": 1500}, device_scale_factor=1)
+    pg.goto(html.as_uri())
+    pg.wait_for_timeout(800)
+    pg.screenshot(path=str(IMG / "pptx.png"), full_page=True)
+    b.close()
+    print("  pptx.png")
+
+
 JOBS = {
     "hero": lambda p: (shot_hero(p), shot_hero(p, dark=True)),
     "layouts": shot_layouts,
@@ -617,6 +942,14 @@ JOBS = {
     "links": clip_links,
     "layout-switch": clip_layout_switch,
     "convert": clip_convert,
+    "timemachine": clip_timemachine,
+    "sketch": clip_sketch,
+    "writing": clip_writing,
+    "handnote": clip_handnote,
+    "board": clip_board,
+    "pens": clip_pens,
+    "etvx": clip_etvx,
+    "pptx": shot_pptx,
 }
 
 

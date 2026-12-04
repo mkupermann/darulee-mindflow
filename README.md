@@ -1,11 +1,14 @@
 <div align="center">
 
-# D'arulee MindFlow
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
+  <img alt="D'arulee MindFlow" src="docs/brand/wordmark-light.svg" width="460">
+</picture>
 
-**Think in mind maps. Finish in diagrams.**
+**Think in mind maps. Write by hand. Finish in diagrams.**
 
-A desktop app for capturing ideas fast, sorting them into maps, sketching over them by hand,<br>
-and turning the good parts into real BPMN processes and ArchiMate views — in one document.
+A desktop app for capturing ideas fast, sorting them into maps and boards, writing and sketching by hand,<br>
+and turning the good parts into real BPMN processes, ArchiMate views and audit-ready process templates — in one document.
 
 [![Licence: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/licence-PolyForm%20Noncommercial-6f42c1)](LICENSE.md)
 ![Core: Rust](https://img.shields.io/badge/core-Rust-b7410e)
@@ -26,12 +29,15 @@ and turning the good parts into real BPMN processes and ArchiMate views — in o
 
 ## Why another mind map app?
 
-Most mind map tools stop where the real work starts. You collect ideas in one app, draw the process in a second, the architecture in a third, and keep the notes in a fourth. D'arulee MindMap keeps that path in one place:
+Most mind map tools stop where the real work starts. You collect ideas in one app, draw the process in a second, the architecture in a third, and keep the notes in a fourth. D'arulee MindFlow keeps that path in one place:
 
 - **Capture** at the speed of typing — Tab, Enter, or paste a whole outline.
 - **Enrich** each topic with notes, tasks, people, links, pictures, recordings and tables.
-- **Sketch** over everything with seven pressure-sensitive drawing tools on layers.
-- **Model** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints — or let a branch turn itself into one.
+- **Write and sketch by hand** with seven pressure-sensitive pens, nibs you can turn, pages and a zoom window — on topics, on pages or as handwritten notes.
+- **Lay it out on a board** with sticky notes, shapes, text, connections and frames, as on a whiteboard.
+- **Model** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints — or let a branch or a sketch turn itself into one.
+- **Make processes auditable** with the SIPOC-R / ETVX template: every step checks its input and its output, and the app points out gaps at the handovers.
+- **Go back in time** to any saved state or step, compare it with now, and restore it.
 - **Hand over** as PDF, PNG, SVG, PowerPoint, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
 
 It is written for people who think on paper first and formalise later: knowledge workers, consultants, business analysts and enterprise architects.
@@ -44,7 +50,7 @@ It is written for people who think on paper first and formalise later: knowledge
 ## Contents
 
 - [A tour in pictures](#a-tour-in-pictures)
-  - [From mind map to model](#from-mind-map-to-model) · [Capture fast](#capture-fast) · [Seven layouts, no overlaps](#seven-layouts-no-overlaps) · [Draw and highlight](#draw-and-highlight) · [Notes, tabs and links](#notes-tabs-and-links) · [Tasks and people](#tasks-and-people) · [BPMN and ArchiMate](#bpmn-and-archimate)
+  - [From mind map to model](#from-mind-map-to-model) · [Capture fast](#capture-fast) · [Seven layouts, no overlaps](#seven-layouts-no-overlaps) · [A board like a whiteboard](#a-board-like-a-whiteboard) · [Draw with real pens](#draw-with-real-pens) · [Write by hand: pages and the zoom window](#write-by-hand-pages-and-the-zoom-window) · [Handwritten notes](#handwritten-notes) · [Sketch to structure](#sketch-to-structure) · [Notes, tabs and links](#notes-tabs-and-links) · [Tasks and people](#tasks-and-people) · [Time machine](#time-machine) · [BPMN and ArchiMate](#bpmn-and-archimate) · [Process template SIPOC-R / ETVX](#process-template-sipoc-r--etvx) · [Present as PowerPoint](#present-as-powerpoint)
 - [All features](#all-features)
 - [How it is built](#how-it-is-built)
 - [Build from source](#build-from-source)
@@ -106,15 +112,51 @@ Mind map, radial, tree, org chart, fishbone, timeline — or free placement. Swi
 
 <img src="docs/readme/img/layouts.png" alt="Six layouts of the same project plan: mind map, radial, org chart, tree, fishbone and timeline" width="100%">
 
-### Draw and highlight
+### A board like a whiteboard
 
-Pencil, crayon, fountain pen, fineliner, brush, an alcohol marker and an airbrush — each with its own colour, width and opacity. With a pen, pressure shapes the stroke; with a mouse or finger, speed stands in for it. The eraser cuts away only what it touches (or whole strokes, if you prefer), and the lasso picks strokes to move, recolour or delete.
+A bar on the left edge holds the board tools: select, hand, **sticky note**, text, shape, pen, connection and frame. Click to place a sticky note and type — **Tab** makes the next one right beside it, and long text shrinks until it fits. Draw a shape out at the size you want, start a connection on one object and drag to another, draw a frame around a group. After each object the selection tool is back, so you never get stuck in a mode.
+
+<a href="docs/readme/video/board.mp4"><img src="docs/readme/video/board.gif" alt="Three yellow sticky notes typed one after the other with Tab, an ellipse drawn out and labelled, a connection from the first note to it, and a frame drawn around everything" width="100%"></a>
+
+### Draw with real pens
+
+Pencil, crayon, fountain pen, fineliner, brush, an alcohol marker and an airbrush — each with its own colour, width and opacity. With a pen, pressure shapes the stroke and the pen's tilt shades with pencil and crayon; with a mouse or finger, speed stands in for it. The **fountain pen and the marker have a nib**: set its angle and roundness in the drawing bar (or let it turn with the pen), and lines get broad across the nib and fine along it, like a broad-edge pen or a chisel marker. The brush leaves bristle streaks; pencil and crayon have grain and darken where they overlap.
+
+<a href="docs/readme/video/pens.mp4"><img src="docs/readme/video/pens.gif" alt="The same wave drawn with pencil, crayon, fountain pen, brush and marker, then the fountain pen's nib turned to 125 degrees and a large wave drawn with it" width="100%"></a>
+
+The eraser cuts away only what it touches (or whole strokes, if you prefer). The lasso picks strokes to move, recolour or delete — and **selected strokes get handles**: drag a corner to make a freehand shape larger or smaller, drag the knob above to turn it.
 
 <a href="docs/readme/video/draw.mp4"><img src="docs/readme/video/draw.gif" alt="Highlighting a topic with the marker, drawing with the fountain pen and the brush, erasing part of two strokes, then selecting them with the lasso and moving them" width="100%"></a>
 
 Strokes live on **layers**, as in a drawing program: show, hide, lock, fade, rename and stack them, below or above the topics. Strokes are vector objects, so they stay sharp at any zoom and export exactly as drawn.
 
 <img src="docs/readme/img/drawing.png" alt="The drawing bar with seven tools above a mind map with a highlighted topic, a hand-drawn arrow and circle, and the layer panel open" width="100%">
+
+### Write by hand: pages and the zoom window
+
+Writing that starts on a topic **belongs to that topic** and moves with it; the topic grows around it. For longer notes, put a **page** on the canvas — ruled, squared, dotted or blank. Everything written on it moves with the page; a grip on the top edge and a corner move and resize it even with the pen in hand.
+
+The **zoom window** at the bottom shows a piece of the page enlarged. Write large and comfortably, and the writing lands small and tidy on the page; when it reaches the dashed line, the window moves on, and at the end of the line it starts the next one. **Rest the pen** at the end of a stroke and it straightens into a line, a circle, a box or a diamond.
+
+<a href="docs/readme/video/writing.mp4"><img src="docs/readme/video/writing.gif" alt="A ruled page is put on the canvas and written on with the fountain pen, then the zoom window opens at the bottom: large writing in the strip appears small on the page, and New line moves to the next line" width="100%"></a>
+
+The ink is calmed by a 1€ filter (three levels) that smooths a trembling hand without blurring quick letters, and the line keeps up with the tip by looking one step ahead. All of it comes from standard pointer events, so it behaves the same with Apple Pencil, Windows Ink and macOS tablets.
+
+### Handwritten notes
+
+Right-click a topic and choose **Handwritten note** — in one of three places:
+
+- **On the topic:** a ruled pad in the details, next to the typed note; it grows downward as you write.
+- **On a sheet of its own:** pages one below the other, with the zoom window and PDF export; the topic links to the sheet.
+- **As a file in the notes folder:** `Name.md` embeds `Name.ink.svg`. Any viewer (and Obsidian) shows the picture; the app writes on it right inside the note, with typed Markdown before and after.
+
+<a href="docs/readme/video/handnote.mp4"><img src="docs/readme/video/handnote.gif" alt="Right-clicking the topic Budget, choosing Handwritten note on the topic, and writing three lines and a red line on the ruled pad in the details" width="100%"></a>
+
+### Sketch to structure
+
+Draw boxes, circles and diamonds with lines or arrows between them, press **Structure** in the drawing bar — and they become topics and connections where you drew them. On a BPMN sheet a circle becomes a start or end event, a box a task, a diamond a gateway and lines sequence flows. Shapes are recognised by fitting the outline, not by AI; writing inside a box becomes the topic's handwriting and moves with it.
+
+<a href="docs/readme/video/sketch.mp4"><img src="docs/readme/video/sketch.gif" alt="Two hand-drawn boxes and a circle with arrows between them become three topics with two connections, which are then named Idea, Plan and Launch" width="100%"></a>
 
 ### Notes, tabs and links
 
@@ -134,6 +176,12 @@ Any topic can be a task with status, priority, progress, start and due date. Mar
 
 <img src="docs/readme/img/tasks.png" alt="A project plan with task symbols on the milestones and the details of the task Delivery in the sidebar" width="100%">
 
+### Time machine
+
+Every step of the session and the last 30 saved states lie on one slider. Slide back to look at an earlier state — the sheet is read-only while you look — play the history like a film, or **compare** any point with now: new, changed and moved topics are marked, removed ones appear as struck-out ghosts where they were. **Restore** makes that state current in one step, and ⌘Z takes it back.
+
+<a href="docs/readme/video/timemachine.mp4"><img src="docs/readme/video/timemachine.gif" alt="Two topics are added to the project plan, then the time machine slides back four steps, compares with now, and plays the history back to the present" width="100%"></a>
+
 ### BPMN and ArchiMate
 
 Real modelling, not just shapes. Every element has a type from **BPMN 2.0** (events with their triggers, task types, gateways, pools and lanes, data objects) or **ArchiMate 3** (all layers, all relationship types with their correct line styles). Lines between elements get the right relationship automatically and are routed around other elements. Rule hints mark a sequence flow that crosses a pool or an ArchiMate relationship the standard does not allow — they explain, they do not block.
@@ -152,6 +200,20 @@ Real modelling, not just shapes. Every element has a type from **BPMN 2.0** (eve
 </table>
 
 BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to your notes.
+
+### Process template SIPOC-R / ETVX
+
+For process and quality work there is a template that combines **SIPOC-R** (supplier, input, process, output, customer + requirements) with **ETVX** (entry, task, validation, exit). Each process step is a frame with five tables: header data, **entry gate** (input, supplier, entry criteria, check method, responsible, measure if not met), **task** (main steps, tools, RACI roles, risks), **exit gate** (output, customer, exit criteria, validation, release evidence, measure if deviating, *covers entry*) and a **handover checklist**.
+
+Click **+ ETVX** in the tab bar for a sheet with an empty step and a filled example (order handling, step P-02 hands over to P-03). Right-click a step for the **next step, chained exit → entry**: the outputs become the new step's inputs. The app checks the method as hints, never as a block — **every entry criterion of B must be covered by an exit criterion of A (Exit A ≥ Entry B)**, every criterion needs a check method and a measure, and vague words such as "good quality" or "timely" are pointed out.
+
+<a href="docs/readme/video/etvx.mp4"><img src="docs/readme/video/etvx.gif" alt="The ETVX template sheet with an empty step and two example steps; a chained step P-04 is added after P-03, then a close-up of the exit gate with its column covers entry and the handover checklist" width="100%"></a>
+
+### Present as PowerPoint
+
+⌘K → **Export as PowerPoint** makes a presentation from the map: a title slide per sheet with the map as a picture, then one slide per main branch with its subtopics as bullets and a bar in the branch colour; notes become speaker notes. It opens in PowerPoint, Keynote and Google Slides. And for presenting inside the app, presentation mode (⇧⌘P) reveals the branches one by one.
+
+<img src="docs/readme/img/pptx.png" alt="Three slides made by the app from the project plan: a title slide with the map as a picture, and slides for the branches with their subtopics as bullets" width="70%">
 
 ---
 
@@ -176,27 +238,31 @@ BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to yo
 - Tabs for every sheet and every open note; ⌃Tab and ⌃⇧Tab move through them.
 - Connections between any two topics, frames around groups, several sheets per document.
 - On mind maps, topics never overlap: floating topics and moved branches step aside to the nearest free place.
-- Time machine (clock button or ⌘K): a slider over the last 30 saved states and every step of this session. Play it back, compare any point with now (new, changed and moved topics are marked, removed ones shown as struck-out ghosts) and restore it — restoring is one step that ⌘Z takes back.
+- Time machine (History button or ⌘K): a slider over the last 30 saved states and every step of this session. Play it back, compare any point with now (new, changed and moved topics are marked, removed ones shown as struck-out ghosts) and restore it — restoring is one step that ⌘Z takes back.
 </details>
 
 <details>
-<summary><b>Draw and highlight</b></summary>
+<summary><b>Draw and write</b></summary>
 
-- Seven tools: pencil, crayon, fountain pen, fineliner, brush, marker (translucent, overlaps darken), airbrush. Each keeps its own colour, width and opacity.
-- Pressure from a pen shapes the stroke; without a pressure signal, speed stands in for it.
-- Eraser in four sizes that cuts away what it touches, or removes whole strokes; cut ends are blunt.
-- Freehand lasso to select strokes, then move, recolour, change width or opacity, delete.
+- Seven tools: pencil, crayon, fountain pen, fineliner, brush (bristle streaks), marker (translucent, overlaps darken), airbrush. Each keeps its own colour, width and opacity.
+- Nib with angle and roundness for fountain pen, fineliner, brush and marker; optionally it turns with the pen. Turning a stroke turns its nib.
+- Pressure and tilt from a pen; without a pressure signal, speed stands in for it. Smoothing in three levels (1€ filter), look-ahead so the line keeps up with the tip.
+- Eraser in four sizes that cuts away what it touches, or removes whole strokes; it also works on handwriting on topics and pages.
+- Freehand lasso to select strokes, then move, scale (corner handles), turn (knob, ⇧ for 15° steps), recolour, change width or opacity, delete.
 - Layers with visibility, lock, opacity, name and order (below or above the topics), plus duplicate, merge down and delete. Hidden layers are left out of exports.
-- **Write with a pen like in a notebook.** Writing that starts on a topic belongs to it and moves with it; the topic grows around it. **Pages** (ruled, squared, dotted, blank) sit on the canvas like sheets of paper, and everything written on them moves with the page.
-- **Zoom window:** a strip at the bottom shows a piece of the page enlarged. Write large, and it lands small and tidy on the page; when the writing reaches the dashed line the window moves on, at the end of the line it starts the next one.
-- **Process template SIPOC-R / ETVX:** a sheet template (tab bar “+ ETVX” or ⌘K) with an empty step and a filled example, and a step you can insert anywhere: header data, entry gate (supplier, input, entry criteria, check method, measure if not met), task (steps, tools, RACI, risks), exit gate (output, customer, exit criteria, validation, release evidence, measure, “covers entry”) and a handover checklist. Right-click a step for the next step, chained exit → entry, with the outputs taken over as inputs. The app checks the method as hints: every entry criterion of B must be covered by an exit criterion of A (Exit A ≥ Entry B), every criterion needs a check method and a measure, vague words are pointed out. Long table cells now wrap.
-- **Board tools like on a whiteboard:** a bar on the left with select, hand, sticky note, text, shape, pen, connection and frame. A click places a sticky note (eight colours; Tab while typing makes the next one to the right, long text shrinks to fit), a text field or a shape; drag to draw a shape at the size you want, or a frame around objects; start a connection on one object and drag to another.
-- **Freehand shapes can be scaled and turned:** select strokes, drag a corner to make them larger or smaller (the tip grows with them), drag the knob above to turn them (Shift: 15° steps).
-- **Handwritten notes, three ways:** right-click a topic → *Handwritten note*: on the topic (a ruled pad in the details, next to the typed note), on a sheet of its own (pages one below the other, zoom window, PDF export; the topic links to it), or as a file in the note folder (`Name.md` with `![[Name.ink.svg]]` — Obsidian shows the picture, the app writes on it).
-- **Hold to straighten:** rest the pen at the end of a stroke and it becomes a straight line, a circle, a box or a diamond.
-- **Pen tips:** the fountain pen and the marker have a nib with an angle and a roundness you set in the drawing bar (or let it turn with the pen where the device reports it). Lines get broad across the nib and fine along it, like a broad-edge pen or a chisel marker. The brush leaves bristle streaks, and pencil and crayon have a finer grain and darken where they overlap.
-- **Pen feel:** smoothing that calms the hand without blurring quick letters (1€ filter, three levels), the pen's tilt shades with pencil and crayon, and the line keeps up with the tip by looking one step ahead. All from standard pointer events, so it works the same with Apple Pencil, Windows Ink and macOS tablets.
-- Sketch to structure: draw boxes, circles and diamonds with lines or arrows between them, press **Structure** in the drawing bar, and they become topics and connections where you drew them. On a BPMN sheet a circle becomes a start or end event, a box a task, a diamond a gateway, and lines sequence flows. Shapes are recognised by fitting the outline, not by AI; handwriting inside a box becomes the topic's handwriting and moves with it; it is not read as text.
+- Writing on a topic belongs to it and moves with it. Pages (ruled, squared, dotted, blank) with a grip and a resize corner that work while writing.
+- Zoom window for writing large and placing small, moving on by itself.
+- Hold to straighten: a resting pen turns a stroke into a line, circle, box or diamond.
+- Handwritten notes on the topic, on a sheet of its own, or as `.ink.svg` file in the notes folder.
+- Sketch to structure: drawn boxes, circles and diamonds become topics (on BPMN sheets events, tasks, gateways), lines and arrows connections.
+</details>
+
+<details>
+<summary><b>Board</b></summary>
+
+- Tools on the left: select, hand, sticky note, text, shape, pen, connection, frame.
+- Sticky notes in eight colours; Tab while typing makes the next one; the text shrinks to fit the note.
+- Shapes placed by a click or drawn out at the size you want; free text fields; frames drawn around objects; connections dragged from object to object.
 </details>
 
 <details>
@@ -223,6 +289,7 @@ BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to yo
 - **Mind map → model:** turn a branch into a BPMN process (gateways from questions, lanes from people, task types from tags) or an ArchiMate view (groupings from layers, types from tags, relationships from types), on a new sheet, in one undoable step.
 - BPMN and ArchiMate sheets with an element palette, typed relationships and document templates.
 - Rule hints for things the specification rules out; they mark the problem without blocking it.
+- **SIPOC-R / ETVX process template:** steps with entry gate, task, exit gate and handover check as tables; chained steps (exit → entry); hints for interface gaps (Exit A ≥ Entry B), criteria without check method or measure, and vague words. Long table cells wrap.
 - Elements of both notations also inside mind maps (toolbar: "Elements").
 - Import and export of BPMN 2.0 XML with diagram interchange and of the ArchiMate Model Exchange File Format.
 </details>
@@ -271,7 +338,7 @@ BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to yo
 
 <img src="docs/readme/img/architecture.png" alt="ArchiMate layered view of the app: a knowledge worker and an AI assistant use the desktop window; the interface talks to the Rust session, which is composed of the document core, layout and routing, the notation rules, and import and export; all runs on Tauri 2 with the system web view and the file system" width="100%">
 
-<sub>Drawn in D'arulee MindMap as an ArchiMate layered view.</sub>
+<sub>Drawn in D'arulee MindFlow as an ArchiMate layered view.</sub>
 
 A few decisions shape everything else:
 
@@ -356,6 +423,8 @@ On macOS as shown; on Windows and Linux, Ctrl replaces ⌘. Press **?** in the a
 | Export | ⌘E |
 | Notes | ⇧⌘N |
 | Help with all shortcuts | ? |
+| Straighten a stroke | rest the pen at its end |
+| Next sticky note while typing | Tab |
 
 </details>
 
@@ -366,7 +435,8 @@ On macOS as shown; on Windows and Linux, Ctrl replaces ⌘. Press **?** in the a
 The app is in active development. These are the gaps known today, taken from [docs/PROGRESS.md](docs/PROGRESS.md) (section "Nicht geprüft", not verified):
 
 - **Tested mostly in browser engines.** The whole interface is checked automatically in Chromium against the real Rust core, the main workflows also in WebKit, the engine of the macOS app. In the packaged macOS app, file dialogs, export through the save dialog, media playback, drag and drop from Finder and recording have only partly been tried by hand.
-- **Pens and touch screens** have not been tested with real hardware. Pressure handling is verified by calculation and with simulated input; whether the macOS web view reports a graphics tablet's pressure is unknown.
+- **Pens and touch screens** have not been tested with real hardware. Pressure, tilt, pen rotation and palm rejection are verified by calculation and with simulated input; whether the macOS web view reports a graphics tablet's pressure is unknown. The pens are vector strokes: close to, but not the same as, a raster brush engine such as Procreate's.
+- **PowerPoint files** were checked with python-pptx and macOS Quick Look, not opened in PowerPoint, Keynote or Google Slides. Whether Obsidian shows the `.ink.svg` of a handwritten note was not tried.
 - **Windows and Linux have not been built.** The release workflow exists but has never run. The macOS package is neither signed nor notarised.
 - **Interchange files were not opened in the reference tools.** BPMN and ArchiMate exports pass round-trip and structure tests, but were not opened in Camunda Modeler, bpmn.io or Archi. The importers for other mind map apps were checked against sample files from other projects, not files from installed apps.
 - **Large maps.** Panning and zooming were measured with 5,000 topics; editing a map of that size has a noticeable delay per change.
@@ -386,6 +456,6 @@ The app is in active development. These are the gaps known today, taken from [do
 
 ## Licence
 
-D'arulee MindMap is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and public bodies are permitted. Any business or other commercial use needs a separate licence, available on request from the copyright holder — open an issue in this repository.
+D'arulee MindFlow is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and public bodies are permitted. Any business or other commercial use needs a separate licence, available on request from the copyright holder — open an issue in this repository.
 
 The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding. Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).

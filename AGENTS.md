@@ -154,4 +154,4 @@ Wenn du Teilaufgaben an Unteragenten abgibst, gib ihnen den nötigen Zusammenhan
 
 Nicht Teil dieses Auftrags sind: gleichzeitiges Bearbeiten durch mehrere Personen, Cloud-Synchronisation, mobile Apps, die Ausführung von BPMN-Prozessen und automatische Transkription von Aufnahmen. Lege die Architektur so an, dass diese Dinge später möglich bleiben, aber baue nichts davon.
 
-Zu Beginn jeder Sitzung: `docs/PROGRESS.md`, `docs/DECISIONS.md` und `git log --oneline -20` lesen, dann beim nächsten offenen Punkt weitermachen.
+Zu Beginn jeder Sitzung: `docs/PROGRESS.md`, `docs/DECISIONS.md`, `docs/CLAUDE_MEMORY.md` und `git log --oneline -20` lesen, dann beim nächsten offenen Punkt weitermachen.

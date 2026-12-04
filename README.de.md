@@ -1,15 +1,92 @@
-# D'arulee MindMap
+<div align="center">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/wordmark-dark.svg">
+  <img alt="D'arulee MindFlow" src="docs/brand/wordmark-light.svg" width="460">
+</picture>
+
+**In Mindmaps denken. Von Hand schreiben. In Diagrammen abschließen.**
+
+Eine Desktop-App, um Ideen schnell festzuhalten, in Maps und auf Boards zu ordnen, von Hand zu schreiben und zu skizzieren<br>
+und die guten Teile in echte BPMN-Prozesse, ArchiMate-Sichten und prüffähige Prozess-Templates zu überführen – in einem Dokument.
 
 *[English](README.md) · Deutsch*
 
-Desktop-App für Mindmaps, Wissensorganisation, BPMN und ArchiMate. Rust-Kern, Tauri 2, React-Oberfläche.
+</div>
 
-Auftrag und Architektur: [AGENTS.md](AGENTS.md) · Stand: [docs/PROGRESS.md](docs/PROGRESS.md)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/readme/img/hero-dark.png">
+  <img alt="Das App-Fenster: ein Projektplan als Mindmap mit Aufgaben und Personen" src="docs/readme/img/hero.png">
+</picture>
+
+Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README](README.md). Hier die Kurzfassung mit allen Clips; jeder Clip führt zu einem MP4 in voller Qualität. Alle Bilder und Clips macht die App selbst ([`scripts/readme_media.py`](scripts/readme_media.py)).
+
+> [!NOTE]
+> Es gibt noch kein Release. Die App lässt sich unter macOS [aus dem Quelltext bauen](#bauen-und-pruefen); Windows und Linux sind vorbereitet, aber nicht gebaut.
+
+## Rundgang
+
+**Mindmap → Modell.** Rechtsklick auf einen Ast → *Als Modell*: aus Schritten, Fragen und Verantwortlichen wird ein BPMN-Prozess, aus Schichten und Schlagworten eine ArchiMate-Sicht – auf neuem Blatt, ein ⌘Z nimmt alles zurück.
+
+<a href="docs/readme/video/convert.mp4"><img src="docs/readme/video/convert.gif" alt="Ein Ast wird mit einem Rechtsklick zum BPMN-Prozess" width="100%"></a>
+
+**Schnell erfassen.** Schnellerfassung (⇧⌘K): eine Zeile je Gedanke, Einrückung für Unterthemen. Auf der Map: Tab für ein Unterthema, Enter für das nächste Thema. Maps aus XMind, MindManager, FreeMind, Freeplane, SimpleMind und iThoughts öffnen direkt.
+
+<a href="docs/readme/video/capture.mp4"><img src="docs/readme/video/capture.gif" alt="Schnellerfassung einer eingerückten Liste" width="100%"></a>
+
+**Sieben Layouts, keine Überlappung.** Mindmap, radial, Baum, Organigramm, Fischgräte, Zeitleiste oder frei. Themen liegen nie übereinander; nur Linien dürfen sich kreuzen.
+
+<a href="docs/readme/video/layout-switch.mp4"><img src="docs/readme/video/layout-switch.gif" alt="Wechsel durch die Layouts" width="100%"></a>
+
+**Board wie ein Whiteboard.** Leiste links: Auswählen, Hand, Haftnotiz, Text, Form, Stift, Verbindung, Rahmen. Haftnotizen in acht Farben (Tab beim Schreiben macht die nächste, langer Text wird kleiner), Formen aufziehen, Rahmen um Objekte ziehen.
+
+<a href="docs/readme/video/board.mp4"><img src="docs/readme/video/board.gif" alt="Haftnotizen, eine Ellipse, eine Verbindung und ein Rahmen" width="100%"></a>
+
+**Zeichnen mit echten Stiften.** Bleistift, Buntstift, Füller, Fineliner, Pinsel, Marker, Airbrush – mit Druck und Neigung. Füller und Marker haben eine Feder mit einstellbarem Winkel und Rundheit (oder sie dreht mit dem Stift). Ausgewählte Striche lassen sich an den Ecken skalieren und am Knauf drehen; Ebenen wie in einem Zeichenprogramm.
+
+<a href="docs/readme/video/pens.mp4"><img src="docs/readme/video/pens.gif" alt="Dieselbe Welle mit fünf Werkzeugen, dann mit gedrehter Feder" width="100%"></a>
+
+<a href="docs/readme/video/draw.mp4"><img src="docs/readme/video/draw.gif" alt="Markieren, Zeichnen, Radieren und Auswählen mit dem Lasso" width="100%"></a>
+
+**Von Hand schreiben: Seiten und Zoom-Fenster.** Schrift, die auf einem Thema beginnt, gehört zum Thema. Seiten (liniert, kariert, gepunktet, blanko) liegen wie Papier auf der Fläche. Im Zoom-Fenster schreibt man groß, auf der Seite landet die Schrift klein; es rückt von selbst weiter. Stift am Strichende ruhen lassen begradigt den Strich.
+
+<a href="docs/readme/video/writing.mp4"><img src="docs/readme/video/writing.gif" alt="Schreiben auf einer linierten Seite und im Zoom-Fenster" width="100%"></a>
+
+**Handschriftliche Notizen.** Rechtsklick → *Handschriftliche Notiz*: am Thema (Schreibblock im Detailbereich), auf eigenem Blatt (mehrere Seiten) oder als Datei im Notizordner (`Name.md` mit `![[Name.ink.svg]]`, Obsidian zeigt das Bild).
+
+<a href="docs/readme/video/handnote.mp4"><img src="docs/readme/video/handnote.gif" alt="Handschriftliche Notiz am Thema Budget" width="100%"></a>
+
+**Skizze → Struktur.** Kästen, Kreise und Rauten zeichnen, Linien dazwischen, *Struktur* drücken: daraus werden Themen und Verbindungen, auf BPMN-Blättern Ereignisse, Aufgaben und Gateways. Erkennung über die Umrissform, ohne KI.
+
+<a href="docs/readme/video/sketch.mp4"><img src="docs/readme/video/sketch.gif" alt="Eine Skizze wird zu drei Themen mit Verbindungen" width="100%"></a>
+
+**Notizen, Reiter und Verknüpfungen.** Notizen sind Markdown-Dateien in einem Ordner (auch für Obsidian). Jedes Blatt und jede Notiz hat einen Reiter; `[[` schlägt Notizen, Themen und Blätter vor; Rückverweise aus Notizen und Maps.
+
+<a href="docs/readme/video/links.mp4"><img src="docs/readme/video/links.gif" alt="Reiter und Verknüpfungen zwischen Notiz und Map" width="100%"></a>
+
+**Zeitmaschine.** Ein Regler über alle Schritte der Sitzung und die letzten 30 gespeicherten Stände: zurückblättern, abspielen, mit jetzt vergleichen (neu, geändert, verschoben, gelöscht), wiederherstellen.
+
+<a href="docs/readme/video/timemachine.mp4"><img src="docs/readme/video/timemachine.gif" alt="Zeitmaschine: zurück, vergleichen, abspielen" width="100%"></a>
+
+**BPMN und ArchiMate.** Echte Modellierung mit Typen, Regelhinweisen (sie erklären, sie sperren nicht) und Austausch über BPMN-XML und das ArchiMate Exchange Format.
+
+<a href="docs/readme/video/diagram.mp4"><img src="docs/readme/video/diagram.gif" alt="Ein Bestellprozess in BPMN entsteht aus der Palette" width="100%"></a>
+
+**Prozess-Template SIPOC-R / ETVX.** Jeder Prozessschritt prüft seinen Input am Entry-Gate und seinen Output am Exit-Gate: Kopfdaten, Entry-Gate, Verarbeitung (mit RACI und Risiken), Exit-Gate (mit Freigabenachweis und „Deckt Entry“) und Schnittstellen-Check. Reiterleiste **+ ETVX** öffnet ein Blatt mit leerem Template und ausgefülltem Beispiel (Auftragsabwicklung). Rechtsklick auf einen Schritt hängt den nächsten verkettet an. Die App zeigt als Hinweis: Schnittstellenlücken (**Exit A ≥ Entry B**), Kriterien ohne Prüfmethode oder Maßnahme und vage Begriffe.
+
+<a href="docs/readme/video/etvx.mp4"><img src="docs/readme/video/etvx.gif" alt="Das ETVX-Blatt, ein verketteter Schritt und das Exit-Gate in der Nahansicht" width="100%"></a>
+
+**Präsentation als PowerPoint.** ⌘K → *Als PowerPoint-Präsentation exportieren*: Titelfolie mit der Karte, eine Folie je Hauptast, Notizen als Sprechernotizen.
+
+<img src="docs/readme/img/pptx.png" alt="Drei Folien aus dem Projektplan" width="70%">
+
+## Bauen und prüfen
 
 ```sh
 npm --prefix ui install
 npm --prefix ui run tauri dev   # App starten
 ./scripts/check.sh              # alle Prüfungen
+./scripts/package.sh            # Installationspaket für das eigene System
 ```
 
 Oberfläche im Browser gegen den echten Kern (für Ansichtsprüfungen):
@@ -19,6 +96,8 @@ cargo run -p mindmap-mcp --features devserver --bin devserver   # Terminal 1
 npm --prefix ui run dev                                              # Terminal 2
 python3 scripts/ui_check.py /tmp/ui-check                            # Terminal 3: Prüfung + Bildschirmfotos
 ```
+
+Auftrag und Architektur: [CLAUDE.md](CLAUDE.md) und [AGENTS.md](AGENTS.md) · Stand: [docs/PROGRESS.md](docs/PROGRESS.md) · Entscheidungen: [docs/DECISIONS.md](docs/DECISIONS.md) · Gedächtnis für Assistenten: [docs/CLAUDE_MEMORY.md](docs/CLAUDE_MEMORY.md)
 
 ## Bedienung
 
@@ -31,45 +110,38 @@ python3 scripts/ui_check.py /tmp/ui-check                            # Terminal 
 | Einklappen | / |
 | Verbinden (zwei ausgewählt) | ⌘L |
 | Rückgängig / Wiederholen | ⌘Z / ⇧⌘Z |
-| Verschieben der Fläche | Mausrad, Leertaste+Ziehen, mittlere Maustaste |
+| Verschieben der Fläche | Mausrad, Leertaste+Ziehen, mittlere Maustaste, Hand in der Board-Leiste |
 | Zoomen | ⌘+Mausrad, Zwei-Finger-Zoom, ⌘+ / ⌘− / ⌘0 |
 | Alles einpassen | ⇧1 |
 | Freies Thema | Doppelklick auf leere Fläche |
 | Umhängen | Thema auf anderes Thema ziehen |
 | Neu / Öffnen / Sichern | ⌘N / ⌘O / ⌘S (⇧⌘S Sichern unter) |
-| Kopieren / Ausschneiden / Einfügen / Duplizieren | ⌘C / ⌘X / ⌘V / ⌘D (eingefügte Listen werden zu Themen) |
+| Kopieren / Ausschneiden / Einfügen / Duplizieren | ⌘C / ⌘X / ⌘V / ⌘D |
 | Schnellerfassung | ⇧⌘K |
 | Präsentation / Übersichtskarte | ⇧⌘P / ⇧⌘M |
 | Blatt wechseln | ⇧⌘] / ⇧⌘[ |
-| Bereich wechseln (Leiste, Map, Seitenleiste) | F6, Esc zurück zur Map |
+| Nächste Haftnotiz beim Schreiben | Tab |
+| Strich begradigen | Stift am Strichende ruhen lassen |
 | Alle Befehle / Hilfe mit allen Kürzeln | ⌘K / ? |
-| Sprache, Erscheinungsbild | ⌘K → „Sprache“ bzw. „Erscheinungsbild“ |
-| Tabelle einfügen | Knopf „Tabelle“, Rechtsklick oder ⌘K; Doppelklick auf die Tabelle öffnet ihre Zellen |
-| BPMN-/ArchiMate-Element in die Mindmap | „Elemente“ links oben auf der Fläche |
 
 ## Ablage: Datei, Projektordner, Projektdatei
 
-- **Einzelne Datei** (`.mindmap`): eine Map mit allen Bildern und Aufnahmen.
-- **Projektordner**: ein gewöhnlicher Ordner mit mehreren Maps und Markdown-Notizen; `.darulee/project.json` macht ihn zum Projekt. Öffnen über den Knopf „Projekt“ links unten oder ⌘K → „Projektordner öffnen“.
-- **Projektdatei** (`.mindproject`): der gepackte Projektordner zum Weitergeben. Beim Öffnen wird sie in einen leeren Ordner entpackt.
+- **Einzelne Datei** (`.mindmap`): eine Map mit allen Bildern, Aufnahmen und den letzten 30 gespeicherten Ständen.
+- **Projektordner**: ein gewöhnlicher Ordner mit mehreren Maps und Markdown-Notizen; `.darulee/project.json` macht ihn zum Projekt.
+- **Projektdatei** (`.mindproject`): der gepackte Projektordner zum Weitergeben.
 
 ## Assistenten (MCP)
 
-In der App: ⌘K → „Assistenten verbinden (MCP)“ → einschalten. Der Dialog zeigt die fertige Konfiguration für Claude Desktop (stdio-Brücke: App-Programm mit `--mcp-stdio`), OpenCode und Claude Code (HTTP mit Schlüssel). Der Server lauscht nur auf `127.0.0.1:47431`.
+In der App: ⌘K → „Assistenten verbinden (MCP)“ → einschalten. Der Dialog zeigt die fertige Konfiguration für Claude Desktop, OpenCode und Claude Code. Der Server lauscht nur auf `127.0.0.1:47431` und ist mit einem Schlüssel geschützt.
 
-## UX-Prüfung
+## Grenzen
 
-```sh
-python3 scripts/ux_audit.py        # Belege: ux/out/shots, report.json, summary.md (Dev-Server und Vite müssen laufen)
-```
-
-Danach einen Agenten mit dem Auftrag aus `ux/EXPERT.md` starten; er schreibt das Gutachten nach `ux/out/REVIEW.md`.
+Nicht mit echter Hardware geprüft: Stifte (Druck, Neigung, Drehung, Handballen), Touch-Bildschirme, Windows, Linux, iPad. PowerPoint-Dateien wurden mit python-pptx und der macOS-Schnellansicht geprüft, nicht in PowerPoint selbst. Die Stifte sind Vektorstriche: nah an, aber nicht gleich einer Raster-Pinsel-Engine wie Procreate. Mehr in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Lizenz / License
 
-**Deutsch.** D'arulee MindMap steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE.md). Private Nutzung, Lernen, Forschung und die Nutzung durch gemeinnützige Organisationen, Bildungseinrichtungen und Behörden sind erlaubt. Jede geschäftliche oder sonst kommerzielle Nutzung ist ohne gesonderte Lizenz nicht gestattet. Eine kommerzielle Lizenz gibt es auf Anfrage beim Rechteinhaber (über ein Issue in diesem Repository). Der Quelltext ist einsehbar, die App ist aber keine Open-Source-Software im Sinne der OSI. Maßgeblich ist allein der englische Lizenztext.
+**Deutsch.** D'arulee MindFlow steht unter der [PolyForm Noncommercial License 1.0.0](LICENSE.md). Private Nutzung, Lernen, Forschung und die Nutzung durch gemeinnützige Organisationen, Bildungseinrichtungen und Behörden sind erlaubt. Jede geschäftliche oder sonst kommerzielle Nutzung ist ohne gesonderte Lizenz nicht gestattet. Eine kommerzielle Lizenz gibt es auf Anfrage beim Rechteinhaber (über ein Issue in diesem Repository). Der Quelltext ist einsehbar, die App ist aber keine Open-Source-Software im Sinne der OSI. Maßgeblich ist allein der englische Lizenztext.
 
-**English.** D'arulee MindMap is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and government bodies are permitted. Any business or other commercial use requires a separate licence, available on request from the copyright holder (open an issue in this repository). The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding.
+**English.** D'arulee MindFlow is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and government bodies are permitted. Any business or other commercial use requires a separate licence, available on request from the copyright holder (open an issue in this repository). The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding.
 
 Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
-
