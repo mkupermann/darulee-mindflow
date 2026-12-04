@@ -319,6 +319,29 @@ pub struct Stroke {
     /// the tool's own tip.
     #[serde(default)]
     pub cut_ends: [bool; 2],
+    /// The shape of the tip: a flat or oval nib at an angle makes the line
+    /// broad or thin depending on its direction (fountain pen, chisel marker).
+    /// `None`: the tool's round tip.
+    #[serde(default)]
+    pub nib: Option<Nib>,
+}
+
+/// An oval tip: `roundness` 1 is round, small values are a flat edge;
+/// `angle` in degrees (0 = the broad side runs left to right, 0 to 180).
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Nib {
+    pub angle: f64,
+    pub roundness: f64,
+}
+
+impl Nib {
+    pub fn is_valid(&self) -> bool {
+        self.angle.is_finite()
+            && (0.0..=180.0).contains(&self.angle)
+            && self.roundness.is_finite()
+            && (0.05..=1.0).contains(&self.roundness)
+    }
 }
 
 impl Stroke {
@@ -338,6 +361,9 @@ impl Stroke {
         }
         if !(self.origin.x.is_finite() && self.origin.y.is_finite()) {
             return Err("position must be finite");
+        }
+        if self.nib.is_some_and(|n| !n.is_valid()) {
+            return Err("nib angle or roundness out of range");
         }
         let n = self.points.len();
         if n == 0 || !n.is_multiple_of(3) || n / 3 > Self::MAX_POINTS {

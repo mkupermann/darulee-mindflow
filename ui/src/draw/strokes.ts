@@ -29,16 +29,20 @@ export interface Look {
   widths: number[]
   width: number
   color: string
+  /** The tip a new pen of this tool starts with; none is round. */
+  nib?: NibShape
+  /** The tool can have an oval or flat tip. */
+  shapedTip: boolean
 }
 
 export const LOOKS: Record<StrokeTool, Look> = {
-  pencil: { thinning: 0.3, smoothing: 0.5, streamline: 0.35, taper: 0, round: true, opacity: 0.9, pressureFade: 0.6, texture: 'grain', multiply: false, widths: [1.5, 2.5, 4, 6], width: 2.5, color: '#3c4043' },
-  crayon: { thinning: 0.2, smoothing: 0.45, streamline: 0.3, taper: 0, round: true, opacity: 0.85, pressureFade: 0.5, texture: 'coarse', multiply: false, widths: [4, 7, 11, 16], width: 7, color: '#d93025' },
-  pen: { thinning: 0.72, smoothing: 0.55, streamline: 0.45, taper: 1.5, round: true, opacity: 1, pressureFade: 0, texture: 'none', multiply: false, widths: [2, 3.5, 5, 8], width: 3.5, color: '#1a3a8f' },
-  fineliner: { thinning: 0, smoothing: 0.5, streamline: 0.4, taper: 0, round: true, opacity: 1, pressureFade: 0, texture: 'none', multiply: false, widths: [1, 1.8, 2.6, 4], width: 1.8, color: '#202124' },
-  brush: { thinning: 0.88, smoothing: 0.6, streamline: 0.5, taper: 4, round: true, opacity: 0.92, pressureFade: 0.15, texture: 'none', multiply: false, widths: [6, 10, 16, 26], width: 10, color: '#188038' },
-  marker: { thinning: 0.06, smoothing: 0.5, streamline: 0.45, taper: 0, round: false, opacity: 0.5, pressureFade: 0.1, texture: 'none', multiply: true, widths: [8, 14, 22, 32], width: 14, color: '#fbbc04' },
-  airbrush: { thinning: 0.35, smoothing: 0.6, streamline: 0.5, taper: 0, round: true, opacity: 0.6, pressureFade: 0.7, texture: 'soft', multiply: false, widths: [14, 24, 40, 64], width: 24, color: '#1a73e8' },
+  pencil: { thinning: 0.35, smoothing: 0.55, streamline: 0.4, taper: 0, round: true, opacity: 0.9, pressureFade: 0.65, texture: 'grain', multiply: true, widths: [1.5, 2.5, 4, 6], width: 2.5, color: '#3c4043', shapedTip: false },
+  crayon: { thinning: 0.25, smoothing: 0.5, streamline: 0.35, taper: 0, round: true, opacity: 0.85, pressureFade: 0.5, texture: 'coarse', multiply: true, widths: [4, 7, 11, 16], width: 7, color: '#d93025', shapedTip: false },
+  pen: { thinning: 0.75, smoothing: 0.6, streamline: 0.5, taper: 1.2, round: true, opacity: 1, pressureFade: 0, texture: 'none', multiply: false, widths: [2, 3.5, 5, 8], width: 3.5, color: '#1a3a8f', nib: { angle: 35, roundness: 0.35 }, shapedTip: true },
+  fineliner: { thinning: 0, smoothing: 0.55, streamline: 0.45, taper: 0, round: true, opacity: 1, pressureFade: 0, texture: 'none', multiply: false, widths: [1, 1.8, 2.6, 4], width: 1.8, color: '#202124', shapedTip: true },
+  brush: { thinning: 0.85, smoothing: 0.65, streamline: 0.55, taper: 4, round: true, opacity: 0.92, pressureFade: 0.15, texture: 'none', multiply: false, widths: [6, 10, 16, 26], width: 10, color: '#188038', shapedTip: true },
+  marker: { thinning: 0.08, smoothing: 0.55, streamline: 0.5, taper: 0, round: false, opacity: 0.5, pressureFade: 0.1, texture: 'none', multiply: true, widths: [8, 14, 22, 32], width: 14, color: '#fbbc04', nib: { angle: 30, roundness: 0.3 }, shapedTip: true },
+  airbrush: { thinning: 0.35, smoothing: 0.65, streamline: 0.55, taper: 0, round: true, opacity: 0.6, pressureFade: 0.7, texture: 'soft', multiply: false, widths: [14, 24, 40, 64], width: 24, color: '#1a73e8', shapedTip: false },
 }
 
 /** Colours offered first; any other colour comes from the colour field. */
@@ -65,10 +69,12 @@ function outlinePath(pts: number[][]): string {
  * The outline of a path given as flat triples `x, y, pressure`. An end the
  * eraser cut (`cut`) is blunt: no taper, no round cap.
  */
-export function outline(points: ArrayLike<number>, tool: StrokeTool, width: number, finished = true, cut: readonly [boolean, boolean] = [false, false]): string {
+export function outline(points: ArrayLike<number>, tool: StrokeTool, width: number, finished = true, cut: readonly [boolean, boolean] = [false, false], nib?: NibShape | null): string {
+  if (nib && nib.roundness < 0.98) return nibOutline(points, tool, width, nib, finished, cut)
   const look = LOOKS[tool]
   const input: number[][] = []
-  for (let i = 0; i + 2 < points.length; i += 3) input.push([points[i], points[i + 1], points[i + 2]])
+  // A gentle curve: light pressure already gives some line, as with a real pen.
+  for (let i = 0; i + 2 < points.length; i += 3) input.push([points[i], points[i + 1], Math.pow(Math.max(0, points[i + 2]), 0.8)])
   if (!input.length) return ''
   const tip = (isCut: boolean) => (isCut ? { taper: 0, cap: false } : { taper: look.taper ? look.taper * width : false, cap: look.round })
   return outlinePath(
@@ -89,11 +95,11 @@ const paths = new Map<string, string>()
 
 /** The outline of a stroke relative to its origin. The path of a stroke never changes, so it is computed once. */
 export function strokePath(s: Stroke): string {
-  const key = `${s.id}|${s.tool}|${s.width}|${s.cut_ends[0] ? 1 : 0}${s.cut_ends[1] ? 1 : 0}`
+  const key = `${s.id}|${s.tool}|${s.width}|${s.cut_ends[0] ? 1 : 0}${s.cut_ends[1] ? 1 : 0}|${s.nib ? `${s.nib.angle},${s.nib.roundness}` : ''}`
   let d = paths.get(key)
   if (d === undefined) {
     if (paths.size > 20000) paths.clear()
-    d = outline(s.points, s.tool, s.width, true, s.cut_ends)
+    d = outline(s.points, s.tool, s.width, true, s.cut_ends, s.nib)
     paths.set(key, d)
   }
   return d
@@ -228,4 +234,168 @@ export function hitStroke(s: Stroke, p: { x: number; y: number }, radius: number
     if (Math.hypot(x - pts[i] - t * dx, y - pts[i + 1] - t * dy) <= r) return true
   }
   return false
+}
+
+/** An oval or flat tip (angle in degrees, roundness 0.05 to 1). */
+export interface NibShape {
+  angle: number
+  roundness: number
+}
+
+/**
+ * The outline of a stroke drawn with an oval or flat tip, as a broad-edge
+ * pen or a chisel marker leaves it: at every point the line touches the two
+ * points of the tilted tip ellipse that lie furthest to either side of the
+ * direction of travel. Moving along the broad side gives a hairline, across
+ * it the full width. Pressure scales the tip; the ends taper with the tool.
+ */
+export function nibOutline(points: ArrayLike<number>, tool: StrokeTool, width: number, nib: NibShape, finished = true, cut: readonly [boolean, boolean] = [false, false]): string {
+  const look = LOOKS[tool]
+  const raw: number[][] = []
+  for (let i = 0; i + 2 < points.length; i += 3) raw.push([points[i], points[i + 1], points[i + 2]])
+  if (!raw.length) return ''
+  // Steady the hand a little (the same idea as the round tools' streamline).
+  const keep = 1 - Math.min(0.85, look.streamline)
+  const pts: number[][] = [raw[0]]
+  for (let i = 1; i < raw.length; i++) {
+    const p = pts[pts.length - 1]
+    const q = [p[0] + (raw[i][0] - p[0]) * keep, p[1] + (raw[i][1] - p[1]) * keep, raw[i][2]]
+    if (Math.hypot(q[0] - p[0], q[1] - p[1]) > 0.15) pts.push(q)
+  }
+  if (finished && pts.length > 1) pts.push(raw[raw.length - 1])
+  const phi = (nib.angle * Math.PI) / 180
+  const eu = [Math.cos(phi), Math.sin(phi)]
+  const ev = [-Math.sin(phi), Math.cos(phi)]
+  const a0 = width / 2
+  const b0 = Math.max(0.05, nib.roundness) * width / 2
+  // How much a light hand narrows the tip.
+  const press = (p: number) => 1 - look.thinning * 0.8 * (1 - Math.pow(Math.min(1, Math.max(0.02, p)), 0.75))
+  // Length along the stroke, for the tapered ends.
+  const along = [0]
+  for (let i = 1; i < pts.length; i++) along.push(along[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]))
+  const total = along[along.length - 1]
+  const taperLen = look.taper ? look.taper * width : width * 0.8
+  const scaleAt = (i: number) => {
+    let s = press(pts[i][2])
+    if (!cut[0]) s *= 0.35 + 0.65 * Math.min(1, along[i] / taperLen)
+    if (finished && !cut[1]) s *= 0.35 + 0.65 * Math.min(1, (total - along[i]) / taperLen)
+    return s
+  }
+  /** The point of the tip ellipse (scaled by `s`, centred at `c`) furthest in direction `n`. */
+  const support = (c: number[], n: number[], s: number) => {
+    const nu = n[0] * eu[0] + n[1] * eu[1]
+    const nv = n[0] * ev[0] + n[1] * ev[1]
+    const a = a0 * s
+    const b = b0 * s
+    const len = Math.hypot(a * nu, b * nv) || 1
+    const u = (a * a * nu) / len
+    const v = (b * b * nv) / len
+    return [c[0] + u * eu[0] + v * ev[0], c[1] + u * eu[1] + v * ev[1]]
+  }
+  /** Points along the tip ellipse from direction `from` to `to`, going round through `through`. */
+  const arc = (c: number[], s: number, from: number[], to: number[], through: number[]) => {
+    const param = (n: number[]) => Math.atan2(b0 * (n[0] * ev[0] + n[1] * ev[1]), a0 * (n[0] * eu[0] + n[1] * eu[1]))
+    let t0 = param(from)
+    let t1 = param(to)
+    const tm = param(through)
+    const norm = (t: number) => ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)
+    // Go the way round that passes `through`.
+    if (norm(tm - t0) > norm(t1 - t0)) t1 -= 2 * Math.PI
+    else if (t1 < t0) t1 += 2 * Math.PI
+    const out: number[][] = []
+    for (let k = 1; k < 8; k++) {
+      const t = t0 + ((t1 - t0) * k) / 8
+      const x = a0 * s * Math.cos(t)
+      const y = b0 * s * Math.sin(t)
+      out.push([c[0] + x * eu[0] + y * ev[0], c[1] + x * eu[1] + y * ev[1]])
+    }
+    return out
+  }
+  if (pts.length === 1) {
+    // A dot is the whole tip.
+    const s = press(pts[0][2])
+    const out: number[][] = []
+    for (let k = 0; k < 16; k++) {
+      const t = (k / 16) * 2 * Math.PI
+      const x = a0 * s * Math.cos(t)
+      const y = b0 * s * Math.sin(t)
+      out.push([pts[0][0] + x * eu[0] + y * ev[0], pts[0][1] + x * eu[1] + y * ev[1]])
+    }
+    return outlinePath(out)
+  }
+  const left: number[][] = []
+  const right: number[][] = []
+  const dirs: number[][] = []
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[Math.max(0, i - 1)]
+    const q = pts[Math.min(pts.length - 1, i + 1)]
+    const dx = q[0] - p[0]
+    const dy = q[1] - p[1]
+    const l = Math.hypot(dx, dy) || 1
+    dirs.push([dx / l, dy / l])
+    const n = [-dy / l, dx / l]
+    const s = scaleAt(i)
+    left.push(support(pts[i], n, s))
+    right.push(support(pts[i], [-n[0], -n[1]], s))
+  }
+  const last = pts.length - 1
+  const nEnd = [-dirs[last][1], dirs[last][0]]
+  const nStart = [-dirs[0][1], dirs[0][0]]
+  const endCap = cut[1] ? [] : arc(pts[last], scaleAt(last), nEnd, [-nEnd[0], -nEnd[1]], dirs[last])
+  const startCap = cut[0] ? [] : arc(pts[0], scaleAt(0), [-nStart[0], -nStart[1]], nStart, [-dirs[0][0], -dirs[0][1]])
+  return outlinePath([...left, ...endCap, ...right.reverse(), ...startCap])
+}
+
+/**
+ * The bristles of a brush: thin streaks spread across the tip, each with its
+ * own strength, its own length (some run dry before the end) and its own
+ * slight wobble in pressure, so the paint looks streaky like from a real
+ * brush. Offsets and widths are shares of the tip width; the values are
+ * fixed, so a stroke always looks the same.
+ */
+export const BRISTLES: { offset: number; width: number; opacity: number; start: number; end: number; phase: number }[] = [
+  { offset: -0.42, width: 0.12, opacity: 0.35, start: 0.06, end: 0.78, phase: 0.3 },
+  { offset: -0.3, width: 0.16, opacity: 0.45, start: 0.02, end: 0.92, phase: 1.7 },
+  { offset: -0.18, width: 0.14, opacity: 0.5, start: 0, end: 1, phase: 2.9 },
+  { offset: -0.05, width: 0.18, opacity: 0.55, start: 0, end: 1, phase: 4.1 },
+  { offset: 0.08, width: 0.15, opacity: 0.5, start: 0.01, end: 0.97, phase: 0.9 },
+  { offset: 0.21, width: 0.13, opacity: 0.45, start: 0.03, end: 0.88, phase: 3.4 },
+  { offset: 0.33, width: 0.14, opacity: 0.4, start: 0.05, end: 0.82, phase: 5.2 },
+  { offset: 0.43, width: 0.1, opacity: 0.3, start: 0.1, end: 0.7, phase: 2.2 },
+]
+
+/** One bristle: part of the stroke's path, shifted sideways, with its own pressure wobble. */
+export function bristlePath(points: ArrayLike<number>, width: number, offset: number, bristleWidth: number, cut: readonly [boolean, boolean] = [false, false], span: { start: number; end: number; phase: number } = { start: 0, end: 1, phase: 0 }): string {
+  const n = Math.floor(points.length / 3)
+  if (n < 2) return ''
+  const from = Math.floor(span.start * (n - 1))
+  const to = Math.max(from + 1, Math.ceil(span.end * (n - 1)))
+  const shifted: number[] = []
+  for (let i = from; i <= to; i++) {
+    const p = Math.max(0, i - 1)
+    const q = Math.min(n - 1, i + 1)
+    const dx = points[q * 3] - points[p * 3]
+    const dy = points[q * 3 + 1] - points[p * 3 + 1]
+    const l = Math.hypot(dx, dy) || 1
+    const pressure = points[i * 3 + 2]
+    // A light hand spreads the bristles less.
+    const off = offset * width * (0.45 + 0.55 * pressure)
+    const wobble = 0.75 + 0.25 * Math.sin(i * 0.35 + span.phase)
+    shifted.push(points[i * 3] - (dy / l) * off, points[i * 3 + 1] + (dx / l) * off, Math.min(1, pressure * wobble))
+  }
+  return outline(shifted, 'brush', width * bristleWidth, true, [cut[0] && from === 0, cut[1] && to === n - 1])
+}
+
+const bristleCache = new Map<string, string[]>()
+
+/** The bristle outlines of a brush stroke (relative to its origin), computed once. */
+export function strokeBristles(s: Stroke): string[] {
+  const key = `${s.id}|${s.width}|${s.points.length}`
+  let list = bristleCache.get(key)
+  if (!list) {
+    if (bristleCache.size > 5000) bristleCache.clear()
+    list = BRISTLES.map((b) => bristlePath(s.points, s.width, b.offset, b.width, s.cut_ends, b))
+    bristleCache.set(key, list)
+  }
+  return list
 }

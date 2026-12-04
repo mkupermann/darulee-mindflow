@@ -15,7 +15,8 @@ import { t } from '../i18n'
 import { apply, cornerScale, IDENTITY, reshape, rotateAbout, scaleAbout, type Affine } from '../draw/transform'
 import type { StrokeShape } from '../generated/StrokeShape'
 import { HOLD_DRIFT, HOLD_MS, OneEuro, predict, stabilizer, tiltOf, withTilt, writes, type Stabilizer } from '../draw/ink'
-import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simulatedPressure, strokeBounds, strokeOpacity } from '../draw/strokes'
+import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simulatedPressure, strokeBounds, strokeOpacity, type NibShape } from '../draw/strokes'
+import { tipFor } from '../draw/ink'
 import type { Stroke } from '../generated/Stroke'
 import { editableStrokes, layersOf, strokesByLayer } from '../draw/layers'
 import { cutStroke, inLasso, type Piece } from '../draw/erase'
@@ -122,7 +123,7 @@ interface Props {
   /** The selected strokes were dragged to new places. */
   onMoveStrokes?: (moves: { stroke: string; origin: Vec }[]) => void
   /** A stroke was drawn: where it lies and its points relative to that (flat triples x, y, pressure). */
-  onStroke?: (path: { origin: Vec; points: number[] }) => void
+  onStroke?: (path: { origin: Vec; points: number[]; nib?: NibShape | null }) => void
   /** The eraser went over these strokes. */
   /** What the eraser left of the strokes it went over; an empty list removes the stroke. */
   onErase?: (changes: { id: string; pieces: Piece[] }[]) => void
@@ -137,7 +138,7 @@ interface Props {
   /** Resting the pen at the end of a stroke straightens it. */
   holdShapes?: boolean
   /** A stroke written on a topic: its points in sheet coordinates (origin + flat triples). */
-  onInk?: (node: string, path: { origin: Vec; points: number[] }) => void
+  onInk?: (node: string, path: { origin: Vec; points: number[]; nib?: NibShape | null }) => void
   /** Asks the core for the straight version of a held stroke (sheet coordinates). */
   onStraighten?: (world: number[]) => Promise<number[] | null>
   /** Handwriting written on topics but not yet confirmed by the core (origins relative to the topic). */
@@ -151,6 +152,10 @@ export interface Pen {
   color: string
   width: number
   opacity: number
+  /** Oval or flat tip, or null for the round one. */
+  nib: NibShape | null
+  /** The tip turns with the pen (where the device reports its rotation). */
+  nibFollows: boolean
 }
 
 type Interaction =
@@ -180,6 +185,8 @@ type Interaction =
       snapped: boolean
       /** Length drawn on screen so far. */
       length: number
+      /** The tip of this stroke (turned with the pen when it follows). */
+      nib: NibShape | null
     }
   /** `last`: where the eraser was at the previous event (sheet coordinates). */
   | { kind: 'erase'; pointer: number; last: Vec }
@@ -486,6 +493,7 @@ export function Canvas(props: Props) {
           holdAt: p,
           snapped: false,
           length: 0,
+          nib: tipFor(props.draw, e.nativeEvent),
         }
         interaction.current = it
         addPoint(it, e.nativeEvent)
@@ -661,7 +669,7 @@ export function Canvas(props: Props) {
       rel[i] -= base.x
       rel[i + 1] -= base.y
     }
-    el.setAttribute('d', outline(rel, pen.tool, pen.width, false))
+    el.setAttribute('d', outline(rel, pen.tool, pen.width, false, [false, false], it.nib))
     el.setAttribute('fill-opacity', String(strokeOpacity({ tool: pen.tool, opacity: pen.opacity, points: rel })))
   }
   /** The eraser went from `from` to `to` (sheet coordinates). */
@@ -877,7 +885,7 @@ export function Canvas(props: Props) {
       previewRef.current?.setAttribute('d', '')
       // Detail finer than a quarter of a screen pixel is not kept.
       if (it.world.length && e.type !== 'pointercancel') {
-        const path = finishStroke(it.world, 0.25 / vp.zoom)
+        const path = { ...finishStroke(it.world, 0.25 / vp.zoom), nib: it.nib }
         if (it.target && scene.nodes.has(it.target)) props.onInk?.(it.target, path)
         else props.onStroke?.(path)
       }

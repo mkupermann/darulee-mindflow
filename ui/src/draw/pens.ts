@@ -38,7 +38,7 @@ const HEX = /^#[0-9a-f]{6}$/i
 
 export function defaultDraw(): DrawState {
   const pens = {} as Record<StrokeTool, Pen>
-  for (const tool of TOOLS) pens[tool] = { tool, color: LOOKS[tool].color, width: LOOKS[tool].width, opacity: 1 }
+  for (const tool of TOOLS) pens[tool] = { tool, color: LOOKS[tool].color, width: LOOKS[tool].width, opacity: 1, nib: LOOKS[tool].nib ?? null, nibFollows: false }
   return { tool: 'pen', pens, eraser: { size: 16, whole: false }, recent: [], stabilizer: 'light', intoTopics: true, holdShapes: true }
 }
 
@@ -55,6 +55,9 @@ export function parseDraw(raw: string | null): DrawState {
       if (typeof pen.color === 'string' && HEX.test(pen.color)) state.pens[tool].color = pen.color
       if (typeof pen.width === 'number' && pen.width > 0 && pen.width <= 200) state.pens[tool].width = pen.width
       if (typeof pen.opacity === 'number' && pen.opacity >= 0.1 && pen.opacity <= 1) state.pens[tool].opacity = pen.opacity
+      if (pen.nib === null) state.pens[tool].nib = null
+      else if (pen.nib && LOOKS[tool].shapedTip && typeof pen.nib.angle === 'number' && pen.nib.angle >= 0 && pen.nib.angle <= 180 && typeof pen.nib.roundness === 'number' && pen.nib.roundness >= 0.05 && pen.nib.roundness <= 1) state.pens[tool].nib = { angle: pen.nib.angle, roundness: pen.nib.roundness }
+      if (typeof pen.nibFollows === 'boolean') state.pens[tool].nibFollows = pen.nibFollows
     }
     if (saved.eraser && ERASER_SIZES.includes(saved.eraser.size)) state.eraser.size = saved.eraser.size
     if (saved.eraser && typeof saved.eraser.whole === 'boolean') state.eraser.whole = saved.eraser.whole

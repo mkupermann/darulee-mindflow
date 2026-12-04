@@ -67,5 +67,8 @@ export function reshape(s: Stroke, m: Affine): StrokeShape {
     const y = s.points[i + 1]
     points.push(r2(m.a * x + m.c * y), r2(m.b * x + m.d * y), s.points[i + 2])
   }
-  return { stroke: s.id, origin: { x: r2(origin.x), y: r2(origin.y) }, points, width: Math.max(0.1, r2(s.width * scaleOf(m))) }
+  // Turning the stroke turns its tip with it.
+  const turn = (Math.atan2(m.b, m.a) * 180) / Math.PI
+  const nib = s.nib ? { angle: Math.round(((((s.nib.angle + turn) % 180) + 180) % 180) * 10) / 10, roundness: s.nib.roundness } : null
+  return { stroke: s.id, origin: { x: r2(origin.x), y: r2(origin.y) }, points, width: Math.max(0.1, r2(s.width * scaleOf(m))), nib }
 }

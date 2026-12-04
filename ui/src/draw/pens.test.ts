@@ -23,7 +23,7 @@ describe('pens', () => {
   it('stored settings are taken as far as they are valid', () => {
     const s = parseDraw(JSON.stringify({ tool: 'brush', pens: { brush: { color: '#abcdef', width: 16, opacity: 0.5 }, pen: { color: 'red', width: -3, opacity: 7 } }, recent: ['#123456', 'nope'] }))
     expect(s.tool).toBe('brush')
-    expect(s.pens.brush).toEqual({ tool: 'brush', color: '#abcdef', width: 16, opacity: 0.5 })
+    expect(s.pens.brush).toEqual({ tool: 'brush', color: '#abcdef', width: 16, opacity: 0.5, nib: null, nibFollows: false })
     expect(s.pens.pen).toEqual(defaultDraw().pens.pen)
     expect(s.recent).toEqual(['#123456'])
     expect(parseDraw('{broken')).toEqual(defaultDraw())

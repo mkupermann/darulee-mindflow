@@ -390,6 +390,9 @@ pub enum Command {
         color: Color,
         width: f64,
         opacity: f64,
+        /// The tip; left out (older callers) keeps the round tip.
+        #[serde(default)]
+        nib: Option<crate::model::Nib>,
     },
     /// Puts strokes on other layers.
     SetStrokeLayers {
@@ -426,6 +429,9 @@ pub struct StrokeShape {
     pub origin: Point,
     pub points: Vec<f64>,
     pub width: f64,
+    /// The tip after the change (turning a stroke turns its tip).
+    #[serde(default)]
+    pub nib: Option<crate::model::Nib>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
@@ -1427,6 +1433,7 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                     origin: sh.origin,
                     points: sh.points.clone(),
                     width: sh.width,
+                    nib: sh.nib,
                     ..sheet.strokes[index].clone()
                 };
                 candidate.validate().map_err(CommandError::InvalidValue)?;
@@ -1440,6 +1447,7 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                     origin: std::mem::replace(&mut s.origin, sh.origin),
                     points: std::mem::replace(&mut s.points, sh.points),
                     width: std::mem::replace(&mut s.width, sh.width),
+                    nib: std::mem::replace(&mut s.nib, sh.nib),
                 });
             }
             Ok(ReshapeStrokes {
@@ -1453,6 +1461,7 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
             color,
             width,
             opacity,
+            nib,
             ..
         } => {
             let index = stroke_index(sheet, stroke)?;
@@ -1464,6 +1473,7 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 color: std::mem::replace(&mut changed.color, color),
                 width: std::mem::replace(&mut changed.width, width),
                 opacity: std::mem::replace(&mut changed.opacity, opacity),
+                nib: std::mem::replace(&mut changed.nib, nib),
             };
             changed.validate().map_err(CommandError::InvalidValue)?;
             sheet.strokes[index] = changed;

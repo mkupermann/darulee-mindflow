@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Stroke } from '../generated/Stroke'
-import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simplify, simulatedPressure, strokeBounds, strokeOpacity, TOOLS } from './strokes'
+import { finishStroke, hasPressure, hitStroke, LOOKS, outline, simplify, simulatedPressure, strokeBounds, strokeOpacity, TOOLS, bristlePath } from './strokes'
 
 /** Largest extent of an outline across the drawing direction (the path runs along x). */
 function thickness(d: string, from: number, to: number): number {
@@ -26,7 +26,7 @@ const stroke = (over: Partial<Stroke> = {}): Stroke => ({
   layer: null,
   origin: { x: 100, y: 50 },
   points: [0, 0, 0.5, 40, 0, 0.5, 40, 30, 0.5],
-  cut_ends: [false, false],
+  cut_ends: [false, false], nib: null,
   ...over,
 })
 
@@ -124,5 +124,44 @@ describe('geometry', () => {
     expect(hitStroke(s, { x: 140, y: 70 }, 2)).toBe(true)
     expect(hitStroke(s, { x: 120, y: 70 }, 2)).toBe(false)
     expect(hitStroke(stroke({ points: [0, 0, 0.5] }), { x: 101, y: 51 }, 2)).toBe(true)
+  })
+})
+
+describe('shaped tips', () => {
+  const box = (d: string) => {
+    const nums = (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+    const xs = nums.filter((_, i) => i % 2 === 0)
+    const ys = nums.filter((_, i) => i % 2 === 1)
+    return { w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) }
+  }
+  const horizontal = Array.from({ length: 40 }, (_, i) => [i * 5, 0, 0.8]).flat()
+  const vertical = Array.from({ length: 40 }, (_, i) => [0, i * 5, 0.8]).flat()
+
+  it('a flat nib is fine along its broad side and broad across it', () => {
+    const nib = { angle: 0, roundness: 0.15 }
+    const along = box(outline(horizontal, 'marker', 20, true, [false, false], nib)).h
+    const across = box(outline(vertical, 'marker', 20, true, [false, false], nib)).w
+    expect(along).toBeLessThan(6)
+    expect(across).toBeGreaterThan(16)
+  })
+
+  it('turning the nib swaps broad and fine', () => {
+    const nib = { angle: 90, roundness: 0.15 }
+    expect(box(outline(horizontal, 'marker', 20, true, [false, false], nib)).h).toBeGreaterThan(16)
+    expect(box(outline(vertical, 'marker', 20, true, [false, false], nib)).w).toBeLessThan(6)
+  })
+
+  it('negative control: a round tip is equally wide both ways', () => {
+    const along = box(outline(horizontal, 'marker', 20, true, [false, false], { angle: 0, roundness: 1 })).h
+    const across = box(outline(vertical, 'marker', 20, true, [false, false], { angle: 0, roundness: 1 })).w
+    expect(Math.abs(along - across)).toBeLessThan(1)
+  })
+
+  it('a dot with a nib is the tip itself, and a brush has its bristles', () => {
+    expect(outline([0, 0, 0.5], 'pen', 8, true, [false, false], { angle: 30, roundness: 0.3 })).toMatch(/^M.*Z$/)
+    const b = bristlePath(horizontal, 12, 0.3, 0.3)
+    expect(b).toMatch(/^M.*Z$/)
+    // Shifted sideways: the bristle lies off the middle line.
+    expect(box(b).h).toBeLessThan(12)
   })
 })

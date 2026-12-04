@@ -11,7 +11,7 @@ const stroke = (id: string, y: number): Stroke => ({
   layer: null,
   origin: { x: 40, y },
   points: [0, 0, 0.5, 30, 4, 0.6, 60, 0, 0.4],
-  cut_ends: [false, false],
+  cut_ends: [false, false], nib: null,
 })
 
 describe('handwriting picture', () => {

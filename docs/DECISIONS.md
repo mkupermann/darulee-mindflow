@@ -519,3 +519,12 @@ Wunsch des Auftraggebers: Freihand-Formen vergrößern und verschieben; „eine 
 - Nach jedem Anlegen ist wieder „Auswählen“ aktiv (wie bei Miro ohne Sperre).
 - **Umformen von Strichen:** neuer Befehl `ReshapeStrokes` (Ort, Pfad, Spitzenbreite je Strich, alles oder nichts). Die Oberfläche zeigt während des Ziehens eine Vorschau als affine Abbildung und schickt beim Loslassen die neuen Formen; Skalieren ist gleichmäßig (Ecke, Gegenecke fest), die Spitze wächst mit; Drehen um die Mitte.
 - **Nicht umgesetzt:** Drehen von Themen und Formen. Das bräuchte einen Drehwinkel im Modell und in Zeichnung, Trefferprüfung, Ankern der Linien und Export; zu groß für diesen Schritt.
+
+## 2026-12-04 – Stifte mit Spitze („Procreate-Niveau“)
+Meldung des Auftraggebers: Die Stifte sehen nicht schön aus, die Drehung der Spitze lässt sich nicht einstellen.
+- **Spitze im Modell:** `Stroke.nib` (Winkel 0–180°, Rundheit 0,05–1), optional; `SetStrokeStyle` und `ReshapeStrokes` tragen sie mit. Ältere Dateien lesen sich als runde Spitze.
+- **Konturberechnung für Spitzen:** An jedem Punkt die beiden Punkte der gedrehten Spitzenellipse, die quer zur Bewegungsrichtung am weitesten außen liegen (Stützpunkte), dazu Ellipsenbögen als Enden und Verjüngung an den Enden. Das ist das bekannte Prinzip der Bandzugfeder, keine Erfindung. Runde Spitzen bleiben bei perfect-freehand.
+- **Standard:** Füller Winkel 35°, Rundheit 0,35; Marker (Copic-Keil) 30°, 0,3; die anderen rund. „Dreht mit dem Stift“ nimmt `azimuthAngle` (Safari/iPad) oder `tiltX/tiltY` zu Beginn des Strichs; ein fortlaufend drehender Winkel bräuchte einen Wert je Punkt im Format und ist bewusst offen.
+- **Pinsel:** acht Borsten mit eigener Länge, Stärke und leichtem Druckwechsel über dem Grundstrich; Bleistift und Buntstift mit feinerer Körnung und Multiplizieren.
+- **Grenze, ehrlich:** Procreate rastert gestempelte Spitzen mit Texturen auf der GPU. Hier bleiben Striche Vektoren, damit sie verlustfrei zoomen, gleich exportieren und klein bleiben. Das Aussehen ist deutlich näher, aber nicht gleich. Ein Raster-Pinselmodus wäre ein eigener, großer Schritt mit Folgen für Export und Dateigröße.
+- Geänderte Tests: Der Test der Stifteinstellungen erwartet die neuen Felder `nib`/`nibFollows` (Modell bewusst erweitert). Der Test „Füller schwillt mehr als dreifach an“ blieb unverändert; die Druckkurve wurde stattdessen so eingestellt, dass er wieder hält.

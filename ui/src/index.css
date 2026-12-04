@@ -4516,3 +4516,17 @@ button.layer-name {
   stroke-width: 1.5;
   stroke-dasharray: 6 4;
 }
+
+/* The tip of the pen in the drawing bar. */
+.draw-nib {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.draw-nib-preview {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #ffffff;
+}

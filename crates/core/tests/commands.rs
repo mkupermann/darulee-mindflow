@@ -1250,6 +1250,7 @@ fn stroke(id: u128) -> Stroke {
         origin: Point { x: 10.0, y: 20.0 },
         points: vec![0.0, 0.0, 0.2, 5.0, 1.0, 0.8, 9.5, -2.0, 1.0],
         cut_ends: [false, false],
+        nib: None,
     }
 }
 
@@ -1408,6 +1409,10 @@ fn strokes() {
             color: Color("#ffcc00".into()),
             width: 18.0,
             opacity: 0.5,
+            nib: Some(Nib {
+                angle: 30.0,
+                roundness: 0.3,
+            }),
         },
     )
     .unwrap();
@@ -1527,6 +1532,7 @@ fn ink_stroke(n: u128) -> Stroke {
         origin: Point::new(-20.0, 4.0),
         points: vec![0.0, 0.0, 0.5, 12.0, -3.0, 0.6, 24.0, 2.0, 0.4],
         cut_ends: [false, false],
+        nib: None,
     }
 }
 
@@ -1666,6 +1672,7 @@ fn strokes_are_reshaped_all_or_nothing() {
                 origin: Point::new(10.0, 20.0),
                 points: doubled.clone(),
                 width: stroke(6000).width * 2.0,
+                nib: None,
             }],
         },
     )
@@ -1690,16 +1697,73 @@ fn strokes_are_reshaped_all_or_nothing() {
                     origin: Point::new(1.0, 1.0),
                     points: stroke(6000).points,
                     width: 3.0,
+                    nib: None,
                 },
                 StrokeShape {
                     stroke: stroke(6001).id,
                     origin: Point::new(1.0, 1.0),
                     points: vec![0.0, 0.0],
                     width: 3.0,
+                    nib: None,
                 },
             ],
         },
     );
     assert!(err.is_err());
     assert_eq!(copy, before);
+}
+
+/// The tip of a stroke: kept, changed with the style, refused when out of range.
+#[test]
+fn stroke_nibs() {
+    let mut doc = fixture();
+    let mut s = stroke(7000);
+    s.nib = Some(Nib {
+        angle: 45.0,
+        roundness: 0.25,
+    });
+    apply(
+        &mut doc,
+        Command::AddStroke {
+            sheet: sid(S),
+            stroke: s.clone(),
+            index: 0,
+        },
+    )
+    .unwrap();
+    assert_eq!(sheet(&doc).strokes[0].nib, s.nib);
+    for bad in [
+        Nib {
+            angle: 200.0,
+            roundness: 0.5,
+        },
+        Nib {
+            angle: 10.0,
+            roundness: 0.0,
+        },
+        Nib {
+            angle: f64::NAN,
+            roundness: 0.5,
+        },
+    ] {
+        let mut b = stroke(7001);
+        b.nib = Some(bad);
+        assert!(
+            apply(
+                &mut doc.clone(),
+                Command::AddStroke {
+                    sheet: sid(S),
+                    stroke: b,
+                    index: 0
+                }
+            )
+            .is_err()
+        );
+    }
+    // A stored stroke without the field reads as a round tip.
+    let json = serde_json::to_string(&stroke(7002))
+        .unwrap()
+        .replace(",\"nib\":null", "");
+    let back: Stroke = serde_json::from_str(&json).unwrap();
+    assert_eq!(back.nib, None);
 }

@@ -198,6 +198,12 @@
 - Geprüft: Rust (Befehl, alles oder nichts, Zufallsfolgen), Vitest (Abbildungen), Browser WebKit und Chromium (14 Prüfungen).
 - Nicht umgesetzt: Drehen von Themen und Formen (nur Freihand-Striche drehen); Anfasser an allen vier Ecken von Formen (weiterhin die Ecke unten rechts).
 
+### Stifte mit Spitze (2026-12-04)
+- Spitze mit Winkel und Rundheit (`Stroke.nib`), eigene Konturberechnung für ovale/flache Spitzen; Regler in der Zeichenleiste (Rund/Feder, Winkel, Rundheit, „dreht mit dem Stift“); Drehen eines Strichs dreht seine Spitze.
+- Pinsel mit acht Borsten unterschiedlicher Länge und Stärke; Bleistift und Buntstift mit feinerer Körnung und Abdunkeln beim Überlagern; weichere Druckkurve.
+- Geprüft: Rust (Spitze gespeichert, geprüft, ältere Dateien ohne Feld), Vitest (Federprinzip mit Gegenprobe: runde Spitze gleich breit), Browser WebKit und Chromium (5 Prüfungen), Ansicht aller Werkzeuge.
+- **Nicht erreicht:** Procreate-Niveau im strengen Sinn. Procreate stempelt gerasterte Pinselspitzen mit Papier- und Spitzentextur auf der GPU; hier sind Striche Vektorkonturen (damit Zoom, Export und Dateigröße stimmen). Körnung und Borsten sind angenähert. „Dreht mit dem Stift“ nimmt die Drehung zu Beginn des Strichs, nicht fortlaufend. Mit echtem Stift nicht geprüft.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

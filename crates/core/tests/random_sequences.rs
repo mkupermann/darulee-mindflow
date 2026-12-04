@@ -453,6 +453,7 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                 },
                 points: vec![0.0, 0.0, 0.5, 9.0, 3.0, 0.6],
                 cut_ends: [false, false],
+                nib: None,
             }],
         },
         Op::Ink(n, count) => Command::SetNodeInk {
@@ -472,6 +473,7 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                     },
                     points: vec![0.0, 0.0, 0.5, 6.0, -2.0, 0.7],
                     cut_ends: [false, false],
+                    nib: None,
                 })
                 .collect(),
         },
@@ -522,6 +524,7 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                         },
                         points: vec![0.0, 0.0, 0.5, f64::from(*a), 2.0, f64::from(*b % 6) / 4.0],
                         cut_ends: [a % 2 == 0, b % 3 == 0],
+                        nib: None,
                     },
                     index: usize::from(*b % 4),
                 },
@@ -543,6 +546,11 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                     color: Color(if b % 7 == 0 { "branch" } else { "#ff0000aa" }.into()),
                     width: f64::from(*b % 12),
                     opacity: f64::from(*a % 3) / 2.0,
+                    // Now and then a tip out of range on purpose.
+                    nib: (a % 3 == 0).then(|| Nib {
+                        angle: f64::from(*b) * 0.8,
+                        roundness: f64::from(*a % 11) / 10.0,
+                    }),
                 },
                 // Two or three layers; now and then a list without content
                 // layer or with a doubled id, which is refused.
@@ -581,6 +589,7 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                             vec![0.0, 0.0, 0.5, f64::from(*a) * 2.0, 4.0, 0.5]
                         },
                         width: f64::from(*b % 7) + 0.5,
+                        nib: None,
                     }],
                 },
                 _ => Command::SetStrokeLayers {

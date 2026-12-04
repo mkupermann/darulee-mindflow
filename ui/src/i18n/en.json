@@ -1052,5 +1052,13 @@
   "board.textLong": "Add a text field",
   "board.shapeLong": "Draw out a shape",
   "board.frameLong": "Draw out a frame",
-  "board.connectLong": "Draw a connection"
+  "board.connectLong": "Draw a connection",
+  "draw.nib": "Tip",
+  "draw.nib.round": "Round",
+  "draw.nib.flat": "Nib",
+  "draw.nib.flatHint": "Flat or oval tip: the line is broad or fine depending on its direction, as with a broad-edge pen or a chisel marker.",
+  "draw.nib.angle": "Angle of the tip",
+  "draw.nib.roundness": "Roundness of the tip (small = flat edge)",
+  "draw.nib.follows": "turns with the pen",
+  "draw.nib.followsHint": "The tip follows the pen's rotation where the device reports it (Apple Pencil, Windows pen). Otherwise the set angle applies."
 }

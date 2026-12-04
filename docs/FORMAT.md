@@ -140,6 +140,7 @@ Blätter haben `strokes`: eine Liste in Zeichenreihenfolge (spätere liegen oben
 
 - `tool`: `pencil`, `crayon`, `pen` (Füller), `fineliner`, `airbrush`, `brush`, `marker`. Das Werkzeug bestimmt, wie der Strich auf Druck reagiert und wie er gezeichnet wird; die Kontur selbst wird nicht gespeichert, sondern beim Zeichnen berechnet.
 - `color`: konkrete Farbe (`#rrggbb` oder `#rrggbbaa`), `width` über 0 bis 500, `opacity` 0 bis 1.
+- `nib` (optional, Standard `null`): Spitze `{ "angle": 0–180, "roundness": 0.05–1 }`. Eine ovale oder flache Spitze macht den Strich je nach Richtung breit oder fein; `null` ist die runde Spitze des Werkzeugs.
 - `points`: flache Dreiergruppen `dx, dy, Druck`, Versatz zu `origin` in Blatteinheiten, Druck 0 bis 1. Mindestens ein Punkt, höchstens 20 000. Verschieben ändert nur `origin`.
 
 ## Handschrift am Thema und Seiten

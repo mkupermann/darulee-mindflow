@@ -150,6 +150,39 @@ export function DrawBar({ state, onChange, onClose, selection, onStyle, onDelete
             <span>{Math.round(pen.opacity * 100)} %</span>
             <SmoothRange className="draw-slider" min={0.1} max={1} step={0.05} value={pen.opacity} aria-label={t('draw.opacity')} onValue={(opacity) => set({ opacity }, 'stroke-opacity')} />
           </label>
+          {!selecting && look.shapedTip && (
+            <>
+              <span className="draw-sep" />
+              <div className="draw-nib" role="group" aria-label={t('draw.nib')}>
+                <div className="draw-modes">
+                  <button type="button" className={`draw-mode ${!pen.nib ? 'on' : ''}`} aria-pressed={!pen.nib} onClick={() => onChange(withPen(state, { nib: null }, PALETTE))}>
+                    {t('draw.nib.round')}
+                  </button>
+                  <button type="button" className={`draw-mode ${pen.nib ? 'on' : ''}`} aria-pressed={!!pen.nib} title={t('draw.nib.flatHint')} onClick={() => onChange(withPen(state, { nib: pen.nib ?? LOOKS[pen.tool].nib ?? { angle: 35, roundness: 0.35 } }, PALETTE))}>
+                    {t('draw.nib.flat')}
+                  </button>
+                </div>
+                {pen.nib && (
+                  <>
+                    <svg className="draw-nib-preview" width="26" height="26" viewBox="-13 -13 26 26" aria-hidden="true">
+                      <ellipse rx={10} ry={Math.max(1, 10 * pen.nib.roundness)} transform={`rotate(${pen.nib.angle})`} fill={pen.color} />
+                    </svg>
+                    <label className="draw-opacity" title={t('draw.nib.angle')}>
+                      <span>{Math.round(pen.nib.angle)}°</span>
+                      <SmoothRange className="draw-slider" min={0} max={180} step={1} value={pen.nib.angle} aria-label={t('draw.nib.angle')} onValue={(angle) => onChange(withPen(state, { nib: { ...pen.nib!, angle } }, PALETTE))} />
+                    </label>
+                    <label className="draw-opacity" title={t('draw.nib.roundness')}>
+                      <span>{Math.round(pen.nib.roundness * 100)} %</span>
+                      <SmoothRange className="draw-slider" min={0.05} max={1} step={0.05} value={pen.nib.roundness} aria-label={t('draw.nib.roundness')} onValue={(roundness) => onChange(withPen(state, { nib: { ...pen.nib!, roundness } }, PALETTE))} />
+                    </label>
+                    <label className="draw-check" title={t('draw.nib.followsHint')}>
+                      <input type="checkbox" checked={"nibFollows" in pen && pen.nibFollows} onChange={(e) => onChange(withPen(state, { nibFollows: e.target.checked }, PALETTE))} /> {t('draw.nib.follows')}
+                    </label>
+                  </>
+                )}
+              </div>
+            </>
+          )}
           {selecting && (
             <>
               <span className="draw-sep" />

@@ -12,10 +12,10 @@ import { PAD_LINE, PAD_WIDTH, padHeight } from './inkfile'
 import { finishStroke, hasPressure, hitStroke, outline, simulatedPressure, strokeOpacity } from './strokes'
 
 /** The pens of the pad: few, so choosing is quick. */
-const PAD_PENS: { tool: StrokeTool; color: string; width: number; key: MessageKey }[] = [
-  { tool: 'pen', color: '#1a3a8f', width: 3.4, key: 'pad.pen.blue' },
+const PAD_PENS: { tool: StrokeTool; color: string; width: number; key: MessageKey; nib?: { angle: number; roundness: number } }[] = [
+  { tool: 'pen', color: '#1a3a8f', width: 3.4, key: 'pad.pen.blue', nib: { angle: 35, roundness: 0.4 } },
   { tool: 'fineliner', color: '#202124', width: 2.4, key: 'pad.pen.black' },
-  { tool: 'pen', color: '#d93025', width: 3.4, key: 'pad.pen.red' },
+  { tool: 'pen', color: '#d93025', width: 3.4, key: 'pad.pen.red', nib: { angle: 35, roundness: 0.4 } },
   { tool: 'pencil', color: '#3c4043', width: 3, key: 'pad.pen.pencil' },
   { tool: 'marker', color: '#fbbc04', width: 16, key: 'pad.pen.marker' },
 ]
@@ -76,7 +76,7 @@ export function HandPad({ strokes, onAdd, onErase, stabilizer: level, newId, t }
   }
   const draw = (w: Writing, ahead: number[] = []) => {
     const pts = w.world.concat(ahead)
-    preview.current?.setAttribute('d', outline(pts, current.tool, current.width, false))
+    preview.current?.setAttribute('d', outline(pts, current.tool, current.width, false, [false, false], current.nib))
     preview.current?.setAttribute('fill-opacity', String(strokeOpacity({ tool: current.tool, opacity: 1, points: pts })))
   }
   const eraseAt = (e: { clientX: number; clientY: number }) => {
@@ -126,7 +126,7 @@ export function HandPad({ strokes, onAdd, onErase, stabilizer: level, newId, t }
     preview.current?.setAttribute('d', '')
     if (!w.world.length || e.type === 'pointercancel') return
     const path = finishStroke(w.world, 0.25 / scale)
-    onAdd({ id: newId(), tool: current.tool, color: current.color, width: current.width, opacity: 1, layer: null, origin: path.origin, points: path.points, cut_ends: [false, false] })
+    onAdd({ id: newId(), tool: current.tool, color: current.color, width: current.width, opacity: 1, layer: null, origin: path.origin, points: path.points, cut_ends: [false, false], nib: current.nib ?? null })
   }
 
   return (

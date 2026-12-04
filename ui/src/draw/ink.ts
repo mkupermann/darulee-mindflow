@@ -124,3 +124,33 @@ export function writes(tool: StrokeTool): boolean {
 export const HOLD_MS = 450
 /** How far the pen may drift while resting (screen pixels). */
 export const HOLD_DRIFT = 4
+
+/**
+ * Which way the pen points on the paper, in degrees (0 = to the right,
+ * clockwise), or null when the device does not say: `azimuthAngle` in
+ * Safari (iPad), else worked out from `tiltX`/`tiltY` (Windows Ink, Chromium).
+ */
+export function azimuthOf(ev: { pointerType: string; tiltX?: number; tiltY?: number; azimuthAngle?: number }): number | null {
+  if (ev.pointerType !== 'pen') return null
+  if (typeof ev.azimuthAngle === 'number' && Number.isFinite(ev.azimuthAngle)) return (ev.azimuthAngle * 180) / Math.PI
+  const tx = ev.tiltX ?? 0
+  const ty = ev.tiltY ?? 0
+  if (!tx && !ty) return null
+  return (Math.atan2(Math.tan((ty * Math.PI) / 180), Math.tan((tx * Math.PI) / 180)) * 180) / Math.PI
+}
+
+/**
+ * The tip a stroke starts with: the pen's own, turned so that its broad
+ * side lies across the barrel when the tip follows the pen and the device
+ * reports where the pen points.
+ */
+export function tipFor(pen: unknown, ev: { pointerType: string; tiltX?: number; tiltY?: number; azimuthAngle?: number }): { angle: number; roundness: number } | null {
+  if (!pen || typeof pen !== 'object') return null
+  const p = pen as { nib?: { angle: number; roundness: number } | null; nibFollows?: boolean }
+  if (!p.nib) return null
+  if (!p.nibFollows) return p.nib
+  const az = azimuthOf(ev)
+  if (az === null) return p.nib
+  const angle = (((az + 90) % 180) + 180) % 180
+  return { angle: Math.round(angle * 10) / 10, roundness: p.nib.roundness }
+}

@@ -3,7 +3,7 @@
 // transform and the outlines stay as they are.
 
 import { memo } from 'react'
-import { LOOKS, reach, strokeBounds, strokeOpacity, strokePath } from '../draw/strokes'
+import { BRISTLES, LOOKS, reach, strokeBounds, strokeBristles, strokeOpacity, strokePath } from '../draw/strokes'
 import type { Stroke } from '../generated/Stroke'
 import type { StrokeTool } from '../generated/StrokeTool'
 import { toScreen, visibleWorld, type Viewport } from './viewport'
@@ -27,8 +27,8 @@ export function StrokeDefs() {
   return (
     <>
       <filter id="stk-grain" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="7" result="noise" />
-        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.2 0 0 0 -0.35" result="paper" />
+        <feTurbulence type="fractalNoise" baseFrequency="1.6 1.25" numOctaves="3" seed="7" result="noise" />
+        <feColorMatrix in="noise" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  2.6 0 0 0 -0.55" result="paper" />
         <feComposite in="SourceGraphic" in2="paper" operator="in" />
       </filter>
       <filter id="stk-coarse" x="-5%" y="-5%" width="110%" height="110%" colorInterpolationFilters="sRGB">
@@ -69,10 +69,13 @@ export const StrokeView = memo(function StrokeView({ stroke, dx, dy, faded, sele
       <path
         d={strokePath(stroke)}
         fill={stroke.color}
-        fillOpacity={strokeOpacity(stroke)}
+        fillOpacity={stroke.tool === 'brush' ? strokeOpacity(stroke) * 0.62 : strokeOpacity(stroke)}
         filter={textureFilter(stroke.tool, key)}
         style={look.multiply ? { mixBlendMode: 'multiply' } : undefined}
       />
+      {stroke.tool === 'brush' &&
+        // Bristles: streaks of more paint inside the stroke, as a real brush leaves them.
+        strokeBristles(stroke).map((d, i) => <path key={i} d={d} fill={stroke.color} fillOpacity={strokeOpacity(stroke) * BRISTLES[i].opacity} />)}
       {box && (
         <rect
           className="stroke-selection"

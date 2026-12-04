@@ -74,7 +74,7 @@ export function ZoomWriter({ page, box, onBox, pen, stabilizer: level, onInk, pe
   const preview = (w: Writing, ahead: number[] = []) => {
     if (!pen || !previewRef.current) return
     const pts = w.world.concat(ahead)
-    previewRef.current.setAttribute('d', outline(pts, pen.tool, pen.width, false))
+    previewRef.current.setAttribute('d', outline(pts, pen.tool, pen.width, false, [false, false], pen.nib))
     previewRef.current.setAttribute('fill-opacity', String(strokeOpacity({ tool: pen.tool, opacity: pen.opacity, points: pts })))
   }
 

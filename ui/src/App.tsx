@@ -54,6 +54,7 @@ import { STICKY_COLORS, type BoardTool } from './board/tools'
 import type { ShapeKind } from './generated/ShapeKind'
 import type { Style } from './generated/Style'
 import { inkEmbed, inkSvg } from './draw/inkfile'
+import type { NibShape } from './draw/strokes'
 import { leafName } from './notes/vault'
 import { firstBox, STRIP_HEIGHT, type ZoomBox } from './draw/zoombox'
 import type { PageLines } from './generated/PageLines'
@@ -671,14 +672,14 @@ export default function App() {
   }
   const styleSelection = (change: { color?: string; width?: number; opacity?: number }, step?: string) => {
     if (!sheet || !selectedStrokes.length) return
-    const commands: Command[] = selectedStrokes.map((s) => ({ type: 'set_stroke_style', sheet: sheet.id, stroke: s.id, tool: s.tool, color: change.color ?? s.color, width: change.width ?? s.width, opacity: change.opacity ?? s.opacity }))
+    const commands: Command[] = selectedStrokes.map((s) => ({ type: 'set_stroke_style', sheet: sheet.id, stroke: s.id, tool: s.tool, color: change.color ?? s.color, width: change.width ?? s.width, opacity: change.opacity ?? s.opacity, nib: s.nib }))
     strokeQueue.current = strokeQueue.current.then(() => apply(() => api.execute({ type: 'batch', commands }, step)))
   }
-  const addStroke = (path: { origin: { x: number; y: number }; points: number[] }) => {
+  const addStroke = (path: { origin: { x: number; y: number }; points: number[]; nib?: NibShape | null }) => {
     const pen = currentPen(drawState)
     if (!sheet || !pen) return
     const sheetId = sheet.id
-    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, layer: sheet.layers.length ? (drawLayer?.id ?? null) : null, origin: path.origin, points: path.points, cut_ends: [false, false] }
+    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, layer: sheet.layers.length ? (drawLayer?.id ?? null) : null, origin: path.origin, points: path.points, cut_ends: [false, false], nib: path.nib !== undefined ? path.nib : pen.nib }
     setPendingStrokes((list) => [...list, stroke])
     strokeQueue.current = strokeQueue.current.then(async () => {
       const index = strokeCounts.current.get(sheetId) ?? 0
@@ -691,13 +692,13 @@ export default function App() {
    * A stroke written on a topic becomes part of its handwriting, relative to
    * its centre, so it moves with the topic. One undo step per stroke.
    */
-  const addInk = (node: string, path: { origin: { x: number; y: number }; points: number[] }) => {
+  const addInk = (node: string, path: { origin: { x: number; y: number }; points: number[]; nib?: NibShape | null }) => {
     const pen = currentPen(drawState)
     const n = sheet?.nodes[node]
     if (!sheet || !pen || !n) return
     const sheetId = sheet.id
     const r2 = (v: number) => Math.round(v * 100) / 100
-    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, layer: null, origin: { x: r2(path.origin.x - n.position.x), y: r2(path.origin.y - n.position.y) }, points: path.points, cut_ends: [false, false] }
+    const stroke: Stroke = { id: newId(), tool: pen.tool, color: pen.color, width: pen.width, opacity: pen.opacity, layer: null, origin: { x: r2(path.origin.x - n.position.x), y: r2(path.origin.y - n.position.y) }, points: path.points, cut_ends: [false, false], nib: path.nib !== undefined ? path.nib : pen.nib }
     setPendingInk((list) => [...list, { node, stroke }])
     strokeQueue.current = strokeQueue.current.then(async () => {
       // The topic as it is now: an earlier stroke may just have been added.

@@ -1052,5 +1052,13 @@
   "board.textLong": "Textfeld anlegen",
   "board.shapeLong": "Form aufziehen",
   "board.frameLong": "Rahmen aufziehen",
-  "board.connectLong": "Verbindung ziehen"
+  "board.connectLong": "Verbindung ziehen",
+  "draw.nib": "Spitze",
+  "draw.nib.round": "Rund",
+  "draw.nib.flat": "Feder",
+  "draw.nib.flatHint": "Flache oder ovale Spitze: Der Strich wird je nach Richtung breit oder fein, wie bei einer Bandzugfeder oder einem Keilmarker.",
+  "draw.nib.angle": "Winkel der Spitze",
+  "draw.nib.roundness": "Rundheit der Spitze (klein = flache Kante)",
+  "draw.nib.follows": "dreht mit dem Stift",
+  "draw.nib.followsHint": "Die Spitze folgt der Drehung des Stifts, wo das Gerät sie meldet (Apple Pencil, Windows-Stift). Sonst gilt der eingestellte Winkel."
 }

@@ -22,6 +22,7 @@ fn stroke(pts: &[(f64, f64)]) -> Stroke {
         origin: Point::new(ox, oy),
         points: flat,
         cut_ends: [false, false],
+        nib: None,
     }
 }
 
