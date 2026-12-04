@@ -1060,5 +1060,9 @@
   "draw.nib.angle": "Angle of the tip",
   "draw.nib.roundness": "Roundness of the tip (small = flat edge)",
   "draw.nib.follows": "turns with the pen",
-  "draw.nib.followsHint": "The tip follows the pen's rotation where the device reports it (Apple Pencil, Windows pen). Otherwise the set angle applies."
+  "draw.nib.followsHint": "The tip follows the pen's rotation where the device reports it (Apple Pencil, Windows pen). Otherwise the set angle applies.",
+  "etvx.sheetLong": "Sheet from template: process template SIPOC-R / ETVX",
+  "etvx.stepLong": "Insert ETVX process step (SIPOC-R with entry and exit gate)",
+  "etvx.next": "Next process step (chained, exit → entry)",
+  "etvx.here": "Insert ETVX process step here"
 }

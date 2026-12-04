@@ -144,6 +144,15 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Einzelbuchstaben als Werkzeugkürzel würden mit „direktes Tippen bearbeitet“ kollidieren | 5 Fehlervermeidung | 2 | bewusst: keine Einzelbuchstaben, dafür ⌘K-Einträge |
 | Themen und Formen lassen sich nicht drehen | 7 Flexibilität | 2 | offen |
 
+## Prozess-Template SIPOC-R / ETVX (04.12.2026)
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Lange Zellen wurden mit „…“ abgeschnitten – für Prüfkriterien unbrauchbar | 1 Sichtbarkeit | 3 | behoben: Zellen brechen um |
+| Tabellen eines Schritts standen versetzt, Pfeile als gestrichelte Schleifen | 8 Ästhetik | 2 | behoben: gemeinsame Mittelachse, gerade Pfeile, Übergabe rechtwinklig |
+| Die Regel Exit A ≥ Entry B ist abstrakt | 2 Übereinstimmung, 10 Hilfe | 2 | entschärft: Spalte „Deckt Entry“, Hinweis nennt die fehlenden Kriterien, Beispiel zeigt den vollständigen Fall |
+| Tabellenhöhen werden im Kern geschätzt; große Abstände möglich | 8 Ästhetik | 1 | offen |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

@@ -1060,5 +1060,9 @@
   "draw.nib.angle": "Winkel der Spitze",
   "draw.nib.roundness": "Rundheit der Spitze (klein = flache Kante)",
   "draw.nib.follows": "dreht mit dem Stift",
-  "draw.nib.followsHint": "Die Spitze folgt der Drehung des Stifts, wo das Gerät sie meldet (Apple Pencil, Windows-Stift). Sonst gilt der eingestellte Winkel."
+  "draw.nib.followsHint": "Die Spitze folgt der Drehung des Stifts, wo das Gerät sie meldet (Apple Pencil, Windows-Stift). Sonst gilt der eingestellte Winkel.",
+  "etvx.sheetLong": "Blatt aus Vorlage: Prozess-Template SIPOC-R / ETVX",
+  "etvx.stepLong": "ETVX-Prozessschritt einfügen (SIPOC-R mit Entry- und Exit-Gate)",
+  "etvx.next": "Nächster Prozessschritt (verkettet, Exit → Entry)",
+  "etvx.here": "ETVX-Prozessschritt hier einfügen"
 }

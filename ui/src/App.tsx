@@ -800,7 +800,9 @@ export default function App() {
 
   // Rule hints on diagram sheets.
   const [problems, setProblems] = useState<Problem[]>([])
-  const diagramSheet = sheet && sheet.kind !== 'mindmap' ? sheet.id : null
+  // Also on mind maps that hold SIPOC-R / ETVX steps (their interface check).
+  const hasEtvx = !!sheet && Object.values(sheet.nodes).some((n) => n.kind?.startsWith('etvx.'))
+  const diagramSheet = sheet && (sheet.kind !== 'mindmap' || hasEtvx) ? sheet.id : null
   useEffect(() => {
     let cancelled = false
     const load = diagramSheet && scene ? api.problems(diagramSheet, nodeSizes(scene)) : Promise.resolve([])
@@ -1456,6 +1458,39 @@ export default function App() {
       setSheetId(id)
       setSelection(EMPTY_SELECTION)
     }
+  }
+
+  /** A sheet made from a template (SIPOC-R / ETVX), right after the current one. */
+  const addTemplateSheet = async (kind: 'sipoc_etvx') => {
+    if (!doc || !sheet) return
+    const before = doc.document.sheets.length
+    const next = await apply(() => api.call<DocState>('add_template_sheet', { sheet: sheet.id, kind, locale: language ?? (navigator.language || 'de') }))
+    if (!next || next.document.sheets.length !== before + 1) return
+    const made = next.document.sheets[next.document.sheets.findIndex((s) => s.id === sheet.id) + 1]
+    if (!made) return
+    setFitPending(true)
+    setSheetId(made.id)
+    setSelection(EMPTY_SELECTION)
+  }
+  /**
+   * A SIPOC-R / ETVX process step (five tables in a frame). With `after` (a
+   * topic of a step) it goes right of that step and is joined exit → entry.
+   */
+  const insertEtvxStep = async (at?: Vec, after?: string) => {
+    if (!sheet || !scene) return
+    let position = at
+    if (!position && after) {
+      // Right of the predecessor's frame, at the same height.
+      const frame = Object.values(sheet.frames).find((f) => f.members.includes(after))
+      const rects = (frame?.members ?? [after]).map((id) => scene.nodes.get(id)).filter((n) => !!n).map((n) => nodeRect(n!))
+      if (rects.length) position = { x: Math.max(...rects.map((r) => r.x + r.w)) + 260, y: Math.min(...rects.map((r) => r.y)) }
+    }
+    if (!position) {
+      const view = visibleWorld(viewport)
+      position = { x: Math.round(view.x + 80), y: Math.round(view.y + 80) }
+    }
+    const next = await apply(() => api.call<DocState>('insert_etvx_step', { sheet: sheet.id, position, after: after ?? null, locale: language ?? (navigator.language || 'de') }))
+    if (next && after) setViewport((vp) => ({ ...vp, cx: position!.x + vp.width / 2 / vp.zoom - 60 / vp.zoom, cy: position!.y + vp.height / 2 / vp.zoom - 60 / vp.zoom }))
   }
 
   /**
@@ -2249,6 +2284,7 @@ export default function App() {
             } },
           ]
         : []),
+      ...(n?.kind?.startsWith('etvx.') ? [{ label: t('etvx.next'), run: () => void insertEtvxStep(undefined, node) }] : []),
       { label: t('menu.attach'), icon: 'paperclip', run: () => openDetails(node, 'attach') },
       ...(n?.size && !n.kind ? [{ label: t('menu.autoSize'), run: () => void exec({ type: 'set_node_size', sheet: sheet!.id, node, size: null }) }] : []),
       { label: t('menu.addLink'), icon: 'link', run: () => openDetails(node, 'links') },
@@ -2299,6 +2335,7 @@ export default function App() {
     { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
     { label: t('table.insertHere'), run: () => insertTable(world) },
     { label: t('page.insertLong'), run: () => void insertPage('ruled', world) },
+    { label: t('etvx.here'), run: () => void insertEtvxStep(world) },
     ...(sheet?.kind === 'mindmap' ? [{ label: t('menu.elements'), run: () => elementsOpenOn !== sheet.id && toggleElements() }] : []),
     { label: t('menu.attachHere'), run: () => {
       const input = document.createElement('input')
@@ -2799,6 +2836,8 @@ export default function App() {
     { id: 'sheet-prev', label: t('sheet.previous'), shortcut: '⇧⌘[', keywords: 'blatt wechseln sheet tab', disabled: doc.document.sheets.length < 2, run: () => stepSheet(-1) },
     ...doc.document.sheets.filter((x) => x.id !== sheet.id).map((x) => ({ id: `sheet-go-${x.id}`, label: `${t('sheet.goTo')}: ${x.name}`, keywords: 'blatt wechseln sheet', run: () => showSheet(x.id) })),
     { id: 'sheet-bpmn', label: t('sheet.addBpmn'), keywords: 'bpmn prozess process diagramm', run: () => addSheet('bpmn') },
+    { id: 'etvx-sheet', label: t('etvx.sheetLong'), keywords: 'etvx sipoc sipoc-r prozess process template vorlage schnittstelle interface entry exit gate qualität iso 9001 blatt sheet', run: () => void addTemplateSheet('sipoc_etvx') },
+    { id: 'etvx-step', label: t('etvx.stepLong'), keywords: 'etvx sipoc prozessschritt process step template form entry exit gate einfügen insert', run: () => void insertEtvxStep() },
     { id: 'sheet-archimate', label: t('sheet.addArchimate'), keywords: 'archimate architektur architecture diagramm', run: () => addSheet('archimate') },
     {
       id: 'unpin-all',
@@ -3687,6 +3726,9 @@ export default function App() {
         </button>
         <button className="sheet-tab add" title={t('sheet.addArchimate')} onClick={() => addSheet('archimate')}>
           + ArchiMate
+        </button>
+        <button className="sheet-tab add" title={t('etvx.sheetLong')} onClick={() => void addTemplateSheet('sipoc_etvx')}>
+          + ETVX
         </button>
         {mcp?.enabled && (
           <button

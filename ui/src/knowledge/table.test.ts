@@ -45,7 +45,20 @@ describe('laying out a table', () => {
   it('shortens very long cells instead of growing without limit', () => {
     const l = layoutTable({ header: false, rows: [['wort '.repeat(200)]] }, FALLBACK_STYLE, measure)
     expect(l.columns[0]).toBeLessThanOrEqual(240)
-    expect(l.rows[0][0].endsWith('…')).toBe(true)
+    // Wrapped, but at most twelve lines; the last one ends in an ellipsis.
+    expect(l.rows[0][0].length).toBe(12)
+    expect(l.rows[0][0][11].endsWith('…')).toBe(true)
+  })
+
+  it('wraps a long cell onto lines and makes its row taller', () => {
+    const text = 'Auftrag ist vollständig, Kundennummer und Lieferadresse sind im ERP vorhanden'
+    const l = layoutTable({ header: false, rows: [['kurz', text], ['a', 'b']] }, FALLBACK_STYLE, measure)
+    const lines = l.rows[0][1]
+    expect(lines.length).toBeGreaterThan(1)
+    expect(lines.join(' ')).toBe(text)
+    expect(l.heights[0]).toBeGreaterThan(l.heights[1])
+    expect(l.tops[1]).toBe(l.heights[0])
+    expect(l.h).toBe(l.heights[0] + l.heights[1])
   })
 })
 

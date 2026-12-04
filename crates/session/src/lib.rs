@@ -835,6 +835,27 @@ pub fn now_utc() -> String {
     )
 }
 
+/// A SIPOC-R / ETVX step placed by the UI; with `after` (a topic of an
+/// existing step) it is chained to that step's exit gate.
+#[derive(Deserialize)]
+struct EtvxParams {
+    sheet: SheetId,
+    position: Point,
+    #[serde(default)]
+    after: Option<NodeId>,
+    #[serde(default)]
+    locale: String,
+}
+
+/// A sheet made from a template, put right after `sheet`.
+#[derive(Deserialize)]
+struct TemplateSheetParams {
+    sheet: SheetId,
+    kind: String,
+    #[serde(default)]
+    locale: String,
+}
+
 /// A page to write on, placed by the UI.
 #[derive(Deserialize)]
 struct PageParams {
@@ -1489,6 +1510,138 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                 .editor
                 .execute(Command::RestoreDocument {
                     document: Box::new(document),
+                })
+                .map_err(|e| ApiError::new("command_rejected", e))?;
+        }
+        "insert_etvx_step" => {
+            use mindmap_notation::etvx;
+            let p: EtvxParams = params(p)?;
+            let de = !p.locale.starts_with("en");
+            let sheet = session
+                .document()
+                .sheet(p.sheet)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+            let cell = |n: &mindmap_core::Node, r: usize, c: usize| {
+                n.table
+                    .as_ref()
+                    .and_then(|t| t.rows.get(r))
+                    .and_then(|row| row.get(c))
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            // The next free number: P-01, P-02, …
+            let used = sheet
+                .nodes
+                .values()
+                .filter(|n| n.kind.as_deref() == Some(etvx::HEADER))
+                .filter_map(|n| {
+                    cell(n, 1, 1)
+                        .trim()
+                        .trim_start_matches(|c: char| !c.is_ascii_digit())
+                        .parse::<u32>()
+                        .ok()
+                })
+                .max()
+                .unwrap_or(0);
+            let mut step = etvx::blank(&format!("P-{:02}", used + 1), de);
+            // Chained: the predecessor's step, its header and its exit gate.
+            let before = p
+                .after
+                .and_then(|a| sheet.frames.values().find(|f| f.members.contains(&a)));
+            let member = |kind: &str| {
+                before.and_then(|f| {
+                    f.members
+                        .iter()
+                        .find(|m| sheet.nodes.get(m).and_then(|n| n.kind.as_deref()) == Some(kind))
+                        .copied()
+                })
+            };
+            let (head, exit) = (member(etvx::HEADER), member(etvx::EXIT));
+            if let (Some(h), Some(x)) = (head, exit) {
+                let (h, x) = (&sheet.nodes[&h], &sheet.nodes[&x]);
+                step.supplier = format!("{} {}", cell(h, 1, 1), cell(h, 2, 1))
+                    .trim()
+                    .to_string();
+                // Its outputs are this step's inputs, from the same supplier.
+                let outputs: Vec<(String, String)> = x
+                    .table
+                    .as_ref()
+                    .map(|t| {
+                        t.rows
+                            .iter()
+                            .skip(1)
+                            .map(|r| {
+                                (
+                                    r.get(1).cloned().unwrap_or_default(),
+                                    r.get(3).cloned().unwrap_or_default(),
+                                )
+                            })
+                            .filter(|(o, _)| !o.trim().is_empty())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for (row, (output, format)) in step.entry.iter_mut().zip(outputs) {
+                    row[1] = output;
+                    row[2] = step.supplier.clone();
+                    row[3] = format;
+                }
+            }
+            let (nodes, edges, frame, _) = etvx::step_nodes(&step, p.position, de);
+            let entry = nodes[1].id;
+            let mut commands: Vec<Command> = Vec::new();
+            let roots = sheet.roots.len();
+            for (k, n) in nodes.into_iter().enumerate() {
+                commands.push(Command::InsertSubtree {
+                    sheet: p.sheet,
+                    index: roots + k,
+                    nodes: vec![n],
+                    edges: Vec::new(),
+                });
+            }
+            for e in edges {
+                commands.push(Command::AddEdge {
+                    sheet: p.sheet,
+                    edge: e,
+                });
+            }
+            commands.push(Command::AddFrame {
+                sheet: p.sheet,
+                frame,
+            });
+            if let Some(x) = exit {
+                commands.push(Command::AddEdge {
+                    sheet: p.sheet,
+                    edge: etvx::handover_edge(x, entry, de),
+                });
+            }
+            session
+                .editor
+                .execute(Command::Batch { commands })
+                .map_err(|e| ApiError::new("command_rejected", e))?;
+        }
+        "add_template_sheet" => {
+            let p: TemplateSheetParams = params(p)?;
+            let de = !p.locale.starts_with("en");
+            let index = session
+                .document()
+                .sheet_index(p.sheet)
+                .ok_or_else(|| ApiError::new("bad_request", "unknown sheet"))?;
+            let made = match p.kind.as_str() {
+                "sipoc_etvx" => templates::etvx_sheet(
+                    if de {
+                        "Prozess-Template"
+                    } else {
+                        "Process template"
+                    },
+                    de,
+                ),
+                _ => return Err(ApiError::new("bad_request", "unknown sheet template")),
+            };
+            session
+                .editor
+                .execute(Command::AddSheet {
+                    sheet: made,
+                    index: index + 1,
                 })
                 .map_err(|e| ApiError::new("command_rejected", e))?;
         }

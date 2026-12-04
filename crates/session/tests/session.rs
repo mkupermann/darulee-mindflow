@@ -145,7 +145,7 @@ fn catalog_and_templates_through_the_json_entry_point() {
     let cat = mindmap_session::dispatch(&mut s, "catalog", json!(null)).unwrap();
     assert!(cat["styles"]["themes"].as_array().unwrap().len() >= 8);
     assert_eq!(cat["styles"]["templates"].as_array().unwrap().len(), 39);
-    assert_eq!(cat["document_templates"].as_array().unwrap().len(), 7);
+    assert_eq!(cat["document_templates"].as_array().unwrap().len(), 8);
 
     let st = mindmap_session::dispatch(
         &mut s,
@@ -668,4 +668,71 @@ fn pages_and_handwritten_notes() {
     ));
     let st = dispatch(&mut s, "undo", json!(null)).unwrap();
     assert_eq!(st.document, before);
+}
+
+/// An ETVX step is inserted as one undo step; a chained step takes the
+/// predecessor's outputs as its inputs and is joined exit → entry.
+#[test]
+fn etvx_steps_are_inserted_and_chained() {
+    let mut s = session();
+    let sheet = s.state().document.sheets[0].id;
+    let st = dispatch(
+        &mut s,
+        "insert_etvx_step",
+        json!({ "sheet": sheet, "position": Point::new(0.0, 400.0), "locale": "de" }),
+    )
+    .unwrap();
+    let sh = &st.document.sheets[0];
+    assert_eq!(sh.frames.len(), 1);
+    let kind = |n: &mindmap_core::Node| n.kind.clone().unwrap_or_default();
+    let exit = sh
+        .nodes
+        .values()
+        .find(|n| kind(n) == "etvx.exit")
+        .unwrap()
+        .id;
+    // Fill an output of the first step, then chain the second one.
+    let mut table = sh.nodes[&exit].table.clone().unwrap();
+    table.rows[1][1] = "Freigegebener Auftrag".into();
+    dispatch(
+        &mut s,
+        "execute",
+        json!({ "command": { "type": "set_table", "sheet": sheet, "node": exit, "table": table } }),
+    )
+    .unwrap();
+    let before = s.state().document;
+    let st = dispatch(&mut s, "insert_etvx_step", json!({ "sheet": sheet, "position": Point::new(2200.0, 400.0), "after": exit, "locale": "de" })).unwrap();
+    let sh = &st.document.sheets[0];
+    assert_eq!(sh.frames.len(), 2);
+    let headers: Vec<String> = sh
+        .nodes
+        .values()
+        .filter(|n| kind(n) == "etvx.header")
+        .map(|n| n.table.as_ref().unwrap().rows[1][1].clone())
+        .collect();
+    assert!(
+        headers.contains(&"P-01".to_string()) && headers.contains(&"P-02".to_string()),
+        "{headers:?}"
+    );
+    let handover = sh
+        .edges
+        .values()
+        .find(|e| e.source == exit)
+        .expect("joined");
+    let entry = &sh.nodes[&handover.target];
+    assert_eq!(kind(entry), "etvx.entry");
+    assert_eq!(
+        entry.table.as_ref().unwrap().rows[1][1],
+        "Freigegebener Auftrag"
+    );
+    let st = dispatch(&mut s, "undo", json!(null)).unwrap();
+    assert_eq!(st.document, before);
+    // A template sheet goes right after the current one.
+    let st = dispatch(
+        &mut s,
+        "add_template_sheet",
+        json!({ "sheet": sheet, "kind": "sipoc_etvx", "locale": "de" }),
+    )
+    .unwrap();
+    assert_eq!(st.document.sheets[1].name, "Prozess-Template");
 }

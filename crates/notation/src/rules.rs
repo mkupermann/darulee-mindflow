@@ -190,5 +190,6 @@ pub fn check(sheet: &Sheet, sizes: &Sizes) -> Vec<Problem> {
             _ => {}
         }
     }
+    crate::etvx::check(sheet, &mut out);
     out
 }

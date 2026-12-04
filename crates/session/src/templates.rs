@@ -15,7 +15,7 @@ pub struct DocumentTemplateInfo {
     pub name_en: String,
 }
 
-pub const KINDS: [(&str, &str, &str); 7] = [
+pub const KINDS: [(&str, &str, &str); 8] = [
     ("blank", "Leere Mindmap", "Blank mind map"),
     ("brainstorming", "Brainstorming", "Brainstorming"),
     ("project_plan", "Projektplan", "Project plan"),
@@ -26,6 +26,11 @@ pub const KINDS: [(&str, &str, &str); 7] = [
         "archimate_layers",
         "ArchiMate-Schichtensicht",
         "ArchiMate layered view",
+    ),
+    (
+        "sipoc_etvx",
+        "Prozess-Template SIPOC-R / ETVX",
+        "Process template SIPOC-R / ETVX",
     ),
 ];
 
@@ -346,6 +351,131 @@ fn archimate_layers(name: &str, de: bool) -> Sheet {
 }
 
 /// A new document of the given kind with texts in German (`de`) or English.
+/// A sheet with the SIPOC-R / ETVX process template: the context to fill
+/// in, an empty step, and below it a filled example of two chained steps
+/// whose interface is complete (Exit A ≥ Entry B).
+pub fn etvx_sheet(name: &str, de: bool) -> Sheet {
+    use mindmap_core::{LayoutKind, Table};
+    use mindmap_notation::etvx;
+    let mut sheet = Sheet::new(SheetId::new(), name, SheetKind::Mindmap);
+    sheet.layout = LayoutKind::Free;
+    let t = |d: &str, e: &str| if de { d.to_string() } else { e.to_string() };
+    let put = |sheet: &mut Sheet, mut n: Node| {
+        let id = n.id;
+        n.parent = None;
+        sheet.roots.push(id);
+        sheet.nodes.insert(id, n);
+        id
+    };
+    // How to use it, and the context of the process.
+    let mut intro = Node::new(
+        NodeId::new(),
+        None,
+        t(
+            "Prozess-Template SIPOC-R / ETVX\nJeder Schritt prüft seinen Input am Entry-Gate und seinen Output am Exit-Gate. Regel: Exit A ≥ Entry B – jedes Entry-Kriterium des Nachfolgers steht in „Deckt Entry“ eines Exit-Kriteriums. Lücken, fehlende Prüfmethoden, fehlende Maßnahmen und vage Begriffe zeigt die App als Hinweis (⚠). Neuer Schritt: ⌘K „ETVX-Prozessschritt“, verketteter Schritt: Rechtsklick auf ein Exit-Gate.",
+            "Process template SIPOC-R / ETVX\nEvery step checks its input at the entry gate and its output at the exit gate. Rule: Exit A ≥ Entry B – every entry criterion of the successor is named in “covers entry” of an exit criterion. Gaps, missing check methods, missing measures and vague words show as hints (⚠). New step: ⌘K “ETVX process step”, chained step: right-click an exit gate.",
+        ),
+        Point::new(450.0, -330.0),
+    );
+    intro.style = Style {
+        shape: Some(mindmap_core::ShapeKind::Plain),
+        font_size: Some(15.0),
+        max_text_width: Some(900.0),
+        ..Style::default()
+    };
+    put(&mut sheet, intro);
+    let mut context = Node::new(
+        NodeId::new(),
+        None,
+        t("Kontext (bitte anpassen)", "Context (please adapt)"),
+        Point::new(1500.0, -330.0),
+    );
+    context.table = Some(Table {
+        header: true,
+        rows: vec![
+            vec![t("Feld", "Field"), t("Wert", "Value")],
+            vec![
+                t("Branche / Bereich", "Industry / area"),
+                t(
+                    "[z. B. Produktion, Verwaltung]",
+                    "[e.g. production, administration]",
+                ),
+            ],
+            vec![
+                t("Prozesskette", "Process chain"),
+                t(
+                    "[z. B. Auftragsabwicklung von Bestellung bis Rechnung]",
+                    "[e.g. order handling from order to invoice]",
+                ),
+            ],
+            vec![
+                t("Zielgruppe", "Users"),
+                t(
+                    "[z. B. Fachabteilungen, Auditoren]",
+                    "[e.g. departments, auditors]",
+                ),
+            ],
+            vec![
+                t("Ausgabeformat", "Output format"),
+                t(
+                    "[z. B. Confluence, Excel, PDF]",
+                    "[e.g. Confluence, Excel, PDF]",
+                ),
+            ],
+            vec![
+                t("Detailgrad", "Level of detail"),
+                t(
+                    "[schlank / auditfähig nach ISO 9001]",
+                    "[lean / auditable to ISO 9001]",
+                ),
+            ],
+        ],
+    });
+    put(&mut sheet, context);
+    // The empty step.
+    let (nodes, edges, frame, height) =
+        etvx::step_nodes(&etvx::blank("P-01", de), Point::new(0.0, -200.0), de);
+    for n in nodes {
+        put(&mut sheet, n);
+    }
+    for e in edges {
+        sheet.edges.insert(e.id, e);
+    }
+    sheet.frames.insert(frame.id, frame);
+    // The filled example below.
+    let top = -200.0 + height + 160.0;
+    let mut title = Node::new(
+        NodeId::new(),
+        None,
+        t(
+            "Beispiel: Auftragsabwicklung – P-02 übergibt an P-03, die Schnittstelle ist vollständig",
+            "Example: order handling – P-02 hands over to P-03, the interface is complete",
+        ),
+        Point::new(700.0, top),
+    );
+    title.style = Style {
+        shape: Some(mindmap_core::ShapeKind::Plain),
+        font_size: Some(22.0),
+        font_weight: Some(650),
+        max_text_width: Some(1400.0),
+        ..Style::default()
+    };
+    put(&mut sheet, title);
+    let (p2, p3) = etvx::example(de);
+    let (n2, e2, f2, _) = etvx::step_nodes(&p2, Point::new(0.0, top + 60.0), de);
+    let (n3, e3, f3, _) = etvx::step_nodes(&p3, Point::new(2100.0, top + 60.0), de);
+    let handover = etvx::handover_edge(n2[3].id, n3[1].id, de);
+    for n in n2.into_iter().chain(n3) {
+        put(&mut sheet, n);
+    }
+    for e in e2.into_iter().chain(e3).chain([handover]) {
+        sheet.edges.insert(e.id, e);
+    }
+    sheet.frames.insert(f2.id, f2);
+    sheet.frames.insert(f3.id, f3);
+    sheet
+}
+
 pub fn build(
     kind: &str,
     title: &str,
@@ -358,6 +488,14 @@ pub fn build(
         "bpmn_process" => Some(bpmn_process(if de { "Prozess" } else { "Process" }, de)),
         "archimate_layers" => Some(archimate_layers(
             if de { "Schichtensicht" } else { "Layered view" },
+            de,
+        )),
+        "sipoc_etvx" => Some(etvx_sheet(
+            if de {
+                "Prozess-Template"
+            } else {
+                "Process template"
+            },
             de,
         )),
         _ => None,
@@ -474,6 +612,23 @@ pub fn build(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_etvx_template_has_steps_an_example_and_no_hints() {
+        for de in [true, false] {
+            let doc = build("sipoc_etvx", "T", "B", "R", de).unwrap();
+            let sheet = &doc.sheets[0];
+            let headers = sheet
+                .nodes
+                .values()
+                .filter(|n| n.kind.as_deref() == Some(mindmap_notation::etvx::HEADER))
+                .count();
+            assert_eq!(headers, 3, "blank step and two example steps");
+            assert_eq!(sheet.frames.len(), 3);
+            let problems = mindmap_notation::check(sheet, &Default::default());
+            assert!(problems.is_empty(), "{problems:?}");
+        }
+    }
 
     #[test]
     fn every_template_builds_a_valid_document() {

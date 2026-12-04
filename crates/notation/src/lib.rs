@@ -6,6 +6,7 @@ pub mod archimate_xml;
 pub mod bpmn_xml;
 mod catalog;
 pub mod convert;
+pub mod etvx;
 mod rules;
 pub mod sketch;
 

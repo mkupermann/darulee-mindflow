@@ -199,13 +199,20 @@ export interface TableLayout {
   w: number
   h: number
   fontSize: number
-  /** Cell texts, shortened with an ellipsis where a column would get too wide. */
-  rows: string[][]
+  /** Cell texts as lines: wrapped at the column's width, at most TABLE_MAX_LINES per cell. */
+  rows: string[][][]
+  /** Top and height of each row; rows grow with the longest cell. */
+  tops: number[]
+  heights: number[]
+  /** Distance between the lines of a wrapped cell. */
+  lineH: number
 }
 
 const TABLE_CELL_PAD = 8
 const TABLE_MAX_COLUMN = 240
 const TABLE_MIN_COLUMN = 36
+/** Most lines one table cell shows. */
+const TABLE_MAX_LINES = 12
 
 /** Columns as wide as their longest cell (up to a limit); cells are single lines. */
 export function layoutTable(table: NonNullable<Node['table']>, style: Full, measure: MeasureFn): TableLayout {
@@ -213,19 +220,54 @@ export function layoutTable(table: NonNullable<Node['table']>, style: Full, meas
   const font = (bold: boolean) => cssFont(style.font_family, fontSize, bold ? 650 : 400, false)
   const count = table.rows[0]?.length ?? 0
   const room = TABLE_MAX_COLUMN - 2 * TABLE_CELL_PAD
-  const fit = (text: string, bold: boolean) => {
-    const line = text.replace(/\s*\n\s*/g, ' ')
-    if (measure(line, font(bold)) <= room) return line
-    let cut = line
-    while (cut.length > 1 && measure(`${cut}…`, font(bold)) > room) cut = cut.slice(0, -1)
-    return `${cut.trimEnd()}…`
+  /** A cell's text as lines no wider than the room: words wrap, a word too long for a line is cut, too many lines end in an ellipsis. */
+  const wrap = (text: string, bold: boolean): string[] => {
+    const f = font(bold)
+    const lines: string[] = []
+    for (const para of text.split(/\n/)) {
+      let line = ''
+      for (const word of para.split(/\s+/).filter(Boolean)) {
+        const next = line ? `${line} ${word}` : word
+        if (measure(next, f) <= room) {
+          line = next
+          continue
+        }
+        if (line) lines.push(line)
+        let w = word
+        while (measure(w, f) > room && w.length > 1) {
+          let k = w.length - 1
+          while (k > 1 && measure(w.slice(0, k), f) > room) k--
+          lines.push(w.slice(0, k))
+          w = w.slice(k)
+        }
+        line = w
+      }
+      lines.push(line)
+    }
+    while (lines.length > 1 && lines[lines.length - 1] === '') lines.pop()
+    if (lines.length > TABLE_MAX_LINES) {
+      const kept = lines.slice(0, TABLE_MAX_LINES)
+      let last = kept[TABLE_MAX_LINES - 1]
+      while (last.length > 1 && measure(`${last}…`, f) > room) last = last.slice(0, -1)
+      kept[TABLE_MAX_LINES - 1] = `${last.trimEnd()}…`
+      return kept
+    }
+    return lines
   }
-  const rows = table.rows.map((r, i) => r.map((c) => fit(c, table.header && i === 0)))
+  const rows = table.rows.map((r, i) => r.map((c) => wrap(c, table.header && i === 0)))
   const columns = Array.from({ length: count }, (_, c) =>
-    Math.ceil(Math.max(TABLE_MIN_COLUMN, ...rows.map((r, i) => measure(r[c] ?? '', font(table.header && i === 0)) + 2 * TABLE_CELL_PAD))),
+    Math.ceil(Math.max(TABLE_MIN_COLUMN, ...rows.map((r, i) => Math.max(0, ...(r[c] ?? ['']).map((l) => measure(l, font(table.header && i === 0)))) + 2 * TABLE_CELL_PAD))),
   )
   const rowH = Math.ceil(fontSize * 1.9)
-  return { header: table.header, columns, rowH, w: columns.reduce((a, b) => a + b, 0), h: rowH * table.rows.length, fontSize, rows }
+  const lineH = Math.round(fontSize * 1.3 * 10) / 10
+  const heights = rows.map((r) => Math.max(rowH, Math.ceil(Math.max(1, ...r.map((cell) => cell.length)) * lineH + (rowH - lineH))))
+  const tops: number[] = []
+  let y = 0
+  for (const h of heights) {
+    tops.push(y)
+    y += h
+  }
+  return { header: table.header, columns, rowH, w: columns.reduce((a, b) => a + b, 0), h: y, fontSize, rows, tops, heights, lineH }
 }
 
 export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { done: number; total: number } | null = null) {

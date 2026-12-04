@@ -204,6 +204,12 @@
 - Geprüft: Rust (Spitze gespeichert, geprüft, ältere Dateien ohne Feld), Vitest (Federprinzip mit Gegenprobe: runde Spitze gleich breit), Browser WebKit und Chromium (5 Prüfungen), Ansicht aller Werkzeuge.
 - **Nicht erreicht:** Procreate-Niveau im strengen Sinn. Procreate stempelt gerasterte Pinselspitzen mit Papier- und Spitzentextur auf der GPU; hier sind Striche Vektorkonturen (damit Zoom, Export und Dateigröße stimmen). Körnung und Borsten sind angenähert. „Dreht mit dem Stift“ nimmt die Drehung zu Beginn des Strichs, nicht fortlaufend. Mit echtem Stift nicht geprüft.
 
+### Prozess-Template SIPOC-R / ETVX (2026-12-04)
+- Blattvorlage (Reiterleiste „+ ETVX“, ⌘K, auch als Dokumentvorlage) mit Kontext, leerem Schritt und ausgefülltem Beispiel P-02 → P-03; Baustein „ETVX-Prozessschritt“ (⌘K, Rechtsklick auf die Fläche), verketteter Schritt per Rechtsklick (Exit → Entry, Outputs werden Inputs).
+- Prüfhinweise: Schnittstellenlücke (Exit A ≥ Entry B über „Deckt Entry“), fehlende Prüfmethode, fehlende Maßnahme, vage Begriffe; auch auf Mindmap-Blättern mit ETVX-Schritten.
+- Tabellenzellen brechen um (höchstens 12 Zeilen), Zeilen wachsen mit.
+- Geprüft: Rust (Aufbau, Beispiel ohne Hinweis, je eine Gegenprobe pro Regel, Vorlage beider Sprachen, Sitzung mit Rückgängig), Vitest (Umbruch), Browser WebKit und Chromium (6 Prüfungen, keine Überlappung der 16 Tabellen), Ansicht bei 61 %.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).
