@@ -1,5 +1,6 @@
 import de from './de.json'
 import en from './en.json'
+import { shortcutLabel } from '../shortcutLabel'
 
 export type Locale = 'de' | 'en'
 export type MessageKey = keyof typeof en
@@ -29,4 +30,4 @@ export function storedLanguage(): Locale | null {
 export const locale: Locale = typeof navigator === 'undefined' ? 'en' : (storedLanguage() ?? detectLocale())
 
 /** Translates in the detected UI language. Dynamic keys must exist in en.json. */
-export const t = (key: MessageKey | string): string => translate(locale, key as MessageKey) ?? key
+export const t = (key: MessageKey | string): string => shortcutLabel(translate(locale, key as MessageKey) ?? key)

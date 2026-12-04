@@ -102,9 +102,10 @@ import type { Sheet } from './generated/Sheet'
 import { createStore, useStore } from './store'
 import { copyBranches, outlineToClip, parseOutline, pasteBranches, type Clip } from './clipboard'
 import { LANGUAGE_KEY, locale, storedLanguage, translate, type MessageKey } from './i18n'
+import { shortcutLabel } from './shortcutLabel'
 import { deleteSelection, indexAfter, moveNodes, previewAddNode, reparentOnly, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
 
-const t = (key: MessageKey) => translate(locale, key)
+const t = (key: MessageKey) => shortcutLabel(translate(locale, key))
 
 applyAppearance()
 
@@ -3742,7 +3743,7 @@ export default function App() {
         )}
         <button className="hint" onClick={() => setPaletteOpen(true)}>
           <span className="hint-text">{sheet.kind === 'mindmap' ? t('canvas.hint') : t('canvas.hintDiagram')} · </span>
-          <kbd>⌘K</kbd> {t('palette.title')}
+          <kbd>{shortcutLabel('⌘K')}</kbd> {t('palette.title')}
         </button>
         <button className="sheet-tab add help-button" title={t('help.open')} aria-label={t('help.open')} onClick={() => setHelpOpen(true)}>
           ?

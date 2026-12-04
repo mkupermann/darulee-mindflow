@@ -1,5 +1,6 @@
 import { useRef } from 'react'
 import { t } from './i18n'
+import { shortcutLabel } from './shortcutLabel'
 import { useDialogFocus } from './useDialogFocus'
 
 /** Shortcut groups: [message key of the action, keys]. */
@@ -95,7 +96,7 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
                     <div key={label}>
                       <dt>{t(label)}</dt>
                       <dd>
-                        <kbd>{keys.startsWith('help.') ? t(keys) : keys}</kbd>
+                        <kbd>{keys.startsWith('help.') ? t(keys) : shortcutLabel(keys)}</kbd>
                       </dd>
                     </div>
                   ))}

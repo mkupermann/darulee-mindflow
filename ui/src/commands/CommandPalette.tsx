@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../canvas/Icons'
 import type { IconName } from '../canvas/iconPaths'
 import { t } from '../i18n'
+import { shortcutLabel } from '../shortcutLabel'
 import { filterActions, type Action } from './palette'
 
 /** ⌘K: every action, found by typing. */
@@ -55,7 +56,7 @@ export function CommandPalette({ actions, onClose }: { actions: Action[]; onClos
           {shown.map((a, i) => (
             <li key={a.id} role="option" aria-selected={i === index} className={i === index ? 'on' : ''} onPointerEnter={() => setIndex(i)} onClick={() => run(a)}>
               <span>{a.label}</span>
-              {a.shortcut && <kbd>{a.shortcut}</kbd>}
+              {a.shortcut && <kbd>{shortcutLabel(a.shortcut)}</kbd>}
             </li>
           ))}
           {!shown.length && <li className="muted">{t('palette.none')}</li>}
@@ -126,7 +127,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
                 {x.icon && <Icon name={x.icon} size={15} />}
               </span>
               <span className="menu-label">{x.label}</span>
-              {x.shortcut && <kbd>{x.shortcut}</kbd>}
+              {x.shortcut && <kbd>{shortcutLabel(x.shortcut)}</kbd>}
             </button>
           )
           if (!item.children) return entry(item, i)

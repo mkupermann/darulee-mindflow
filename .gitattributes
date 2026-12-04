@@ -1,0 +1,12 @@
+# One kind of line ending in the repository, whatever the system:
+# generated files (ts-rs) are written with LF and must not show up as changed.
+* text=auto eol=lf
+
+*.png binary
+*.gif binary
+*.mp4 binary
+*.ttf binary
+*.ico binary
+*.icns binary
+*.mindmap binary
+*.wav binary

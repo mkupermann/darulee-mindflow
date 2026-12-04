@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { parseOutline } from './clipboard'
 import { t } from './i18n'
+import { shortcutLabel } from './shortcutLabel'
 import { useDialogFocus } from './useDialogFocus'
 
 interface Props {
@@ -77,7 +78,7 @@ export function QuickCapture({ target, onAdd, onClose }: Props) {
             {t('quick.cancel')}
           </button>
           <button className="mini primary" disabled={!count} onClick={add}>
-            {t('quick.add')} (⌘↵)
+            {t('quick.add')} ({shortcutLabel('⌘↵')})
           </button>
         </footer>
       </div>

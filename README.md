@@ -375,11 +375,7 @@ npm --prefix ui run tauri dev   # run the app
 
 Installers end up in `target/release/bundle/`.
 
-**Windows.** Build the MSI on its own, because the second Windows format (the NSIS `-setup.exe`) does not build yet:
-
-```sh
-./scripts/package.sh --bundles msi
-```
+**Windows.** The build produces an MSI. There is no `-setup.exe`: the apostrophe in the product name breaks Tauri's NSIS template, so that format is switched off in `src-tauri/tauri.windows.conf.json`.
 
 The result is `target/release/bundle/msi/D'arulee MindFlow_0.1.0_x64_en-US.msi` (about 11 MB, x64). It installs for all users of a machine into `C:\Program Files\D'arulee MindFlow` and needs administrator rights. For an unattended rollout:
 
@@ -451,7 +447,7 @@ The app is in active development. These are the gaps known today, taken from [do
 - **Tested mostly in browser engines.** The whole interface is checked automatically in Chromium against the real Rust core, the main workflows also in WebKit, the engine of the macOS app. In the packaged macOS app, file dialogs, export through the save dialog, media playback, drag and drop from Finder and recording have only partly been tried by hand.
 - **Pens and touch screens** have not been tested with real hardware. Pressure, tilt, pen rotation and palm rejection are verified by calculation and with simulated input; whether the macOS web view reports a graphics tablet's pressure is unknown. The pens are vector strokes: close to, but not the same as, a raster brush engine such as Procreate's.
 - **PowerPoint files** were checked with python-pptx and macOS Quick Look, not opened in PowerPoint, Keynote or Google Slides. Whether Obsidian shows the `.ink.svg` of a handwritten note was not tried.
-- **Windows is built, but barely tested.** On 4 December 2026 the MSI was built on Windows 11, installed unattended and the app started from the installed location. Only the start and the main window were checked. Saving, opening, export and recording are untested on Windows. The NSIS `-setup.exe` fails in `makensis`, so a plain `tauri build` ends with an error even though the MSI is finished, and the release workflow will likely fail on Windows at the same step. The interface shows `⌘` in shortcut hints on Windows where it should say Ctrl. The MSI is not signed and there is no ARM build.
+- **Windows is built and checked by automation, not by long use.** On 4 December 2026 the full check suite passed on Windows 11 and the built app was driven through its debugging port: pinch zoom (simulated gesture), keyboard, save and open with umlauts in the path, export, images, notes folder and the file dialogs. Not tried: the pinch with real fingers, a real audio or video recording, pen and touch, and the release workflow. The MSI is not signed, there is no `-setup.exe` and no ARM build, and `.mindmap` files are not associated with the app.
 - **Linux has not been built.** The release workflow exists but has never run. The macOS package is neither signed nor notarised.
 - **Interchange files were not opened in the reference tools.** BPMN and ArchiMate exports pass round-trip and structure tests, but were not opened in Camunda Modeler, bpmn.io or Archi. The importers for other mind map apps were checked against sample files from other projects, not files from installed apps.
 - **Large maps.** Panning and zooming were measured with 5,000 topics; editing a map of that size has a noticeable delay per change.

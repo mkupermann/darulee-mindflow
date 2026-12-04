@@ -1,4 +1,4 @@
-# Builds installers for macOS (dmg), Windows (msi, exe) and Linux (deb, rpm, AppImage)
+# Builds installers for macOS (dmg), Windows (msi) and Linux (deb, rpm, AppImage)
 # when a version tag is pushed, and attaches them to a draft release.
 name: release
 on:

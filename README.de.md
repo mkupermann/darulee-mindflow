@@ -89,11 +89,7 @@ npm --prefix ui run tauri dev   # App starten
 ./scripts/package.sh            # Installationspaket für das eigene System
 ```
 
-Unter Windows nur das MSI bauen. Das zweite Format (NSIS, `-setup.exe`) baut noch nicht.
-
-```sh
-./scripts/package.sh --bundles msi
-```
+Unter Windows entsteht ein MSI. Ein `-setup.exe` gibt es nicht. Das Apostroph im Produktnamen bricht Tauris NSIS-Vorlage, deshalb ist das Format in `src-tauri/tauri.windows.conf.json` abgeschaltet.
 
 Das Paket liegt danach unter `target/release/bundle/msi/` (etwa 11 MB, x64). Es installiert für alle Benutzer nach `C:\Program Files\D'arulee MindFlow` und braucht Administratorrechte. Unbeaufsichtigt geht es so:
 
@@ -150,7 +146,7 @@ In der App: ⌘K → „Assistenten verbinden (MCP)“ → einschalten. Der Dial
 
 ## Grenzen
 
-Nicht mit echter Hardware geprüft: Stifte (Druck, Neigung, Drehung, Handballen), Touch-Bildschirme, Linux, iPad. Windows ist gebaut, aber kaum geprüft: Am 04.12.2026 wurde das MSI unter Windows 11 gebaut, unbeaufsichtigt installiert und die App gestartet. Geprüft sind nur Start und Hauptfenster. Sichern, Öffnen, Export und Aufnahme sind unter Windows ungeprüft. Das NSIS-Paket baut nicht, und die Oberfläche zeigt dort `⌘` statt Strg. PowerPoint-Dateien wurden mit python-pptx und der macOS-Schnellansicht geprüft, nicht in PowerPoint selbst. Die Stifte sind Vektorstriche: nah an, aber nicht gleich einer Raster-Pinsel-Engine wie Procreate. Mehr in [docs/PROGRESS.md](docs/PROGRESS.md).
+Nicht mit echter Hardware geprüft: Stifte (Druck, Neigung, Drehung, Handballen), Touch-Bildschirme, Linux, iPad. Windows ist gebaut und automatisch geprüft, aber nicht im Dauereinsatz: Am 04.12.2026 lief die ganze Prüfsuite unter Windows 11 durch. An der gebauten App wurden Zoom-Geste (simuliert), Tastatur, Sichern, Öffnen, Export, Bilder und Datei-Dialoge geprüft. Nicht ausprobiert sind die Geste mit echten Fingern und eine echte Aufnahme. PowerPoint-Dateien wurden mit python-pptx und der macOS-Schnellansicht geprüft, nicht in PowerPoint selbst. Die Stifte sind Vektorstriche: nah an, aber nicht gleich einer Raster-Pinsel-Engine wie Procreate. Mehr in [docs/PROGRESS.md](docs/PROGRESS.md).
 
 ## Lizenz / License
 
