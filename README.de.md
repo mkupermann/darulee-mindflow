@@ -22,7 +22,7 @@ und die guten Teile in echte BPMN-Prozesse, ArchiMate-Sichten und prüffähige P
 Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README](README.md). Hier die Kurzfassung mit allen Clips; jeder Clip führt zu einem MP4 in voller Qualität. Alle Bilder und Clips macht die App selbst ([`scripts/readme_media.py`](scripts/readme_media.py)).
 
 > [!NOTE]
-> Es gibt noch kein Release. Die App lässt sich unter macOS und seit dem 04.12.2026 unter Windows [aus dem Quelltext bauen](#bauen-und-pruefen). Unter Windows entsteht ein MSI-Installationspaket. Linux ist vorbereitet, aber nicht gebaut.
+> **Windows-Vorschau:** Das [MSI-Installationspaket für Windows (x64)](https://github.com/mkupermann/darulee-mindflow/releases/tag/windows-0.1.0-preview) steht zum Laden bereit. Es ist nicht signiert und kaum geprüft. Für macOS und Linux gibt es noch kein Release. Die App lässt sich unter macOS und Windows [aus dem Quelltext bauen](#bauen-und-pruefen). Linux ist vorbereitet, aber nicht gebaut.
 
 ## Rundgang
 

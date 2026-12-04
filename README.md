@@ -43,7 +43,7 @@ Most mind map tools stop where the real work starts. You collect ideas in one ap
 It is written for people who think on paper first and formalise later: knowledge workers, consultants, business analysts and enterprise architects.
 
 > [!NOTE]
-> There is no release yet. You can [build the app from source](#build-from-source) on macOS and, since 4 December 2026, on Windows, where the build produces an MSI installer. The Linux build is prepared but untested. See [Status and limitations](#status-and-limitations) before relying on it.
+> **Windows preview:** download the [MSI installer for Windows (x64)](https://github.com/mkupermann/darulee-mindflow/releases/tag/windows-0.1.0-preview). It is unsigned and barely tested. There is no release for macOS or Linux yet. You can [build the app from source](#build-from-source) on macOS and Windows. The Linux build is prepared but untested. See [Status and limitations](#status-and-limitations) before relying on it.
 
 ---
 
