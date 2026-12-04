@@ -1,6 +1,6 @@
 <div align="center">
 
-# D'arulee MindMap
+# D'arulee MindFlow
 
 **Think in mind maps. Finish in diagrams.**
 
