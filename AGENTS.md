@@ -154,4 +154,16 @@ Wenn du Teilaufgaben an Unteragenten abgibst, gib ihnen den nötigen Zusammenhan
 
 Nicht Teil dieses Auftrags sind: gleichzeitiges Bearbeiten durch mehrere Personen, Cloud-Synchronisation, mobile Apps, die Ausführung von BPMN-Prozessen und automatische Transkription von Aufnahmen. Lege die Architektur so an, dass diese Dinge später möglich bleiben, aber baue nichts davon.
 
+## 7. Lizenz und Rechte
+
+Diese Datei ist eine Arbeitsanweisung des Rechteinhabers an seine Entwicklungswerkzeuge. Sie räumt niemandem Rechte ein und ändert nichts an der Lizenz. Maßgeblich ist allein `LICENSE.md`.
+
+- **Rechteinhaber und Lizenz.** Das Projekt gehört Michael Kupermann und steht unter der PolyForm Noncommercial License 1.0.0. Kommerzielle Lizenzen vergibt nur er. Er legt die Anforderungen fest, trifft die Entscheidungen (in `docs/DECISIONS.md` als Vorgabe des Auftraggebers vermerkt), nimmt die Ergebnisse ab und veröffentlicht. Du arbeitest in seinem Auftrag.
+- **Lizenz nicht ändern.** Ändere weder `LICENSE.md` noch die Lizenzangaben in `Cargo.toml` und `ui/package.json` noch den Hinweis „Required Notice“. Schlage Änderungen vor, statt sie vorzunehmen.
+- **Kein fremder Code ohne Prüfung.** Übernimm keinen Code aus anderen Projekten, auch nicht in Auszügen, wenn dessen Lizenz die kommerzielle Lizenzierung des Projekts verhindert (GPL, AGPL, LGPL, Lizenzen mit Verbot kommerzieller Nutzung, Code ohne Lizenz). Ideen und bekannte Verfahren sind erlaubt und werden neu geschrieben. Nenne die Quelle eines Verfahrens in `docs/DECISIONS.md`.
+- **Abhängigkeiten.** Eine neue Bibliothek oder Schrift braucht eine Lizenz aus der Liste in `about.toml` bzw. `scripts/release_check.py`. Alles andere ist eine Entscheidung des Auftraggebers. Nach jeder Änderung an den Abhängigkeiten `python3 scripts/third_party_licenses.py` ausführen und `THIRD-PARTY-LICENSES.md` mit committen. Die Datei und `LICENSE.md` gehören in jedes Installationspaket.
+- **Keine Beiträge Dritter.** Übernimm keine Pull Requests, Patches oder Codebeiträge von anderen Personen in das Projekt, solange der Auftraggeber das nicht ausdrücklich für diesen Beitrag freigibt. Der Grund steht in `CONTRIBUTING.md`.
+- **Marken.** ArchiMate, TOGAF und BPMN sind Marken ihrer Inhaber. Verwende die Namen nur, um Notation und Dateiformat zu bezeichnen. Übernimm keine Logos, keine Texte und keine Abbildungen aus den Spezifikationen. Behaupte keine Zertifizierung oder Konformität, die nicht geprüft wurde.
+- **Mitgelieferte Inhalte.** Beispiele, Vorlagen, Symbole und Bilder im Projekt sind selbst erstellt oder haben eine Lizenz, die in `docs/THIRD-PARTY.md` steht.
+
 Zu Beginn jeder Sitzung: `docs/PROGRESS.md`, `docs/DECISIONS.md`, `docs/CLAUDE_MEMORY.md` und `git log --oneline -20` lesen, dann beim nächsten offenen Punkt weitermachen.

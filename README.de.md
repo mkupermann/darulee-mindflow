@@ -158,6 +158,8 @@ Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](doc
 
 The full licence texts of everything bundled with the app are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). The installers ship that file together with `LICENSE.md`.
 
+Pull Requests von außen werden derzeit nicht angenommen, siehe [CONTRIBUTING.md](CONTRIBUTING.md). / Pull requests are not accepted for now, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Marken / Trademarks
 
 **Deutsch.** ArchiMate® und TOGAF® sind eingetragene Marken von The Open Group. BPMN™ und Business Process Model and Notation™ sind Marken der Object Management Group. Alle anderen Produkt- und Firmennamen in diesem Repository und in der App sind Marken ihrer Inhaber. Sie werden nur genannt, um zu sagen, mit welchen Formaten und Werkzeugen die App arbeitet. D'arulee MindFlow ist ein unabhängiges Projekt. Es ist mit The Open Group, der Object Management Group und den anderen Inhabern nicht verbunden und von ihnen weder unterstützt noch zertifiziert.

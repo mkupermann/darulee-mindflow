@@ -472,6 +472,8 @@ D'arulee MindFlow is licensed under the [PolyForm Noncommercial License 1.0.0](L
 The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding. Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
 
 The full licence texts of everything bundled with the app are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). The installers ship that file together with `LICENSE.md`.
+
+Pull requests are not accepted for now. The reason and what is welcome instead are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Trademarks
 
