@@ -1,0 +1,3 @@
+/* Zeigt macOS, wenn die App zum ersten Mal Mikrofon oder Kamera anfragt. */
+"NSMicrophoneUsageDescription" = "Zum Aufnehmen von Ton und Videos, die an Themen angehängt werden.";
+"NSCameraUsageDescription" = "Zum Aufnehmen von Videos, die an Themen angehängt werden.";

@@ -2,9 +2,14 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+  <!-- English base text; translations in macos/<lang>.lproj/InfoPlist.strings. -->
+  <key>CFBundleDevelopmentRegion</key>
+  <string>en</string>
+  <key>CFBundleAllowMixedLocalizations</key>
+  <true/>
   <key>NSMicrophoneUsageDescription</key>
-  <string>Zum Aufnehmen von Ton und Videos, die an Themen angehängt werden.</string>
+  <string>To record audio and video that you attach to topics.</string>
   <key>NSCameraUsageDescription</key>
-  <string>Zum Aufnehmen von Videos, die an Themen angehängt werden.</string>
+  <string>To record videos that you attach to topics.</string>
 </dict>
 </plist>

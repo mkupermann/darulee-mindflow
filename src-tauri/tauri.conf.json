@@ -31,7 +31,19 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": {
+        "default-src": "'self'",
+        "script-src": "'self'",
+        "style-src": "'self' 'unsafe-inline'",
+        "img-src": "'self' data: blob: mmasset: http://mmasset.localhost",
+        "media-src": "'self' data: blob: mmasset: http://mmasset.localhost",
+        "font-src": "'self' data:",
+        "connect-src": "'self' ipc: http://ipc.localhost mmasset: http://mmasset.localhost",
+        "object-src": "'none'",
+        "frame-src": "'none'",
+        "base-uri": "'none'",
+        "form-action": "'none'"
+      }
     }
   },
   "bundle": {
@@ -46,6 +58,56 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "fileAssociations": [
+      {
+        "ext": [
+          "mindmap"
+        ],
+        "name": "D'arulee MindFlow Map",
+        "description": "D'arulee MindFlow map",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/vnd.darulee.mindmap+zip",
+        "exportedType": {
+          "identifier": "com.darulee.mindmap.map",
+          "conformsTo": [
+            "public.data",
+            "public.zip-archive"
+          ]
+        }
+      },
+      {
+        "ext": [
+          "mindproject"
+        ],
+        "name": "D'arulee MindFlow Project",
+        "description": "D'arulee MindFlow project",
+        "role": "Editor",
+        "rank": "Owner",
+        "mimeType": "application/vnd.darulee.mindproject+zip",
+        "exportedType": {
+          "identifier": "com.darulee.mindmap.project",
+          "conformsTo": [
+            "public.data",
+            "public.zip-archive"
+          ]
+        }
+      }
+    ],
+    "macOS": {
+      "minimumSystemVersion": "12.0",
+      "hardenedRuntime": true,
+      "entitlements": "./Entitlements.plist",
+      "files": {
+        "Resources/en.lproj/InfoPlist.strings": "./macos/en.lproj/InfoPlist.strings",
+        "Resources/de.lproj/InfoPlist.strings": "./macos/de.lproj/InfoPlist.strings"
+      }
+    },
+    "copyright": "Copyright (c) 2026 Michael Kupermann",
+    "resources": {
+      "../LICENSE.md": "LICENSE.md",
+      "../THIRD-PARTY-LICENSES.md": "THIRD-PARTY-LICENSES.md"
+    }
   }
 }

@@ -1,0 +1,3 @@
+/* Shown by macOS when the app first asks for the microphone or the camera. */
+"NSMicrophoneUsageDescription" = "To record audio and video that you attach to topics.";
+"NSCameraUsageDescription" = "To record videos that you attach to topics.";

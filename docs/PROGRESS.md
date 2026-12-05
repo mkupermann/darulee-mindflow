@@ -127,6 +127,7 @@
 - Tastatur: Dialoge halten den Fokus, Tab bleibt darin, Esc schließt, Fokus kehrt zurück; sichtbarer Fokusrahmen überall; Auswahllisten geben die Tastatur nach der Wahl an die Karte zurück.
 - Wiederherstellung nach Absturz: siehe oben (Autosave).
 - Installationspakete: `scripts/package.sh` baut für das eigene System; macOS-Paket gebaut und gestartet (`.app` 26 MB, `.dmg` 10 MB, Apple Silicon). Windows/Linux/universelles macOS über `.github/workflows/release.yml` (bei Versions-Tag).
+- Release-Workflow: reicht noch keine Signier- und Notarisierungsgeheimnisse an `tauri-action` weiter; das macOS-Paket aus dem Workflow ist deshalb unsigniert. Lokal signiert `APPLE_SIGNING_IDENTITY` (siehe `DECISIONS.md` vom 05.12.2026).
 - Usability: Willkommenskarte mit drei Tipps beim ersten Start; „⋯“ am aktiven Blattreiter.
 
 ### Notizordner (2026-12-02, auf Wunsch vor der Lernfunktion)
@@ -256,7 +257,9 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Windows, Stand 04.12.2026: gebaut und geprüft unter Windows 11 (Rust 1.100, Node 26). `./scripts/check.sh` läuft durch. `npm --prefix ui run tauri build` endet ohne Fehler und liefert das MSI (11 MB, x64, unsigniert). Zoom-Geste, Kürzelnamen und Zeilenenden sind korrigiert, siehe `DECISIONS.md` vom 04.12.2026. An der gebauten App geprüft: Geste (simuliert), Tastatur, Sichern, Öffnen, Export, Bilder, Notizordner, Datei-Dialoge.
 - Windows, nicht geprüft: die Zoom-Geste mit echten Fingern, eine echte Ton- oder Videoaufnahme, Stift und Touch, die Assistenten-Brücke im vollen Durchlauf, der Release-Workflow.
 - Windows, bewusst offen: kein NSIS-Paket (`-setup.exe`), weil das Apostroph im Produktnamen Tauris Vorlage bricht. Keine Dateizuordnung für `.mindmap`. Kein ARM-Build. Keine Signierung.
-- Installationspakete für Linux nicht gebaut (nur Workflow geschrieben, nicht ausgeführt). Das macOS-Paket ist nicht signiert und nicht notarisiert; Gatekeeper warnt beim ersten Öffnen.
+- Installationspakete für Linux nicht gebaut (nur Workflow geschrieben, nicht ausgeführt).
+- macOS, Stand 05.12.2026: universelles Paket (Intel und Apple Silicon) lokal gebaut und mit der Developer ID eines Partners signiert; Hardened Runtime mit Berechtigungen für Mikrofon und Kamera. `codesign --verify --deep --strict` und `spctl --assess` akzeptieren die App, die `.dmg` (22 MB) ist signiert, die App startet aus der `.dmg`. Noch nicht notarisiert (keine Zugangsdaten); eine aus dem Netz geladene Kopie wird Gatekeeper deshalb noch aufhalten.
+- macOS, nicht geprüft: Fensterinhalt und CSP per Augenschein (kein Bildschirmfoto möglich), Aufnahme in der signierten App, Doppelklick auf `.mindmap`/`.mindproject` im Finder, Intel-Hardware, Release-Workflow mit Signier-Geheimnissen.
 - Bearbeiten in der Oberfläche mit 5.000 Themen nicht als Ganzes gemessen (nur Kernaufrufe und Bildrate); spürbare Verzögerung je Änderung ist zu erwarten.
 - Tastaturbedienung nicht mit einem Screenreader geprüft.
 - BPMN-/ArchiMate-Dateien nicht in Camunda Modeler, bpmn.io oder Archi geöffnet (nicht installiert); nur Rundlauf und Strukturprüfung.

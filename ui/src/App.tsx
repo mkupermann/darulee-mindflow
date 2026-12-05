@@ -1281,6 +1281,11 @@ export default function App() {
       path = window.prompt(t('file.pathPrompt'))
     }
     if (!path) return
+    await openPath(path)
+  }
+
+  /** Opens a map, unpacks a project file or imports any other format; the caller has asked about unsaved changes. */
+  const openPath = async (path: string) => {
     if (new RegExp(`\\.${PACKED_EXT}$`, 'i').test(path)) return void unpackProject(path)
     if (/\.mindmap$/i.test(path)) {
       const opened = await apply(() => api.open(path))
@@ -1294,6 +1299,30 @@ export default function App() {
     let state = imported
     for (const s of imported?.document.sheets ?? []) state = await relayout(state, s.id)
   }
+
+  // Files handed over by the system (Finder double-click, "Open With", command line).
+  const openHandedOver = useRef<() => Promise<void>>(async () => {})
+  openHandedOver.current = async () => {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const paths = await invoke<string[]>('take_opened_files')
+    // One document at a time: the last file wins, as with a second Open.
+    const path = paths[paths.length - 1]
+    if (path && (await confirmDiscard())) await openPath(path)
+  }
+  useEffect(() => {
+    if (!isTauri || !loaded) return
+    let unlisten: (() => void) | null = null
+    let stopped = false
+    openHandedOver.current().catch(() => {})
+    import('@tauri-apps/api/event')
+      .then(({ listen }) => listen('open-files', () => void openHandedOver.current().catch(() => {})))
+      .then((u) => (stopped ? u() : (unlisten = u)))
+      .catch(() => {})
+    return () => {
+      stopped = true
+      unlisten?.()
+    }
+  }, [loaded])
 
   /** Opens a file from the list of recent ones; a file that is gone leaves the list. */
   const openRecent = async (path: string) => {

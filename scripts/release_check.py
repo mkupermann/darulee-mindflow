@@ -419,7 +419,15 @@ def check_license_notices(ctx):
     if open_notes:
         return warn("docs/THIRD-PARTY.md itself says the full list of third-party licence texts is not done",
                     open_notes[:5])
-    return ok("docs/THIRD-PARTY.md exists and names no open work")
+    full = ROOT / "THIRD-PARTY-LICENSES.md"
+    if not full.exists():
+        return fail("THIRD-PARTY-LICENSES.md is missing: run scripts/third_party_licenses.py")
+    conf = json.loads((ROOT / "src-tauri" / "tauri.conf.json").read_text(encoding="utf-8"))
+    resources = conf.get("bundle", {}).get("resources") or {}
+    shipped = resources.values() if isinstance(resources, dict) else resources
+    if not any("THIRD-PARTY-LICENSES.md" in str(r) for r in shipped):
+        return fail("THIRD-PARTY-LICENSES.md is not bundled (bundle.resources in src-tauri/tauri.conf.json)")
+    return ok("THIRD-PARTY-LICENSES.md exists and is bundled with the installers; docs/THIRD-PARTY.md names no open work")
 
 
 def check_license_rust_deps(ctx):

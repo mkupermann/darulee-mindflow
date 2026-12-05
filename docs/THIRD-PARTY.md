@@ -13,7 +13,7 @@ D'arulee MindFlow itself is licensed under the PolyForm Noncommercial License 1.
 
 ## Libraries
 
-Checked on 2 December 2026 from the licence fields the packages declare (`cargo metadata`, `ui/package-lock.json`). The licence texts themselves were not read one by one.
+Summary of the licence fields the packages declare (`cargo metadata`, `ui/package-lock.json`), first checked on 2 December 2026. The texts are collected in `THIRD-PARTY-LICENSES.md`, see below.
 
 - Rust: 561 crates. Almost all are MIT, Apache-2.0, BSD-3-Clause, Zlib, Unlicense or Unicode-3.0, alone or as a choice.
 - Five crates are MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`). They are used unchanged; MPL-2.0 asks that changes to those files stay under MPL-2.0.
@@ -22,4 +22,6 @@ Checked on 2 December 2026 from the licence fields the packages declare (`cargo 
 - JavaScript at run time: React and the Tauri bindings (MIT, or MIT/Apache-2.0), `perfect-freehand` 1.2.3 (MIT; the outline of freehand strokes, added 3 December 2026) and the font packages (OFL-1.1).
 - No code from GIMP, Krita or MyPaint is used (GPL); only ideas such as pressure dynamics and tool presets, written anew.
 
-Before a public release, generate the full list with licence texts (for example with `cargo about` and `license-checker`) and ship it with the installers. That has not been done yet.
+## Full licence texts
+
+`THIRD-PARTY-LICENSES.md` holds the licence text of every crate, JavaScript package and font that ships with the app. `scripts/third_party_licenses.py` writes it from `cargo about` (configured in `about.toml`: only crates compiled into the app for macOS, Windows and Linux, without build and dev dependencies) and `license-checker-rseidelsohn --production` (the packages bundled into the interface). The installers carry it next to `LICENSE.md` (`bundle.resources` in `src-tauri/tauri.conf.json`). After changing dependencies, run the script again; `--check` fails when the file is out of date, and the release workflow runs that check.

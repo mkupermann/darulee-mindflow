@@ -5,7 +5,40 @@ use std::sync::Mutex;
 use mindmap_session::{ApiError, Session, dispatch, media, mime_for};
 use serde::Serialize;
 use serde_json::Value;
-use tauri::Manager;
+use tauri::{Emitter, Manager};
+
+/// Files the system asked the app to open (Finder double-click, "Open With",
+/// a path on the command line) that the interface has not picked up yet.
+#[derive(Default)]
+struct OpenedFiles(Mutex<Vec<String>>);
+
+/// File types the app registers for; anything else handed over is ignored.
+fn is_openable(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("mindmap") || e.eq_ignore_ascii_case("mindproject"))
+}
+
+/// Paths waiting to be opened; the interface asks once it has started.
+#[tauri::command]
+fn take_opened_files(state: tauri::State<'_, OpenedFiles>) -> Vec<String> {
+    std::mem::take(&mut *state.0.lock().unwrap_or_else(|p| p.into_inner()))
+}
+
+/// Queues paths and tells a running interface about them.
+fn hand_over(app: &tauri::AppHandle, paths: Vec<String>) {
+    if paths.is_empty() {
+        return;
+    }
+    app.state::<OpenedFiles>()
+        .0
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .extend(paths);
+    if let Err(e) = app.emit("open-files", ()) {
+        log::warn!("open-files event failed: {e}");
+    }
+}
 
 #[derive(Serialize)]
 struct AppInfo {
@@ -107,8 +140,17 @@ pub fn run() {
         })
         .manage(Mutex::new(Session::new_document("", "", "")))
         .manage(mcp::McpState::default())
+        .manage(OpenedFiles::default())
         .setup(|app| {
             mcp::init(app.handle());
+            // Windows and Linux pass an associated file as an argument.
+            let from_args = std::env::args_os()
+                .skip(1)
+                .map(std::path::PathBuf::from)
+                .filter(|p| is_openable(p) && p.is_file())
+                .filter_map(|p| p.to_str().map(str::to_owned))
+                .collect();
+            hand_over(app.handle(), from_args);
             if let Ok(dir) = app.path().app_data_dir() {
                 mindmap_session::set_recovery_dir(dir.join("recovery"));
             }
@@ -125,12 +167,24 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             rpc,
+            take_opened_files,
             mcp::mcp_status,
             mcp::mcp_configure
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app, event| {
+            // macOS hands over files through an event, also on a cold start.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                let paths = urls
+                    .iter()
+                    .filter_map(|u| u.to_file_path().ok())
+                    .filter(|p| is_openable(p))
+                    .filter_map(|p| p.to_str().map(str::to_owned))
+                    .collect();
+                hand_over(app, paths);
+            }
             // Last chance to keep unsaved work: a snapshot that is offered on the next start.
             if let tauri::RunEvent::Exit = event {
                 let state = app.state::<Mutex<Session>>();

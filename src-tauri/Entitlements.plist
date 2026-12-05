@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Entitlements for the signed macOS app (hardened runtime, required for
+  notarisation). The hardened runtime blocks microphone and camera unless the
+  app declares them here; without these two keys recording silently fails in
+  a signed build. Screen recording needs no entitlement: macOS asks through
+  its own privacy setting. The app is not sandboxed (Developer ID, not the
+  Mac App Store), so file access goes through the normal dialogs.
+-->
+<plist version="1.0">
+<dict>
+  <key>com.apple.security.device.audio-input</key>
+  <true/>
+  <key>com.apple.security.device.camera</key>
+  <true/>
+</dict>
+</plist>
