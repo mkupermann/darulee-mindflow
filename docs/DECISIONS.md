@@ -557,6 +557,7 @@ Anlass: erster Bau und erste Benutzung unter Windows 11. Der Auftraggeber meldet
 
 ## 2026-12-05 – macOS-Paket: Signierung, Berechtigungen, Dateizuordnung, CSP, Fremdlizenzen
 Anlass: Vorbereitung einer signierten und notarisierten macOS-Veröffentlichung (vorbereitet von einem Partner in einer privaten Kopie, signiert mit dessen Developer ID).
+- **Rechte am Beitrag des Partners.** Die schriftliche Zusage des Partners liegt dem Rechteinhaber seit dem 05.12.2026 vor: Sein Beitrag darf auch kommerziell lizenziert werden. Der Beleg liegt außerhalb des Repositorys.
 - **Signierung ohne festen Eintrag in der Konfiguration.** Die Identität kommt aus der Umgebungsvariablen `APPLE_SIGNING_IDENTITY` (lokal und im Release-Workflow), nicht aus `bundle.macOS.signingIdentity`. So baut jeder ohne Zertifikat weiter unsigniert, und der Workflow braucht nur Geheimnisse.
 - **Hardened Runtime mit Berechtigungen** (`src-tauri/Entitlements.plist`): `com.apple.security.device.audio-input` und `com.apple.security.device.camera`. Ohne sie blockiert die für die Notarisierung nötige Hardened Runtime Mikrofon und Kamera, die Aufnahme schlüge in der signierten App still fehl. Bildschirmaufnahme braucht keine Berechtigung, macOS fragt über die Datenschutzeinstellung. Keine Sandbox: Verteilung per Developer ID, nicht über den App Store.
 - **Berechtigungstexte zweisprachig.** `Info.plist` trägt den englischen Grundtext, `src-tauri/macos/{en,de}.lproj/InfoPlist.strings` die Übersetzungen (über `bundle.macOS.files`). Vorher standen sie nur deutsch in der Info.plist.
