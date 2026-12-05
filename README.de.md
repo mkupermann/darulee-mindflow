@@ -155,3 +155,11 @@ Nicht mit echter Hardware geprüft: Stifte (Druck, Neigung, Drehung, Handballen)
 **English.** D'arulee MindFlow is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and government bodies are permitted. Any business or other commercial use requires a separate licence, available on request from the copyright holder (open an issue in this repository). The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding.
 
 Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
+
+The full licence texts of everything bundled with the app are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). The installers ship that file together with `LICENSE.md`.
+
+## Marken / Trademarks
+
+**Deutsch.** ArchiMate® und TOGAF® sind eingetragene Marken von The Open Group. BPMN™ und Business Process Model and Notation™ sind Marken der Object Management Group. Alle anderen Produkt- und Firmennamen in diesem Repository und in der App sind Marken ihrer Inhaber. Sie werden nur genannt, um zu sagen, mit welchen Formaten und Werkzeugen die App arbeitet. D'arulee MindFlow ist ein unabhängiges Projekt. Es ist mit The Open Group, der Object Management Group und den anderen Inhabern nicht verbunden und von ihnen weder unterstützt noch zertifiziert.
+
+**English.** ArchiMate® and TOGAF® are registered trademarks of The Open Group. BPMN™ and Business Process Model and Notation™ are trademarks of the Object Management Group. All other product and company names in this repository and in the app are trademarks of their owners. They are named only to say which formats and tools the app works with. D'arulee MindFlow is an independent project. It is not affiliated with, endorsed by or certified by The Open Group, the Object Management Group or any of these owners.

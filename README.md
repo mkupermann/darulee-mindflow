@@ -470,3 +470,11 @@ The app is in active development. These are the gaps known today, taken from [do
 D'arulee MindFlow is licensed under the [PolyForm Noncommercial License 1.0.0](LICENSE.md). Personal use, study, research and use by charities, educational institutions and public bodies are permitted. Any business or other commercial use needs a separate licence, available on request from the copyright holder — open an issue in this repository.
 
 The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding. Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
+
+The full licence texts of everything bundled with the app are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). The installers ship that file together with `LICENSE.md`.
+
+## Trademarks
+
+ArchiMate® and TOGAF® are registered trademarks of The Open Group. BPMN™ and Business Process Model and Notation™ are trademarks of the Object Management Group. All other product and company names in this repository and in the app, such as XMind, MindManager, SimpleMind, iThoughts, Freeplane, FreeMind, Obsidian, Anki, Procreate, Camunda, PowerPoint, Windows, Keynote, macOS, Apple Pencil and Google Slides, are trademarks of their owners. They are named only to say which formats and tools the app works with.
+
+D'arulee MindFlow is an independent project. It is not affiliated with, endorsed by or certified by The Open Group, the Object Management Group or any of these owners.
