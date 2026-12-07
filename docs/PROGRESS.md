@@ -242,6 +242,11 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Knotengröße/Textmessung: Layout (Rust) braucht Knotengrößen. Plan: UI misst und meldet Größen, oder Rust misst mit den mitgelieferten Schriften (passt zum Ziel „ein Zeichenweg“). Entscheidung spätestens in Meilenstein 4.
 - Stil, Notizen, Schlagworte, Anhänge fehlen im Modell noch; kommen mit Meilenstein 3, 5, 6 inklusive Formatversion 2 und Migration.
 
+## Formeln in Notizen (2026-12-07, Wunsch des Auftraggebers)
+- `$…$` und `$$…$$` in Markdown-Notizen werden mit KaTeX gesetzt (`ui/src/knowledge/math.ts`, `Formula.tsx`, Parser in `markdownRender.tsx`). Begründung und Grenzen in `DECISIONS.md`.
+- Tests: `ui/src/knowledge/math.test.ts` (6 Fälle: Satz im Text, Beträge und `\$`, Code und Hervorhebung, Block-Formeln mit Zeilenangaben, offenes `$$`, Fehler und Sicherheit).
+- Geprüft unter Windows 11: Darstellung einer echten Lernnotiz und einer Themennotiz in der Oberfläche gegen den echten Kern (Chromium, Bildschirmfotos), `./scripts/check.sh` grün, MSI gebaut. `scripts/ui_check.py` 157/157 ok; unter Windows nur mit einer Seite, die sich als macOS ausgibt, weil die Prüfung Mac-Kürzel (⌘N) sucht. Zwei Konsolenfehler im Medientest (HTTP 400) treten unter Windows auch ohne diese Änderung auf (Gegenprobe auf `main`). Nicht geprüft: WebKit (macOS-App). Nicht umgesetzt: Formeln im Thementext auf der Fläche und in den Exporten.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

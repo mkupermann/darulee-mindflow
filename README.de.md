@@ -60,7 +60,7 @@ Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README]
 
 <a href="docs/readme/video/sketch.mp4"><img src="docs/readme/video/sketch.gif" alt="Eine Skizze wird zu drei Themen mit Verbindungen" width="100%"></a>
 
-**Notizen, Reiter und Verknüpfungen.** Notizen sind Markdown-Dateien in einem Ordner (auch für Obsidian). Jedes Blatt und jede Notiz hat einen Reiter; `[[` schlägt Notizen, Themen und Blätter vor; Rückverweise aus Notizen und Maps.
+**Notizen, Reiter und Verknüpfungen.** Notizen sind Markdown-Dateien in einem Ordner (auch für Obsidian). Jedes Blatt und jede Notiz hat einen Reiter; `[[` schlägt Notizen, Themen und Blätter vor; Rückverweise aus Notizen und Maps; Formeln als `$…$` oder `$$…$$` werden gesetzt wie in Obsidian.
 
 <a href="docs/readme/video/links.mp4"><img src="docs/readme/video/links.gif" alt="Reiter und Verknüpfungen zwischen Notiz und Map" width="100%"></a>
 

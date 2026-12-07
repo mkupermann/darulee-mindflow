@@ -1,10 +1,14 @@
 import { headingKey } from './places'
 import type { ReactNode } from 'react'
+import { Formula } from './Formula'
+import { INLINE_MATH } from './math'
 
 export type Block =
   | { kind: 'h'; level: number; text: string }
   | { kind: 'p'; text: string }
   | { kind: 'ul' | 'ol'; items: { text: string; checked: boolean | null }[] }
+  /** A displayed formula: `$$…$$` on one line, or the lines between two `$$` lines. */
+  | { kind: 'math'; tex: string }
 
 /** A block with the lines of the source it comes from (`to` excluded) and, for lists, the line of each item. */
 export type LocatedBlock = { block: Block; from: number; to: number; itemLines: number[] }
@@ -18,8 +22,31 @@ export function parseLocated(source: string): LocatedBlock[] {
     para = []
   }
   const lines = source.replace(/\r\n?/g, '\n').split('\n')
+  /** An open `$$` block: its first line and the TeX so far. */
+  let math: { from: number; tex: string[] } | null = null
   lines.forEach((raw, i) => {
     const line = raw.trimEnd()
+    const block = math as { from: number; tex: string[] } | null
+    if (block) {
+      const end = /^(.*?)\$\$\s*$/.exec(line)
+      if (!end) return void block.tex.push(line)
+      if (end[1].trim()) block.tex.push(end[1])
+      out.push({ block: { kind: 'math', tex: block.tex.join('\n').trim() }, from: block.from, to: i + 1, itemLines: [] })
+      math = null
+      return
+    }
+    const one = /^\s*\$\$(.+)\$\$$/.exec(line)
+    if (one && !one[1].includes('$$')) {
+      flush(i)
+      out.push({ block: { kind: 'math', tex: one[1].trim() }, from: i, to: i + 1, itemLines: [] })
+      return
+    }
+    const open = /^\s*\$\$([^$]*)$/.exec(line)
+    if (open) {
+      flush(i)
+      math = { from: i, tex: open[1].trim() ? [open[1]] : [] }
+      return
+    }
     const h = /^(#{1,3})\s+(.*)$/.exec(line)
     const ul = /^\s*[-*]\s+(?:\[( |x|X)\]\s+)?(.*)$/.exec(line)
     const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line)
@@ -44,6 +71,12 @@ export function parseLocated(source: string): LocatedBlock[] {
     }
   })
   flush(lines.length)
+  // A `$$` never closed is shown as the text it is, not swallowed.
+  const unclosed = math as { from: number; tex: string[] } | null
+  if (unclosed) {
+    const text = lines.slice(unclosed.from).map((l) => l.trim()).filter(Boolean).join(' ')
+    out.push({ block: { kind: 'p', text: text.replaceAll('$', '\\$') }, from: unclosed.from, to: lines.length, itemLines: [] })
+  }
   return out
 }
 
@@ -54,10 +87,12 @@ export function parseBlocks(source: string): Block[] {
 // Web, e-mail, and places inside the app (topics, sheets, notes and their sections).
 const SAFE_URL = /^(https?:\/\/|mailto:|topic:|sheet:|note:)/i
 
-/** Inline formatting: `code`, **bold**, *italic* / _italic_, [text](url). */
+const INLINE = new RegExp(String.raw`(\x60[^\x60]+\x60)|(\*\*[^*]+\*\*)|(\*[^*]+\*|_[^_]+_)|(\[[^\]]+\]\([^)\s]+\))|(\[\[[^\]\n]+\]\])|` + INLINE_MATH, 'g')
+
+/** Inline formatting: `code`, **bold**, *italic* / _italic_, [text](url), [[note]], $formula$. */
 export function renderInline(text: string, onLink?: (url: string) => void, key = 'i'): ReactNode[] {
   const out: ReactNode[] = []
-  const re = /(`[^`]+`)|(\*\*[^*]+\*\*)|(\*[^*]+\*|_[^_]+_)|(\[[^\]]+\]\([^)\s]+\))|(\[\[[^\]\n]+\]\])/g
+  const re = new RegExp(INLINE)
   let last = 0
   let m: RegExpExecArray | null
   let n = 0
@@ -66,6 +101,8 @@ export function renderInline(text: string, onLink?: (url: string) => void, key =
     const k = `${key}${n++}`
     const tok = m[0]
     if (m[1]) out.push(<code key={k}>{tok.slice(1, -1)}</code>)
+    else if (m[6]) out.push('$')
+    else if (m[7] || m[8]) out.push(<Formula key={k} tex={m[7] ? tok.slice(2, -2) : tok.slice(1, -1)} display={!!m[7]} />)
     else if (m[2]) out.push(<strong key={k}>{renderInline(tok.slice(2, -2), onLink, k)}</strong>)
     else if (m[3]) out.push(<em key={k}>{renderInline(tok.slice(1, -1), onLink, k)}</em>)
     else if (m[5]) {
@@ -128,6 +165,7 @@ export function renderBlock(b: Block, i: number, onLink?: (url: string) => void,
         </Tag>
       )
     }
+    if (b.kind === 'math') return <Formula key={i} tex={b.tex} display />
     if (b.kind === 'p') return <p key={i}>{renderInline(b.text, onLink, `b${i}`)}</p>
     const List = b.kind
     return (

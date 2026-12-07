@@ -23,8 +23,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,7 +42,9 @@ FONTS = [
 
 def run(cmd: list[str], cwd: Path) -> str:
     try:
-        return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True).stdout
+        # shutil.which finds `npx.cmd` on Windows, where a bare "npx" cannot be started.
+        exe = shutil.which(cmd[0]) or cmd[0]
+        return subprocess.run([exe, *cmd[1:]], cwd=cwd, check=True, capture_output=True, text=True).stdout
     except FileNotFoundError:
         sys.exit(f"missing tool: {cmd[0]}")
     except subprocess.CalledProcessError as e:
@@ -58,7 +62,11 @@ def fence(text: str) -> str:
 
 
 def rust_section() -> list[str]:
-    data = json.loads(run(["cargo", "about", "generate", "--format", "json", "--locked"], ROOT))
+    # Through a file: cargo-about refuses to write to a pipe when PowerShell is a parent process.
+    with tempfile.TemporaryDirectory() as tmp:
+        out = Path(tmp) / "about.json"
+        run(["cargo", "about", "generate", "--format", "json", "--locked", "--output-file", str(out)], ROOT)
+        data = json.loads(out.read_text(encoding="utf-8"))
     lines = ["## Rust crates", ""]
     # One block per distinct licence text, with the crates that use it.
     blocks = []

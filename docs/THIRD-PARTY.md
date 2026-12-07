@@ -19,7 +19,7 @@ Summary of the licence fields the packages declare (`cargo metadata`, `ui/packag
 - Five crates are MPL-2.0 (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`). They are used unchanged; MPL-2.0 asks that changes to those files stay under MPL-2.0.
 - `r-efi` offers LGPL-2.1-or-later as one of three choices; it is used under MIT or Apache-2.0.
 - No crate declares GPL, AGPL or another licence that would reach the whole app.
-- JavaScript at run time: React and the Tauri bindings (MIT, or MIT/Apache-2.0), `perfect-freehand` 1.2.3 (MIT; the outline of freehand strokes, added 3 December 2026) and the font packages (OFL-1.1).
+- JavaScript at run time: React and the Tauri bindings (MIT, or MIT/Apache-2.0), `perfect-freehand` 1.2.3 (MIT; the outline of freehand strokes, added 3 December 2026), `katex` 0.19 (MIT, including its fonts; formulas in notes, added 7 December 2026) and the font packages (OFL-1.1).
 - No code from GIMP, Krita or MyPaint is used (GPL); only ideas such as pressure dynamics and tool presets, written anew.
 
 ## Full licence texts

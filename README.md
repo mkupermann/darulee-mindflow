@@ -164,7 +164,7 @@ Your notes are plain **Markdown files** in a folder of your choice — the same 
 
 Right-click a topic or branch and choose **Add new Markdown note**: the note is created in your project or notes folder (or in a folder next to the map), starts with the topic's title and its branch as an outline, and is linked to the topic at once.
 
-Links go both ways. In a note, type `[[` and the app suggests other notes **and the topics and sheets of your map**; a click on such a link jumps right to the topic. On a topic, link to a note or **to one section of a note** (`Budget review › Open questions`). Each note lists everything that points to it, from notes and from maps.
+Links go both ways. In a note, type `[[` and the app suggests other notes **and the topics and sheets of your map**; a click on such a link jumps right to the topic. On a topic, link to a note or **to one section of a note** (`Budget review › Open questions`). Each note lists everything that points to it, from notes and from maps. Formulas written as `$…$` or `$$…$$` are typeset, as in Obsidian.
 
 <a href="docs/readme/video/links.mp4"><img src="docs/readme/video/links.gif" alt="Moving through tabs for two sheets and a note, typing [[Budg in the note, choosing the topic Budget, and following the new link back to the map" width="100%"></a>
 
@@ -472,7 +472,8 @@ D'arulee MindFlow is licensed under the [PolyForm Noncommercial License 1.0.0](L
 The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding. Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
 
 The full licence texts of everything bundled with the app are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). The installers ship that file together with `LICENSE.md`.
-
+
+
 Pull requests are not accepted for now. The reason and what is welcome instead are in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Trademarks
