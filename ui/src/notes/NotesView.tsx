@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react'
 import { flushSync } from 'react-dom'
 import type { Document } from '../generated/Document'
 import type { NoteHit } from '../generated/NoteHit'
@@ -40,17 +40,36 @@ interface Props {
   onOpenUrl: (url: string) => void
   onError: (e: unknown) => void
   onClose: () => void
+  /** Tells what is shown: a note, a file, or nothing. */
+  onShown?: (shown: NotesShown | null) => void
+  /** Gives the AI panel the text being edited and a way to write it. */
+  handle?: Ref<NotesHandle>
+  onAskAi?: (kind: 'note' | 'file', path: string, question: string | null) => void
   /** Section of the current note to show (its heading). */
   anchor?: string | null
   /** A link to a section of a note: `onOpen` with the heading. */
   onOpenSection?: (name: string, heading: string) => void
 }
 
+export interface NotesShown {
+  kind: 'note' | 'file'
+  name: string
+  /** For files: text, pdf, image, video or audio. */
+  fileKind?: string
+}
+
+export interface NotesHandle {
+  /** The text of the open note as it is being edited; null when none is open. */
+  content: () => string | null
+  /** Replaces the text of the open note and saves it. */
+  write: (text: string) => Promise<void>
+}
+
 /** A suggestion while typing `[[`: a note, or a topic or sheet of the open document. */
 type Suggestion = { key: string; label: string; sub: string; kind: 'note' | 'topic' | 'sheet'; note?: string; url?: string }
 
 /** The note folder: list on the left, Markdown editor and preview, links back to the note. */
-export function NotesView({ path, notes, folders, files, onChangeFolder, onRenameFolder, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection }: Props) {
+export function NotesView({ path, notes, folders, files, onChangeFolder, onRenameFolder, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection, onShown, handle, onAskAi }: Props) {
   const [filter, setFilter] = useState('')
   const [foundHits, setHits] = useState<NoteHit[] | null>(null)
   // The list as folders with their notes, or flat; which folders are closed. Both are remembered.
@@ -197,6 +216,25 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   )
+
+  const shownName = shownFile?.name ?? note?.name ?? null
+  const shownKind = shownFile ? shownFile.kind : null
+  useEffect(() => {
+    onShown?.(shownName ? { kind: shownKind ? 'file' : 'note', name: shownName, fileKind: shownKind ?? undefined } : null)
+    // Only what is shown counts, not a new callback.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shownName, shownKind])
+  useImperativeHandle(handle, () => ({
+    content: () => (draftRef.current.name ? draftRef.current.text : null),
+    write: async (text) => {
+      const name = draftRef.current.name
+      if (!name) return
+      setDraft(text)
+      setSaved(false)
+      draftRef.current = { name, text, dirty: true }
+      await flush()
+    },
+  }))
 
   const edit = (text: string, caret: number) => {
     setDraft(text)
@@ -425,6 +463,14 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
             onOpenNote={openNote}
             onOpenFile={(name) => setFile(name)}
             onNewNote={create}
+            onAskAi={
+              onAskAi &&
+              ((kind, path, question) => {
+                if (kind === 'note') openNote(path)
+                else setFile(path)
+                onAskAi(kind, path, question)
+              })
+            }
             edit={folderEdit}
             onEdit={setFolderEdit}
             onNamed={(edit, name) => (edit.kind === 'new' ? createFolder(edit.parent, name) : moveFolder(edit.path, movedName(name, parentOf(edit.path))))}

@@ -181,6 +181,10 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | Der Baum lässt sich mit Tab und Enter bedienen, nicht mit den Pfeiltasten | 7 Flexibilität | 1 | offen |
 | Eine neue Notiz sofort zu benennen, benannte die zuvor gezeigte Notiz um | 5 Fehlervermeidung | 3 | behoben: das Namensfeld gilt der Notiz, für die es geöffnet wurde |
 | Der Notizordner ließ sich nach der ersten Wahl nur über ⌘K wechseln; neben einem Projekt hielt die Wahl nicht über den Neustart | 3 Kontrolle, 6 Erkennen statt Erinnern | 3 | behoben: „Ordner wechseln …“ am Fuß der Liste, die Wahl bleibt |
+| Ein Kontextmenü, dessen aufgeklappte Gruppe es verlängert, ragte unten aus dem Fenster; die letzten Einträge waren nicht erreichbar | 3 Kontrolle | 3 | behoben: das Menü rückt nach und lässt sich rollen |
+| KI-Chat: Ob die Frage den Rechner verlässt und was mitgeschickt wird, muss vor dem Senden sichtbar sein | 1 Sichtbarkeit des Systemstatus | 3 | umgesetzt: Zeile „Kontext: …“ mit Haken und „Bleibt auf diesem Rechner“ bzw. „Geht an den Dienst hinter …“ |
+| KI-Chat: OpenCode liefert die Antwort am Stück, bis dahin steht nur „Die KI antwortet …“ | 1 Sichtbarkeit des Systemstatus | 1 | offen |
+| KI-Chat: Hilfe und Tutorials nennen die Leiste nicht | 10 Hilfe | 1 | offen |
 
 ## Offen vor einer Veröffentlichung
 

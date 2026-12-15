@@ -211,6 +211,13 @@
 - Tabellenzellen brechen um (höchstens 12 Zeilen), Zeilen wachsen mit.
 - Geprüft: Rust (Aufbau, Beispiel ohne Hinweis, je eine Gegenprobe pro Regel, Vorlage beider Sprachen, Sitzung mit Rückgängig), Vitest (Umbruch), Browser WebKit und Chromium (6 Prüfungen, keine Überlappung der 16 Tabellen), Ansicht bei 61 %.
 
+## KI-Chat in der Seitenleiste (2026-12-15, Wunsch des Auftraggebers)
+- Fertig: Reiter „KI“ (auch neben der Notizansicht), Assistenten Claude Code, Codex, OpenCode, Ollama, Arten Ask und Auto, Kontext aus Zweig/Blatt/Notiz/Textdatei, „Frag die KI“ im Rechtsklick auf Thema, Notiz, Datei und in ⌘K. Kern in `crates/assist`, Oberfläche in `ui/src/ai`.
+- Geprüft: 7 Tests im Kern (Ausgabe lesen, Aufrufe, Programme finden, Stoppen, Rückfall), 12 Unit-Tests der Oberfläche, 30 Browser-Prüfungen mit dem Platzhalter-Assistenten. Von Hand in der Leiste (Browser gegen den echten Kern): Claude Code (erster Text nach 9 s), OpenCode mit `anthropic/claude-haiku-5-5` (2 s), Ollama `qwen3.6:27b` (erster Text nach 5 bis 16 s, fertig nach 63 bis 74 s); jeweils Vorschlag mit drei Unterthemen, übernommen.
+- Nicht geprüft: Codex (nicht installiert; Aufruf und Ausgabeformat nur nach Dokumentation). Die Leiste im echten App-Fenster. Der Fall „kein Assistent installiert“ (nur im Code). Ollama-Modelle, die `--think=false` ablehnen (Rückfall nur mit einem nachgestellten Programm getestet). Windows.
+- Bekannt: OpenCode streamt nicht, die Antwort kommt am Stück. Das Standardmodell von OpenCode war auf diesem Rechner abgekündigt; dann zeigt die Leiste dessen Fehlermeldung und man wählt ein Modell. Wird die App mitten in einer Antwort beendet, läuft das gestartete Programm zu Ende. Fragen an Claude Code laufen ohne gespeicherte Sitzung.
+- Offen: kein README-Bild der Leiste; Tutorial und Hilfe nennen sie noch nicht; die KI kann keine Themen löschen oder verschieben und keine Aufgabenfelder setzen; auf Diagrammblättern legt sie nichts an.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

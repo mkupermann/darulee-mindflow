@@ -1,0 +1,177 @@
+import { describe, expect, it } from 'vitest'
+import type { Node } from '../generated/Node'
+import type { Sheet } from '../generated/Sheet'
+import { parseReply, describeAction, needsApproval, topicsToClip } from './actions'
+import { mapContext, noteContext, fileContext } from './context'
+import { buildPrompt, systemPrompt } from './prompt'
+
+const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
+  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, column_status: null, people: [], owners: [],
+  links: [], attachments: [], spans: [], note: '', table: null, tags: [], template: null, style: {}, ...extra,
+})
+
+// Plan -> [Budget -> [Agentur, Puffer], Termine]; Lose is a second root
+const sheet: Sheet = {
+  id: 's', name: 'Projekt', kind: 'mindmap', style: {}, layout: 'tree_right', edges: {}, frames: {}, strokes: [], layers: [],
+  roots: ['plan', 'lose'],
+  nodes: {
+    plan: node('plan', null, ['budget', 'termine'], { text: 'Plan' }),
+    budget: node('budget', 'plan', ['agentur', 'puffer'], { text: 'Budget', note: 'Geplant: 48.000 €.\nNoch offen.', tags: ['geld'] }),
+    agentur: node('agentur', 'budget', [], { text: 'Agentur\nzweite Zeile', task: { status: 'in_progress', priority: null, progress: null, start: null, due: '2027-01-31', completed: null, assignees: ['p1'] } }),
+    puffer: node('puffer', 'budget', [], { text: 'Puffer' }),
+    termine: node('termine', 'plan', [], { text: 'Termine' }),
+    lose: node('lose', null, [], { text: 'Lose' }),
+  },
+} as unknown as Sheet
+const people = { p1: { id: 'p1', name: 'Anna' } } as never
+
+describe('what the assistant is given', () => {
+  it('is the whole sheet as an outline when nothing is selected', () => {
+    const c = mapContext(sheet, [], people)
+    expect(c.kind).toBe('map')
+    expect(c.count).toBe(6)
+    expect(c.text.split('\n')).toEqual([
+      'Sheet "Projekt" (mind map), all topics:',
+      '- [t1] Plan',
+      '  - [t2] Budget {tags: geld}',
+      '    note: Geplant: 48.000 €. Noch offen.',
+      '    - [t3] Agentur / zweite Zeile {task: in_progress, due 2027-01-31, by Anna}',
+      '    - [t4] Puffer',
+      '  - [t5] Termine',
+      '- [t6] Lose',
+    ])
+    expect(c.refs.get('t2')).toBe('budget')
+    expect(c.focus).toBeNull()
+  })
+
+  it('is the selected branch with the way to it when a topic is selected', () => {
+    const c = mapContext(sheet, ['budget', 'puffer'], people)
+    // A topic selected inside a selected branch is not listed twice.
+    expect(c.text.split('\n')).toEqual([
+      'Sheet "Projekt" (mind map), selected branch (path: Plan):',
+      '- [t1] Budget {tags: geld}',
+      '  note: Geplant: 48.000 €. Noch offen.',
+      '  - [t2] Agentur / zweite Zeile {task: in_progress, due 2027-01-31, by Anna}',
+      '  - [t3] Puffer',
+    ])
+    expect(c.count).toBe(3)
+    expect(c.focus).toBe('budget')
+    expect(c.title).toBe('Budget')
+    expect([...c.refs]).toEqual([['t1', 'budget'], ['t2', 'agentur'], ['t3', 'puffer']])
+  })
+
+  it('stops at a limit and says so', () => {
+    const c = mapContext(sheet, [], people, 3)
+    expect(c.count).toBe(3)
+    expect(c.truncated).toBe(true)
+    expect(c.text).toContain('(3 more topics left out)')
+  })
+
+  it('is the text of a note, or of a text file; other files only by name', () => {
+    expect(noteContext('Ordner/Plan', '# Plan\nText')).toMatchObject({ kind: 'note', title: 'Ordner/Plan', text: 'Note "Ordner/Plan" (Markdown):\n\n# Plan\nText' })
+    const long = noteContext('L', 'x'.repeat(50_000))
+    expect(long.truncated).toBe(true)
+    expect(long.text.length).toBeLessThan(31_000)
+    expect(fileContext('a/Brief.txt', 'text', 'Hallo').text).toBe('File "a/Brief.txt" (text):\n\nHallo')
+    const pdf = fileContext('a/Vertrag.pdf', 'pdf', null)
+    expect(pdf.text).toBe('File "a/Vertrag.pdf" (pdf). Its content is not available to you.')
+    expect(pdf.unreadable).toBe(true)
+  })
+})
+
+describe('what is sent', () => {
+  it('tells the assistant its role, the language and how to propose changes', () => {
+    const s = systemPrompt('de', true)
+    expect(s).toContain("D'arulee MindFlow")
+    expect(s).toContain('German')
+    expect(s).toContain('```mindflow')
+    expect(s).toContain('add_topics')
+    expect(systemPrompt('en', true)).toContain('English')
+    // Without anything to change, the assistant is not told how to.
+    expect(systemPrompt('de', false)).not.toContain('```mindflow')
+  })
+
+  it('puts the context, the conversation so far and the question together', () => {
+    const p = buildPrompt({ context: 'KONTEXT', history: [{ role: 'user', text: 'Erste Frage' }, { role: 'assistant', text: 'Erste Antwort' }], question: 'Zweite Frage' })
+    expect(p).toBe('<context>\nKONTEXT\n</context>\n\n<conversation>\nUser: Erste Frage\n\nAssistant: Erste Antwort\n</conversation>\n\nUser: Zweite Frage')
+    expect(buildPrompt({ context: null, history: [], question: 'Nur das' })).toBe('User: Nur das')
+    // Only the last turns go along.
+    const many = Array.from({ length: 30 }, (_, i) => ({ role: i % 2 ? ('assistant' as const) : ('user' as const), text: `m${i}` }))
+    const cut = buildPrompt({ context: null, history: many, question: 'q' })
+    expect(cut).not.toContain('m0\n')
+    expect(cut).toContain('m29')
+  })
+})
+
+describe('what the assistant wants changed', () => {
+  const reply = [
+    'Ich schlage drei Unterthemen vor.',
+    '',
+    '```mindflow',
+    '{"actions":[{"type":"add_topics","parent":"t2","topics":[{"text":"Angebot einholen","task":true,"children":[{"text":"Drei Agenturen"}]},{"text":"Puffer prüfen","note":"10 %"}]},',
+    '{"type":"set_note","topic":"t2","note":"Stand geklärt","mode":"append"}]}',
+    '```',
+    '',
+    'Soll ich weitermachen?',
+  ].join('\n')
+
+  it('is read from the answer and taken out of what is shown', () => {
+    const r = parseReply(reply)
+    expect(r.text).toBe('Ich schlage drei Unterthemen vor.\n\nSoll ich weitermachen?')
+    expect(r.actions).toHaveLength(2)
+    expect(r.actions[0]).toMatchObject({ type: 'add_topics', parent: 't2' })
+    expect(r.problems).toEqual([])
+  })
+
+  it('hides a block that is still being written', () => {
+    const half = reply.slice(0, reply.indexOf('"children"'))
+    const r = parseReply(half)
+    expect(r.text).toBe('Ich schlage drei Unterthemen vor.')
+    expect(r.actions).toEqual([])
+    expect(r.pending).toBe(true)
+    // An ordinary code block stays as it is.
+    expect(parseReply('So:\n```js\nlet a = 1\n```').text).toBe('So:\n```js\nlet a = 1\n```')
+  })
+
+  it('takes several blocks, a single action without the list, and reports what it cannot read', () => {
+    const r = parseReply('A\n```mindflow\n{"type":"set_text","topic":"t1","text":"Neu"}\n```\nB\n```mindflow\n{kaputt\n```\n```mindflow\n{"type":"format_disk"}\n```\n```mindflow\n{"type":"add_topics","parent":"t1","topics":[]}\n```')
+    expect(r.actions).toEqual([{ type: 'set_text', topic: 't1', text: 'Neu' }])
+    expect(r.problems).toHaveLength(3)
+    expect(r.text).toBe('A\nB')
+  })
+
+  it('reads the note actions', () => {
+    const r = parseReply('```mindflow\n{"actions":[{"type":"write_note","content":"Neu","mode":"append"},{"type":"write_note","name":"Ordner/Plan","content":"# Plan","mode":"create"},{"type":"write_note","content":"alles neu","mode":"replace"}]}\n```')
+    expect(r.actions).toEqual([
+      { type: 'write_note', name: null, content: 'Neu', mode: 'append' },
+      { type: 'write_note', name: 'Ordner/Plan', content: '# Plan', mode: 'create' },
+      { type: 'write_note', name: null, content: 'alles neu', mode: 'replace' },
+    ])
+    // Replacing a whole note cannot be undone, so it is always asked for; the rest follows the mode.
+    expect(r.actions.map((a) => needsApproval(a, 'auto'))).toEqual([false, false, true])
+    expect(r.actions.map((a) => needsApproval(a, 'ask'))).toEqual([true, true, true])
+    expect(needsApproval({ type: 'set_text', topic: 't1', text: 'x' }, 'auto')).toBe(false)
+  })
+
+  it('says in words what an action would do', () => {
+    const names = new Map([['t2', 'Budget']])
+    const [add, note] = parseReply(reply).actions
+    expect(describeAction(add, names, 'de')).toBe('3 Themen unter „Budget“ anlegen')
+    expect(describeAction(note, names, 'de')).toBe('Notiz von „Budget“ ergänzen')
+    expect(describeAction(add, names, 'en')).toBe('Add 3 topics under “Budget”')
+    expect(describeAction({ type: 'write_note', name: null, content: 'x', mode: 'replace' }, names, 'de')).toBe('Text der offenen Notiz ersetzen')
+    expect(describeAction({ type: 'write_note', name: 'A/B', content: 'x', mode: 'create' }, names, 'de')).toBe('Notiz „A/B“ anlegen')
+  })
+
+  it('turns proposed topics into branches to insert, with notes and tasks', () => {
+    let n = 0
+    const clip = topicsToClip([{ text: 'Angebot einholen', task: true, children: [{ text: 'Drei Agenturen' }] }, { text: 'Puffer prüfen', note: '10 %' }], () => `id${++n}`)!
+    expect(clip.branches.map((b) => b.map((x) => x.text))).toEqual([['Angebot einholen', 'Drei Agenturen'], ['Puffer prüfen']])
+    const [offer, three] = clip.branches[0]
+    expect(offer.task).toMatchObject({ status: 'open', assignees: [] })
+    expect(three.parent).toBe(offer.id)
+    expect(offer.children).toEqual([three.id])
+    expect(clip.branches[1][0].note).toBe('10 %')
+    expect(topicsToClip([], () => 'x')).toBeNull()
+  })
+})

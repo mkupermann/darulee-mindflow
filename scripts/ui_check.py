@@ -214,6 +214,14 @@ def main() -> int:
         learn_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[ai] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[ai] {e}"))
+        ai_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1695,6 +1703,169 @@ def files_scenario(page, errors):
     check(tree_rows() == ["Woanders"], f"with a project open the chosen note folder is kept at the next start: {tree_rows()}")
     page.evaluate("fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_close', params: null }) }).then(r => r.json())")
     page.evaluate("localStorage.removeItem('project.path')")
+
+
+def ai_scenario(page, errors):
+    """The AI chat: what is on screen goes along, changes wait for approval (Ask) or happen at once (Auto).
+
+    The dev server offers an assistant named "Mock" that answers with the content of a file.
+    """
+    import tempfile
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[ai] {what}")
+
+    reply_file = Path(os.environ.get("MINDMAP_AI_MOCK") or Path(tempfile.gettempdir()) / "mindmap-ai-mock.txt")
+    sent_file = Path(str(reply_file) + ".prompt")
+
+    def answer(text, actions=None):
+        block = "\n\n```mindflow\n" + json.dumps({"actions": actions}, ensure_ascii=False) + "\n```" if actions else ""
+        reply_file.write_text(text + block, encoding="utf-8")
+        sent_file.unlink(missing_ok=True)
+
+    def texts():
+        return sorted(n["text"] for n in core_state(page)["document"]["sheets"][0]["nodes"].values())
+
+    def node(text):
+        return next(n for n in core_state(page)["document"]["sheets"][0]["nodes"].values() if n["text"] == text)
+
+    def ask(question):
+        before = page.locator(".ai-msg.assistant").count()
+        page.get_by_label("Frage an die KI").fill(question)
+        page.get_by_label("Frage an die KI").press("Enter")
+        page.wait_for_function(f"document.querySelectorAll('.ai-msg.assistant').length > {before} && !document.querySelector('.ai-typing')")
+        return page.locator(".ai-msg.assistant").last
+
+    folder = Path(tempfile.mkdtemp(prefix="mindmap-ai-"))
+    (folder / "Plan.md").write_text("# Plan\n\nErster Absatz.\n", encoding="utf-8")
+    (folder / "Brief.txt").write_text("Sehr geehrte Frau Ümit", encoding="utf-8")
+    page.add_init_script(f"localStorage.getItem('vault.path') || localStorage.setItem('vault.path', {json.dumps(str(folder))})")
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.locator("[data-node]").first.click()
+    page.keyboard.press("Tab")
+    page.keyboard.type("Budget")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelectorAll('[data-node]').length === 2")
+
+    # The chat is a tab of the sidebar; the selected branch is its context.
+    page.get_by_role("tab", name="KI", exact=True).click()
+    page.wait_for_selector(".ai-panel select")
+    page.get_by_label("Assistent", exact=True).select_option("mock")
+    names = page.get_by_label("Assistent", exact=True).locator("option").all_inner_texts()
+    check(all(any(n.startswith(x) for n in names) for x in ("Claude Code", "Codex", "OpenCode", "Ollama")), f"the four assistants are offered, installed or not: {names}")
+    check("Kontext: Budget · 1 Thema" in page.locator(".ai-context").inner_text(), f"the line above the input says what goes along: {page.locator('.ai-context').inner_text()!r}")
+    check(page.locator(".ai-panel .segmented button.on").inner_text() == "Ask", "changes wait for approval unless the user chooses otherwise")
+
+    # Ask: the answer is shown, the change is only proposed.
+    add = [{"type": "add_topics", "parent": "t1", "topics": [{"text": "Angebot einholen", "task": True, "children": [{"text": "Drei Agenturen"}]}, {"text": "Puffer prüfen", "note": "10 %"}]}]
+    answer("Ich schlage **drei** Themen vor.", add)
+    last = ask("Was fehlt hier?")
+    sent = sent_file.read_text(encoding="utf-8")
+    check("- [t1] Budget" in sent and "User: Was fehlt hier?" in sent and "```mindflow" in sent, "the selected branch, the question and how to propose changes are sent")
+    check("Ich schlage drei Themen vor." in last.inner_text() and "mindflow" not in last.inner_text() and "add_topics" not in last.inner_text(), "the answer is shown without the block of changes")
+    check(last.locator(".ai-proposal").inner_text().startswith("3 Themen unter „Budget“ anlegen"), f"the change is described in words: {last.locator('.ai-proposal').inner_text()!r}")
+    check("Angebot einholen" not in texts(), "in Ask mode nothing changes before the user approves")
+    page.screenshot(path=str(OUT / "ai-01-proposal.png"))
+    last.get_by_role("button", name="Übernehmen").click()
+    page.wait_for_function("document.querySelectorAll('[data-node]').length === 5")
+    check(node("Drei Agenturen")["parent"] == node("Angebot einholen")["id"] and node("Angebot einholen")["parent"] == node("Budget")["id"], "approving adds the topics below the topic the assistant named")
+    check(node("Angebot einholen")["task"]["status"] == "open" and node("Puffer prüfen")["note"] == "10 %", "proposed tasks and notes come along")
+    page.wait_for_selector(".ai-msg.assistant:last-child .ai-proposal.applied")
+    check("Kontext: Budget · 4 Themen" in page.locator(".ai-context").inner_text(), f"the chat stays on the branch it was asked about: {page.locator('.ai-context').inner_text()!r}")
+    check("Übernommen" in last.locator(".ai-proposal").inner_text() and last.get_by_role("button", name="Übernehmen").count() == 0, "the card says the change was made")
+    page.get_by_role("button", name="Rückgängig (⌘Z)").click()
+    page.wait_for_function("document.querySelectorAll('[data-node]').length === 2")
+    check(texts() == sorted(["Central topic", "Budget"]) or len(texts()) == 2, "one undo takes all added topics back")
+
+    # A proposal can be turned down; without the tick only the question goes out.
+    answer("Noch einmal.", add)
+    last = ask("Bitte nochmal")
+    check("Assistant: Ich schlage **drei** Themen vor." in sent_file.read_text(encoding="utf-8"), "the conversation so far goes along with the next question")
+    last.get_by_role("button", name="Verwerfen").click()
+    check("Verworfen" in last.locator(".ai-proposal").inner_text() and len(texts()) == 2, "a discarded proposal changes nothing")
+    page.locator(".ai-context input").uncheck()
+    answer("Ohne Kontext.")
+    ask("Nur diese Frage")
+    sent = sent_file.read_text(encoding="utf-8")
+    check("<context>" not in sent and "[t1]" not in sent and "User: Nur diese Frage" in sent, "without the tick the map is not sent")
+    page.locator(".ai-context input").check()
+
+    # Auto: the change is made at once.
+    page.locator(".ai-panel .segmented button", has_text="Auto").click()
+    answer("Erledigt.", [{"type": "set_text", "topic": "t1", "text": "Budget 2027"}, {"type": "set_note", "topic": "t1", "note": "Stand geklärt", "mode": "append"}])
+    last = ask("Benenne um")
+    page.wait_for_function("document.querySelectorAll('.ai-msg.assistant:last-child .ai-proposal.applied').length === 2")
+    check(node("Budget 2027")["note"] == "Stand geklärt", "in Auto mode the assistant's changes are made without asking")
+    page.screenshot(path=str(OUT / "ai-02-auto.png"))
+
+    # A change that cannot be made says why; one the app does not know is left out.
+    answer("Hm.", [{"type": "set_text", "topic": "t99", "text": "x"}, {"type": "format_disk"}])
+    last = ask("Ändere etwas")
+    page.wait_for_selector(".ai-msg.assistant:last-child .ai-proposal.failed")
+    check("Das Thema gibt es nicht mehr." in last.inner_text() and "nicht lesbar" in last.inner_text(), "a change that cannot be made or read is reported, not carried out")
+
+    # An assistant that fails is reported, and the app stays usable.
+    reply_file.unlink()
+    last = ask("Geht das?")
+    check(last.locator(".ai-error").count() == 1, "an assistant that fails shows its error in the chat")
+    check(page.get_by_label("Frage an die KI").is_enabled(), "the chat stays usable after an error")
+
+    # Right-click on a topic: ask about that branch.
+    answer("Kurz: ein Budget.")
+    before = page.locator(".ai-msg.assistant").count()
+    node_by_text(page, "Budget 2027").click(button="right")
+    page.get_by_role("menuitem", name="Frag die KI").click()
+    page.get_by_role("menuitem", name="Zusammenfassen").click()
+    page.wait_for_function(f"document.querySelectorAll('.ai-msg.assistant').length > {before} && !document.querySelector('.ai-typing')")
+    sent = sent_file.read_text(encoding="utf-8")
+    check("- [t1] Budget 2027" in sent and "Fasse das zusammen" in sent and "note: Stand geklärt" in sent, "“Frag die KI” on a topic sends a ready question with that branch")
+    node_by_text(page, "Budget 2027").click(button="right")
+    page.get_by_role("menuitem", name="Frag die KI").click()
+    page.get_by_role("menuitem", name="Eigene Frage …").click()
+    check(page.evaluate("document.activeElement?.getAttribute('aria-label')") == "Frage an die KI", "“Eigene Frage” puts the cursor into the chat")
+
+    # Beside the notes the chat is about the open note or file.
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-tree")
+    check(page.locator(".ai-panel").count() == 1 and page.get_by_role("tab").count() == 1, "the chat stays open beside the notes, the map's tabs do not")
+    page.locator(".notes-tree [role=treeitem]", has_text="Plan").click()
+    page.wait_for_function("document.querySelector('.ai-context')?.textContent.includes('Kontext: Notiz Plan')")
+    answer("Ich hänge einen Absatz an.", [{"type": "write_note", "content": "Zweiter Absatz von der KI.", "mode": "append"}])
+    last = ask("Ergänze die Notiz")
+    sent = sent_file.read_text(encoding="utf-8")
+    check('Note "Plan" (Markdown):' in sent and "Erster Absatz." in sent, "the open note is sent as context")
+    page.wait_for_selector(".ai-msg.assistant:last-child .ai-proposal.applied")
+    page.wait_for_function("document.querySelector('.note-pane textarea')?.value.includes('Zweiter Absatz von der KI.')")
+    check((folder / "Plan.md").read_text(encoding="utf-8") == "# Plan\n\nErster Absatz.\n\nZweiter Absatz von der KI.\n", f"in Auto mode text is appended to the open note and saved: {(folder / 'Plan.md').read_text(encoding='utf-8')!r}")
+    answer("Ich ersetze alles.", [{"type": "write_note", "content": "Alles neu.", "mode": "replace"}, {"type": "write_note", "name": "Ideen/Neu", "content": "# Neu", "mode": "create"}])
+    last = ask("Schreib neu")
+    page.wait_for_selector(".ai-msg.assistant:last-child .ai-proposal.applied")
+    check(last.locator(".ai-proposal.pending").count() == 1 and "Erster Absatz." in (folder / "Plan.md").read_text(encoding="utf-8"), "replacing a whole note asks even in Auto mode")
+    check((folder / "Ideen" / "Neu.md").read_text(encoding="utf-8") == "# Neu", "a new note is created in its folder")
+    page.wait_for_function("[...document.querySelectorAll('.notes-tree .tree-name')].some(e => e.textContent === 'Ideen')")
+    check(True, "the new note's folder appears in the tree")
+    page.screenshot(path=str(OUT / "ai-03-note.png"))
+
+    # A text file goes along with its text; from the tree the question is about the file clicked.
+    answer("Ein Brief.")
+    before = page.locator(".ai-msg.assistant").count()
+    page.locator(".notes-tree [role=treeitem]", has_text="Brief.txt").click(button="right")
+    page.get_by_role("menuitem", name="Frag die KI").click()
+    page.get_by_role("menuitem", name="Zusammenfassen").click()
+    page.wait_for_function(f"document.querySelectorAll('.ai-msg.assistant').length > {before} && !document.querySelector('.ai-typing')")
+    sent = sent_file.read_text(encoding="utf-8")
+    check('File "Brief.txt" (text):' in sent and "Sehr geehrte Frau Ümit" in sent, "“Frag die KI” on a text file sends its text")
+
+    # Back on the map the chat and its messages are still there.
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("tab", name="KI", exact=True).click()
+    check(page.locator(".ai-msg.user").count() >= 8, "the chat keeps its messages when the view changes")
+    page.get_by_role("button", name="Neuer Chat").click()
+    check(page.locator(".ai-msg").count() == 0, "“Neuer Chat” clears it")
 
 
 def learn_scenario(page, errors):

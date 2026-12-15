@@ -19,6 +19,12 @@ fn main() {
         std::env::temp_dir().join(format!("mindmap-recovery-{port}")),
     );
     let mut session = Session::new_document("Demo", "Sheet 1", "Central topic");
+    // For the browser checks an assistant named "mock" answers with the
+    // content of a file; `MINDMAP_AI_MOCK` may name another one.
+    let mock = std::env::var_os("MINDMAP_AI_MOCK")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::env::temp_dir().join("mindmap-ai-mock.txt"));
+    let assistants = mindmap_assist::Jobs::with_mock(Some(mock));
     let mcp = mindmap_mcp::Server {
         read_only: std::env::args().any(|a| a == "--mcp-read-only"),
     };
@@ -139,9 +145,16 @@ fn main() {
             Ok(v) => {
                 let method = v["method"].as_str().unwrap_or_default().to_owned();
                 let params = v.get("params").cloned().unwrap_or(Value::Null);
-                match dispatch(&mut session, &method, params) {
-                    Ok(state) => (200, json!(state)),
-                    Err(err) => (400, json!(err)),
+                if method.starts_with("ai_") {
+                    match mindmap_assist::dispatch(&assistants, &method, params) {
+                        Ok(v) => (200, v),
+                        Err(e) => (400, json!(ApiError::new("ai_failed", e))),
+                    }
+                } else {
+                    match dispatch(&mut session, &method, params) {
+                        Ok(state) => (200, json!(state)),
+                        Err(err) => (400, json!(err)),
+                    }
                 }
             }
             Err(e) => (

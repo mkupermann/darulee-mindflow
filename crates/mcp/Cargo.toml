@@ -12,10 +12,11 @@ mindmap-notation = { version = "0.1.0", path = "../notation" }
 mindmap-session = { version = "0.1.0", path = "../session" }
 serde_json = "1.0.154"
 tiny_http = { version = "0.12.0", optional = true }
+mindmap-assist = { version = "0.1.0", path = "../assist", optional = true }
 
 [features]
 # HTTP bridge to run the UI in a plain browser during development (also serves /mcp).
-devserver = ["dep:tiny_http"]
+devserver = ["dep:tiny_http", "dep:mindmap-assist"]
 
 [[bin]]
 name = "devserver"

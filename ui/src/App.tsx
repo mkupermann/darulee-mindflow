@@ -107,6 +107,12 @@ import { createStore, useStore } from './store'
 import { copyBranches, outlineToClip, parseOutline, pasteBranches, type Clip } from './clipboard'
 import { LANGUAGE_KEY, locale, storedLanguage, translate, type MessageKey } from './i18n'
 import { shortcutLabel } from './shortcutLabel'
+import { AiPanel, type AiRequest, type AiTarget } from './ai/AiPanel'
+import { topicsToClip, type AiAction } from './ai/actions'
+import { fileContext, mapContext, noteContext, NO_CONTEXT, type Gathered } from './ai/context'
+import { AI_PRESETS, askItems } from './ai/menu'
+import type { NotesHandle, NotesShown } from './notes/NotesView'
+import { vaultFileUrl } from './notes/vault'
 import { deleteSelection, indexAfter, moveNodes, previewAddNode, reparentOnly, selectionAfterDelete, withPreviews, type AddNodeCommand } from './ops'
 
 const t = (key: MessageKey) => shortcutLabel(translate(locale, key))
@@ -166,6 +172,9 @@ function fitClear(vp: Viewport, bounds: Rect, left: number, overview: boolean): 
   const g = fitBeside({ ...vp, height: vp.height - lift }, bounds, left)
   return { ...g, height: vp.height, cy: g.cy + lift / 2 / g.zoom }
 }
+
+const SIDE_TABS = ['format', 'details', 'tasks', 'people', 'learn', 'ai'] as const
+type SideTab = (typeof SIDE_TABS)[number]
 
 export default function App() {
   const [doc, setDoc] = useState<DocState | null>(null)
@@ -269,7 +278,11 @@ export default function App() {
   }
   const [routes, setRoutes] = useState<Record<string, Point[]>>({})
   const [view, setView] = useState<'map' | 'outline'>('map')
-  const [sideTab, setSideTab] = useState<'format' | 'details' | 'tasks' | 'people' | 'learn'>('format')
+  const [sideTab, setSideTab] = useState<SideTab>('format')
+  // The AI chat: what the notes view shows, and a question handed over from a menu.
+  const [notesShown, setNotesShown] = useState<NotesShown | null>(null)
+  const notesHandle = useRef<NotesHandle | null>(null)
+  const [aiRequest, setAiRequest] = useState<AiRequest | null>(null)
   const [query, setQuery] = useState('')
   const [filterMode, setFilterMode] = useState<FilterMode>('dim')
   /** Filter bar shown: null leaves it to the sheet (task boards show it). */
@@ -2298,6 +2311,84 @@ export default function App() {
     }
   }
 
+  /** Opens the AI chat with a question: sent at once, or (null) left for the user to type. */
+  const askAi = (question: string | null, target?: AiTarget) => {
+    setPanelOpen(true)
+    setSideTab('ai')
+    setAiRequest({ id: Date.now(), question: question ?? '', send: question !== null, target })
+  }
+
+  /** What the chat would send along right now, for the line above its input. */
+  const aiSummary: { kind: Gathered['kind']; title: string; count: number; unreadable?: boolean } = (() => {
+    if (notesOpen) return notesShown ? { kind: notesShown.kind, title: notesShown.name, count: 0, unreadable: notesShown.kind === 'file' && notesShown.fileKind !== 'text' } : { kind: 'none', title: '', count: 0 }
+    if (!sheet || !doc) return { kind: 'none', title: '', count: 0 }
+    const c = mapContext(sheet, selection.nodes, doc.document.people)
+    return { kind: 'map', title: c.title, count: c.count }
+  })()
+
+  const gatherAi = async (target?: AiTarget): Promise<Gathered> => {
+    const fileText = async (name: string, kind: string | undefined) => fileContext(name, kind ?? 'file', kind === 'text' ? await (await fetch(vaultFileUrl(name))).text() : null)
+    if (target) {
+      if (target.kind === 'note') return noteContext(target.name, (await vaultApi.read(target.name)).content)
+      return fileText(target.name, vault.files?.find((f) => f.name === target.name)?.kind)
+    }
+    if (notesOpen) {
+      if (!notesShown) return NO_CONTEXT
+      if (notesShown.kind === 'file') return fileText(notesShown.name, notesShown.fileKind)
+      return noteContext(notesShown.name, notesHandle.current?.content() ?? (await vaultApi.read(notesShown.name)).content)
+    }
+    return sheet && doc ? mapContext(sheet, selection.nodes, doc.document.people) : NO_CONTEXT
+  }
+
+  /** Carries out one change an assistant proposed; resolves to what went wrong, or null. */
+  const applyAi = async (action: AiAction, context: Gathered): Promise<string | null> => {
+    try {
+      if (action.type === 'write_note') {
+        if (!vault.path) return t('ai.err.noNotes')
+        const open = notesOpen && notesShown?.kind === 'note' ? notesShown.name : context.kind === 'note' ? context.title : null
+        if (action.mode === 'create') {
+          const name = action.name!
+          if (vault.notes.some((n) => n.name.toLowerCase() === name.toLowerCase())) return t('ai.err.exists')
+          await vaultApi.create(name, action.content)
+          refreshVault()
+          return null
+        }
+        const name = action.name ?? open
+        if (!name) return t('ai.err.noNote')
+        const editing = notesOpen && notesShown?.kind === 'note' && notesShown.name.toLowerCase() === name.toLowerCase() ? notesHandle.current : null
+        const before = editing?.content() ?? (await vaultApi.read(name)).content
+        const text = action.mode === 'replace' ? action.content : `${before.replace(/\s+$/, '')}${before.trim() ? '\n\n' : ''}${action.content}\n`
+        if (editing) await editing.write(text)
+        else await vaultApi.write(name, text)
+        refreshVault()
+        return null
+      }
+      if (!sheet) return t('ai.err.noTopic')
+      const resolve = (ref: string): string | null => {
+        const id = ref === 'root' ? sheet.roots[0] : ref === 'selection' ? (context.focus ?? focused ?? sheet.roots[0]) : context.refs.get(ref.replace(/^\[|\]$/g, ''))
+        return id && sheet.nodes[id] ? id : null
+      }
+      if (action.type === 'add_topics') {
+        if (sheet.kind !== 'mindmap') return t('ai.err.diagram')
+        const parent = resolve(action.parent)
+        if (!parent) return action.parent === 'selection' ? t('ai.err.noSelection') : t('ai.err.noTopic')
+        // The selection stays what the chat is about, so a follow-up question means the same branch.
+        const before = selection
+        const added = await pasteTopics(topicsToClip(action.topics, newId), false, parent)
+        if (added) setSelection(before)
+        return added ? null : t('ai.err.noTopic')
+      }
+      const node = resolve(action.topic)
+      if (!node) return t('ai.err.noTopic')
+      if (action.type === 'set_text') return (await exec({ type: 'set_node_text', sheet: sheet.id, node, text: action.text })) ? null : t('ai.err.noTopic')
+      const old = sheet.nodes[node].note
+      const note = action.mode === 'replace' || !old.trim() ? action.note : `${old.replace(/\s+$/, '')}\n\n${action.note}`
+      return (await exec({ type: 'set_note', sheet: sheet.id, node, note })) ? null : t('ai.err.noTopic')
+    } catch (e) {
+      return e instanceof Error ? e.message : typeof e === 'object' && e && 'message' in e ? String((e as { message: unknown }).message) : String(e)
+    }
+  }
+
   const nodeMenu = (node: string): MenuItem[] => {
     const n = sheet?.nodes[node]
     const diagram = !!sheet && sheet.kind !== 'mindmap'
@@ -2308,6 +2399,11 @@ export default function App() {
       { label: diagram ? t('menu.nextElement') : t('toolbar.addChild').replace(/ \(.*\)$/, ''), icon: 'child', shortcut: 'Tab', run: () => addChild(node) },
       { label: t('toolbar.addSibling').replace(/ \(.*\)$/, ''), icon: 'sibling', shortcut: '↵', topicOnly: true, run: () => addSibling(node) },
       { label: t('menu.edit'), shortcut: 'F2', run: () => startEdit(node) },
+      askItems((question) => {
+        // The question is about this branch.
+        if (!selection.nodes.includes(node)) setSelection({ nodes: [node], edges: [], frames: [] })
+        askAi(question)
+      }, !diagram),
       line,
       { label: n?.note ? t('menu.editNote') : t('menu.addNote'), icon: 'note', run: () => openDetails(node, 'note') },
       { label: t('menu.newMarkdown'), icon: 'note', run: () => void addMarkdownNote(node) },
@@ -2903,7 +2999,9 @@ export default function App() {
     { id: 'search', label: t('search.label'), shortcut: '⌘F', run: () => searchRef.current?.focus() },
     { id: 'outline', label: plain('toolbar.outline'), shortcut: '⇧⌘O', run: () => setView((v) => (v === 'map' ? 'outline' : 'map')) },
     { id: 'sidebar', label: plain('toolbar.sidebar'), shortcut: '⌘\\', run: () => setPanelOpen((o) => !o) },
-    ...(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => ({ id: `tab-${tab}`, label: `${t('palette.show')}: ${t(`side.${tab}`)}`, run: () => (setPanelOpen(true), setSideTab(tab)) })),
+    ...SIDE_TABS.map((tab) => ({ id: `tab-${tab}`, label: `${t('palette.show')}: ${t(`side.${tab}`)}`, run: () => (setPanelOpen(true), setSideTab(tab)) })),
+    { id: 'ai-ask', label: `${t('ai.ask')} …`, keywords: 'ki ai chat assistent claude codex ollama opencode fragen ask', run: () => askAi(null) },
+    ...AI_PRESETS.map((p) => ({ id: `ai-${p}`, label: `${t('ai.ask')}: ${t(`ai.ask.${p}`)}`, keywords: 'ki ai', run: () => askAi(t(`ai.q.${p}`)) })),
     { id: 'fit', label: plain('toolbar.fit'), shortcut: '⇧1', run: fit },
     { id: 'zoom100', label: plain('toolbar.zoomReset'), shortcut: '⌘0', run: () => setViewport((vp) => ({ ...vp, zoom: 1 })) },
     { id: 'zoom-in', label: plain('toolbar.zoomIn'), shortcut: '⌘+', run: () => zoomBy(ZOOM_STEP) },
@@ -3156,6 +3254,9 @@ export default function App() {
           folders={vault.folders}
           files={vault.files}
           onChangeFolder={() => chooseVault()}
+          onShown={setNotesShown}
+          handle={notesHandle}
+          onAskAi={(kind, name, question) => askAi(question, { kind, name })}
           onRenameFolder={async (name, to) => {
             const ok = !!(await apply(() => api.call<DocState>('vault_folder_rename', { name, to })))
             if (ok) {
@@ -3662,11 +3763,11 @@ export default function App() {
           />
         )}
       </main>
-      {/* The sidebar is about the map; with the notes open it would only take room. */}
-      {panelOpen && catalog && !notesOpen && (
+      {/* The sidebar is about the map; beside the notes only the AI chat is of use. */}
+      {panelOpen && catalog && (!notesOpen || sideTab === 'ai') && (
         <div className="sidebar">
           <div className="side-tabs" role="tablist">
-            {(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => (
+            {(notesOpen ? (['ai'] as const) : SIDE_TABS).map((tab) => (
               <button key={tab} role="tab" aria-selected={sideTab === tab} className={sideTab === tab ? 'on' : ''} onClick={() => setSideTab(tab)}>
                 {t(tab === 'details' && sheet.kind !== 'mindmap' ? 'side.element' : `side.${tab}`)}
               </button>
@@ -3676,6 +3777,7 @@ export default function App() {
             </button>
           </div>
           <div className="side-body" role="tabpanel">
+            {sideTab === 'ai' && <AiPanel summary={aiSummary} gather={gatherAi} canChange={notesOpen ? !!vault.path : sheet.kind === 'mindmap' || !!vault.path} apply={applyAi} request={aiRequest} />}
             {sideTab === 'format' && (
               <FormatPanel
                 doc={doc.document}
@@ -3743,12 +3845,14 @@ export default function App() {
           </div>
         </div>
       )}
-      {(!panelOpen || !catalog) && !notesOpen && (
+      {(notesOpen ? !(panelOpen && sideTab === 'ai') : !panelOpen || !catalog) && (
         <nav className="side-rail" aria-label={t('toolbar.sidebar')}>
-          <button title={t('side.expand')} aria-label={t('side.expand')} onClick={() => setPanelOpen(true)}>
-            «
-          </button>
-          {(['format', 'details', 'tasks', 'people', 'learn'] as const).map((tab) => (
+          {!notesOpen && (
+            <button title={t('side.expand')} aria-label={t('side.expand')} onClick={() => setPanelOpen(true)}>
+              «
+            </button>
+          )}
+          {(notesOpen ? (['ai'] as const) : SIDE_TABS).map((tab) => (
             <button
               key={tab}
               title={t(`side.${tab}`)}
@@ -3758,7 +3862,7 @@ export default function App() {
                 setPanelOpen(true)
               }}
             >
-              <Icon name={({ format: 'brush', details: 'note', tasks: 'check', people: 'person', learn: 'target' } as const)[tab]} size={17} />
+              <Icon name={({ format: 'brush', details: 'note', tasks: 'check', people: 'person', learn: 'target', ai: 'chat' } as const)[tab]} size={17} />
             </button>
           ))}
         </nav>

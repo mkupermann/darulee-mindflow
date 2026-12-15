@@ -1,0 +1,16 @@
+[package]
+name = "mindmap-assist"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Talks to AI assistants installed on the machine for D'arulee MindFlow"
+
+[dependencies]
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+
+[dev-dependencies]
+tempfile = "3.27.0"
+
+[lints]
+workspace = true

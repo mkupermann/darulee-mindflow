@@ -333,6 +333,17 @@ Click **+ ETVX** in the tab bar for a sheet with an empty step and a filled exam
 </details>
 
 <details>
+<summary><b>AI chat in the sidebar</b></summary>
+
+- The tab **AI** of the sidebar chats with an assistant installed on your machine: Claude Code, Codex, OpenCode or Ollama. The app starts the program you already have and set up; it brings no model and no account of its own.
+- What you see on the left goes along as context: the selected branch or the whole sheet, the open note, or a text file of the notes folder. The line above the input says what is sent; untick it and only the question goes out. The panel also says whether the question stays on the machine (local Ollama models) or goes to the service behind the assistant.
+- **Ask** (default): the assistant proposes changes (new topics, a new wording, a topic's note, text for a note) and you apply or discard each. **Auto**: changes are made at once. Replacing a whole note asks in both modes. Changes to the map are commands like any other, so ⌘Z takes them back.
+- **Ask the AI** in the right-click menu of a topic, a note or a file, and in ⌘K, with ready questions (summarise, suggest subtopics, find gaps and risks, derive tasks) or your own.
+- The assistants get no tools and no access to files: they answer with text, and the app carries out what they propose.
+
+</details>
+
+<details>
 <summary><b>Assistants via MCP</b></summary>
 
 - AI assistants that speak the Model Context Protocol (Claude Desktop, Claude Code, OpenCode, …) can read and edit the open map through 40 tools: topics, tasks, people, tables, BPMN and ArchiMate diagrams, formats, sheets, exports as text.
@@ -402,7 +413,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (227 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (257 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

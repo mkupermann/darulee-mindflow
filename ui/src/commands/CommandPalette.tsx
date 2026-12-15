@@ -87,11 +87,15 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
     const el = ref.current
     if (!el) return
     el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
-    // Keep the menu on screen.
+  }, [])
+  // Keep the menu on screen, also once a group has opened and made it longer.
+  useEffect(() => {
+    const el = ref.current
+    if (!el) return
     const r = el.getBoundingClientRect()
     if (r.right > window.innerWidth) el.style.left = `${Math.max(4, window.innerWidth - r.width - 4)}px`
     if (r.bottom > window.innerHeight) el.style.top = `${Math.max(4, window.innerHeight - r.height - 4)}px`
-  }, [])
+  }, [openGroup])
   return (
     <div className="palette-backdrop transparent" onPointerDown={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
       <div

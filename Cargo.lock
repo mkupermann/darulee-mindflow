@@ -2525,6 +2525,7 @@ name = "mindmap-app"
 version = "0.1.0"
 dependencies = [
  "log",
+ "mindmap-assist",
  "mindmap-core",
  "mindmap-mcp",
  "mindmap-session",
@@ -2536,6 +2537,15 @@ dependencies = [
  "tauri-plugin-log",
  "tauri-plugin-opener",
  "tiny_http",
+]
+
+[[package]]
+name = "mindmap-assist"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
 ]
 
 [[package]]
@@ -2595,6 +2605,7 @@ dependencies = [
 name = "mindmap-mcp"
 version = "0.1.0"
 dependencies = [
+ "mindmap-assist",
  "mindmap-core",
  "mindmap-export",
  "mindmap-notation",

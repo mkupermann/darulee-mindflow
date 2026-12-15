@@ -58,9 +58,15 @@ fn app_info() -> AppInfo {
 #[tauri::command]
 fn rpc(
     state: tauri::State<'_, Mutex<Session>>,
+    assistants: tauri::State<'_, mindmap_assist::Jobs>,
     method: String,
     params: Value,
 ) -> Result<Value, ApiError> {
+    // Questions to AI assistants run beside the document and do not wait for it.
+    if method.starts_with("ai_") {
+        return mindmap_assist::dispatch(&assistants, &method, params)
+            .map_err(|e| ApiError::new("ai_failed", e));
+    }
     let mut session = state
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -149,6 +155,7 @@ pub fn run() {
         })
         .manage(Mutex::new(Session::new_document("", "", "")))
         .manage(mcp::McpState::default())
+        .manage(mindmap_assist::Jobs::new())
         .manage(OpenedFiles::default())
         .setup(|app| {
             mcp::init(app.handle());

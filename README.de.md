@@ -144,6 +144,15 @@ Auftrag und Architektur: [CLAUDE.md](CLAUDE.md) und [AGENTS.md](AGENTS.md) · St
 - **Projektordner**: ein gewöhnlicher Ordner mit mehreren Maps und Markdown-Notizen; `.darulee/project.json` macht ihn zum Projekt.
 - **Projektdatei** (`.mindproject`): der gepackte Projektordner zum Weitergeben.
 
+## KI-Chat in der Seitenleiste
+
+Der Reiter „KI“ rechts spricht mit einem Assistenten, der auf dem Rechner installiert ist: Claude Code, Codex, OpenCode oder Ollama. Die App startet das vorhandene Programm und bringt weder Modell noch Konto mit.
+
+- **Kontext:** Was links zu sehen ist, geht mit: der gewählte Zweig oder das ganze Blatt, die offene Notiz oder eine Textdatei. Die Zeile über dem Eingabefeld zeigt es; ohne Haken geht nur die Frage hinaus. Darunter steht, ob die Frage auf dem Rechner bleibt (lokale Ollama-Modelle) oder an den Dienst hinter dem Assistenten geht.
+- **Ask** (Standard): Die KI schlägt Änderungen vor, jede wird einzeln übernommen oder verworfen. **Auto**: Die KI schreibt sofort in Map und Notiz. Das Ersetzen einer ganzen Notiz fragt in beiden Fällen. Änderungen an der Map nimmt ⌘Z zurück.
+- **Frag die KI** im Rechtsklick auf ein Thema, eine Notiz oder eine Datei und über ⌘K, mit fertigen Fragen oder einer eigenen.
+- Die Assistenten bekommen keine Werkzeuge und keinen Dateizugriff. Sie antworten mit Text, und die App führt aus, was sie vorschlagen.
+
 ## Assistenten (MCP)
 
 In der App: ⌘K → „Assistenten verbinden (MCP)“ → einschalten. Der Dialog zeigt die fertige Konfiguration für Claude Desktop, OpenCode und Claude Code. Der Server lauscht nur auf `127.0.0.1:47431` und ist mit einem Schlüssel geschützt.

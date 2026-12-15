@@ -90,6 +90,12 @@ async function send<T>(method: string, params: unknown): Promise<T> {
   }
 }
 
+/**
+ * A call that does not wait in the queue of document changes: for questions
+ * to AI assistants, which run beside the document.
+ */
+export const direct = <T>(method: string, params: unknown = null): Promise<T> => send<T>(method, params)
+
 export const api = {
   catalog: () => rpc<AppCatalog>('catalog'),
   newDocument: (title: string, sheetName: string, rootText: string, template = 'blank', locale = 'de') =>
