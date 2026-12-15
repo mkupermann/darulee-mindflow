@@ -226,3 +226,34 @@ fn handwriting_pictures_sit_beside_their_note() {
     }
     let _ = Vault::open(dir.path()).unwrap();
 }
+
+#[test]
+fn the_listing_names_every_folder_also_empty_ones() {
+    let dir = tempfile::tempdir().unwrap();
+    for folder in ["Projekte/Angebot", "Leer", ".obsidian", "Projekte/.git"] {
+        std::fs::create_dir_all(dir.path().join(folder)).unwrap();
+    }
+    std::fs::write(dir.path().join("Projekte/Angebot/Preis.md"), "x").unwrap();
+    std::fs::write(dir.path().join("Start.md"), "x").unwrap();
+    let mut s = Session::new_document("", "Blatt", "Thema");
+    let list = dispatch(
+        &mut s,
+        "vault_open",
+        json!({ "path": dir.path().to_str().unwrap() }),
+    )
+    .unwrap();
+    // Sorted, with `/`, without hidden folders.
+    assert_eq!(
+        list["folders"],
+        json!(["Leer", "Projekte", "Projekte/Angebot"])
+    );
+    let names: Vec<&str> = list["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Projekte/Angebot/Preis", "Start"]);
+    let closed = dispatch(&mut s, "vault_close", json!(null)).unwrap();
+    assert_eq!(closed["folders"], json!([]));
+}

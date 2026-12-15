@@ -255,6 +255,13 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Nachtrag am selben Tag: Kartenzahl am Spaltenkopf (Marke `cards` in `ui/src/canvas/scene.ts`), „Board-Spalte für Status“ im Kontextmenü und über ⌘K, Hinweis im Hilfe-Dialog, Abschnitt 8 in `docs/tutorials/02-notes-tasks-people.md`. Vitest +1 (237), Ende-zu-Ende +6 (189). Das Tutorial-Bild `02-kanban.png` entstand mit den Schritten, die jetzt in `scripts/tutorial_shots.py` stehen; das ganze Skript lief dafür nicht, die übrigen Bilder sind unverändert.
 - Offen: Ein Chip trifft wie die Suche auf den Wortanfang, `#test` nimmt also `#testplan` mit. Die ⌘K-Einträge für Spalten sind nicht im Browser durchgeklickt. Kein Limit je Spalte.
 
+## Notizordner als Baum (2026-12-15, Wunsch des Auftraggebers)
+- Die Notizliste zeigt Ordner, Unterordner (auch leere) und ihre Notizen als Baum, umschaltbar auf die flache Liste: `ui/src/notes/tree.ts`, `NotesView.tsx`; der Kern meldet die Ordner (`Vault::folders`, Feld `folders` der Auflistung). Begründung und Grenzen in `DECISIONS.md`.
+- Tests: Sitzung +1, Vitest +6 (243), Ende-zu-Ende +7 (196).
+- Geprüft unter macOS (Chromium gegen den echten Kern): `./scripts/check.sh` grün, `scripts/ui_check.py` 196/196 ohne Konsolenfehler.
+- Nicht geprüft: Ordner mit sehr vielen Notizen (die Liste wird nicht virtualisiert), Tastaturbedienung des Baums mit Pfeiltasten (es gibt nur Tab und Enter), die echte App per Hand.
+- Offen: Ordner anlegen, umbenennen, löschen; Notizen per Ziehen verschieben; „+“ im gewählten Ordner statt im Wurzelordner.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

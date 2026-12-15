@@ -4608,3 +4608,47 @@ button.layer-name {
   font: inherit;
   cursor: pointer;
 }
+
+/* The note list as a tree of folders. */
+.notes-listmode {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 0 8px 6px;
+}
+.notes-listmode .segmented button {
+  padding: 2px 9px;
+  font-size: 12px;
+}
+.notes-list li button.tree-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+}
+.notes-list li button.tree-row.folder {
+  color: var(--muted);
+  font-weight: 600;
+}
+.notes-tree .chevron {
+  flex: none;
+  transition: transform 0.12s;
+}
+.notes-tree .chevron.open {
+  transform: rotate(90deg);
+}
+.notes-tree .tree-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notes-tree .tree-count {
+  flex: none;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}

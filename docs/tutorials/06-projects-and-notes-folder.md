@@ -36,6 +36,8 @@ The project folder is also the notes folder: every Markdown file in it is a note
 3. Write Markdown on the left; the preview is on the right. Type `[[` to link to another note: `[[Lake hotel]]`. A link to a note that does not exist yet is shown dashed; clicking it creates the note.
 4. Click "Rename" and give the note a name. Links to it are updated.
 
+The list on the left shows the folder as a tree. A note named `Trips/Lake hotel` lies in the folder "Trips"; rename a note that way to move it into a folder. Click a folder to close or open it, the number beside it counts the notes below. "List" above the tree shows all notes in one flat list, "Folders" brings the tree back.
+
 ![A note with two links, and its preview](img/06-notes.png)
 
 "Linked from" below the preview lists the notes and topics that link to this one. The notes are ordinary `.md` files; the same folder can be opened in Obsidian or any Markdown program.

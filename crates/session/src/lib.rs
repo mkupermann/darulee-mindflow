@@ -1160,8 +1160,10 @@ fn project_call(session: &mut Session, method: &str, p: VaultParams) -> Result<V
 fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Value, ApiError> {
     let fail = |e: vault::VaultError| ApiError::new("vault_failed", e);
     let listing = |s: &Session| match s.vault() {
-        Some(v) => serde_json::json!({ "path": v.root().display().to_string(), "notes": v.list() }),
-        None => serde_json::json!({ "path": null, "notes": [] }),
+        Some(v) => {
+            serde_json::json!({ "path": v.root().display().to_string(), "notes": v.list(), "folders": v.folders() })
+        }
+        None => serde_json::json!({ "path": null, "notes": [], "folders": [] }),
     };
     match method {
         "vault_open" => {

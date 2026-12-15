@@ -162,6 +162,8 @@ Draw boxes, circles and diamonds with lines or arrows between them, press **Stru
 
 Your notes are plain **Markdown files** in a folder of your choice — the same folder works in Obsidian. Every open note and every sheet gets a **tab** under the toolbar; ⌃Tab moves through them.
 
+The list on the left shows the folder as a **tree**: folders with their subfolders and the notes in them, empty folders included, each with the number of notes below it. Click a folder to close or open it; *List* shows all notes in one flat list instead. Searching always lists the matches flat, whatever folder they are in.
+
 Right-click a topic or branch and choose **Add new Markdown note**: the note is created in your project or notes folder (or in a folder next to the map), starts with the topic's title and its branch as an outline, and is linked to the topic at once.
 
 Links go both ways. In a note, type `[[` and the app suggests other notes **and the topics and sheets of your map**; a click on such a link jumps right to the topic. On a topic, link to a note or **to one section of a note** (`Budget review › Open questions`). Each note lists everything that points to it, from notes and from maps. Formulas written as `$…$` or `$$…$$` are typeset, as in Obsidian.
@@ -304,7 +306,7 @@ Click **+ ETVX** in the tab bar for a sheet with an empty step and a filled exam
 <details>
 <summary><b>Knowledge: notes, tasks, people, tables, learning</b></summary>
 
-- A notes folder of Markdown files linked with `[[Name]]` and `[[Name#Section]]`, with backlinks from notes and maps.
+- A notes folder of Markdown files linked with `[[Name]]` and `[[Name#Section]]`, with backlinks from notes and maps. The notes are shown as a tree of folders and subfolders, or as a flat list.
 - "Add new Markdown note" on any topic or branch: a new file in the project or notes folder (or next to the map), filled with the title and the branch, linked to the topic.
 - Tasks with status, priority, progress, dates and assignees; a task list per document, sheet or branch.
 - A people directory per document; people involved in a topic, assigned to a task, or responsible for a whole branch.
@@ -392,7 +394,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (189 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (196 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

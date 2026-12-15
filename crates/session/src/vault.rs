@@ -198,6 +198,29 @@ impl Vault {
         out
     }
 
+    /// All folders below the root, also empty ones, as paths with `/`,
+    /// sorted by name. Hidden folders are left out, as their notes are.
+    pub fn folders(&self) -> Vec<String> {
+        fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for e in entries.flatten() {
+                let file = e.file_name().to_string_lossy().into_owned();
+                if skipped(&file) || !e.metadata().is_ok_and(|m| m.is_dir()) {
+                    continue;
+                }
+                let path = format!("{prefix}{file}");
+                walk(&e.path(), &format!("{path}/"), out);
+                out.push(path);
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.root, "", &mut out);
+        out.sort_by_key(|n| n.to_lowercase());
+        out
+    }
+
     /// The note a link target means: the full name, else the only or first note with that last part.
     pub fn resolve(&self, target: &str) -> Option<String> {
         let target = target.trim().trim_end_matches(".md");

@@ -585,3 +585,12 @@ Anlass: Wunsch des Auftraggebers nach einer Kanban-Vorlage, bei der die Spalte d
 - **Alternativen in der Suchsprache:** `#a,b` und `@anna,ben` treffen, wenn eines davon passt; mehrere Begriffe bleiben UND. Zwei gewählte Personen als UND ergäben fast immer ein leeres Board. Werte mit Leerzeichen stehen in Anführungszeichen (`@"anna schmidt"`). Wie bisher zählt der Wortanfang: `#test` trifft auch `#testplan`, ein Chip kann also Karten mit einem längeren Schlagwort mitnehmen.
 - **Als Blatt in ein vorhandenes Dokument** kommt das Board ohne Beispielpersonen, weil Personen dem Dokument gehören.
 - **Kartenzahl am Spaltenkopf** als Marke wie die übrigen Symbole am Thema, nicht als Text im Titel: Der Titel bleibt, was der Nutzer geschrieben hat, und die Zahl steht im selben SVG auch im Export. Gezählt werden die Karten direkt unter der Spalte, unabhängig vom Filter.
+
+## 2026-12-15 – Notizordner als Baum
+Anlass: Wunsch des Auftraggebers, bei den Notizen die Ordnerstruktur mit Unterordnern und den enthaltenen Notizen zu sehen. Bisher stand der Ordner nur als Unterzeile an jeder Notiz einer flachen Liste.
+- **Baum als Standard, Liste bleibt.** Über der Liste schaltet „Ordner | Liste“ um; die Wahl und die zugeklappten Ordner merkt sich die App (`localStorage`). Ordner stehen vor Notizen, beides alphabetisch; neben jedem Ordner steht die Zahl der Notizen darunter, Unterordner mitgezählt.
+- **Leere Ordner gehören dazu.** Die Notizliste des Kerns nennt nur Dateien, ein Ordner ohne Notiz wäre unsichtbar. `Vault::folders` liefert deshalb alle Ordner, die Auflistung trägt sie als `folders` mit. Versteckte Ordner (`.obsidian`, `.git`) bleiben wie ihre Notizen draußen.
+- **Suche bleibt flach.** Sobald im Suchfeld etwas steht, erscheinen die Treffer als Liste mit Ordner und Fundstelle, auch aus zugeklappten Ordnern. Ein Baum, der nur Treffer zeigt, hätte die Fundstellen verdrängt.
+- **Der Ordner der gezeigten Notiz klappt auf,** wenn die Notiz wechselt (etwa über einen Verweis), danach lässt er sich wieder schließen.
+- **Groß- und Kleinschreibung:** Ordner gelten unabhängig davon als derselbe, wie es das Dateisystem unter macOS und Windows sieht. Unter Linux mit zwei Ordnern, die sich nur darin unterscheiden, erscheinen sie als einer.
+- Nicht umgesetzt: Ordner anlegen, umbenennen oder löschen und Notizen per Ziehen verschieben. Eine Notiz kommt weiter über ihren Namen in einen Ordner (`Ordner/Name`); „+“ legt im Wurzelordner an.

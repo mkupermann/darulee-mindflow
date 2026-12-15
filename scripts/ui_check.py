@@ -1350,6 +1350,9 @@ def notes_scenario(page, errors):
     (folder / "Ziele.md").write_text("Mehr Umsatz, siehe [[Strategie]].")
     (folder / "Kunden").mkdir()
     (folder / "Kunden" / "Mittelstand.md").write_text("Fertigung und Handel")
+    (folder / "Kunden" / "Alt").mkdir()
+    (folder / "Archiv").mkdir()
+    (folder / ".obsidian").mkdir()
     out = Path(tempfile.mkdtemp(prefix="mindmap-vault-out-"))
 
     page.goto(URL)
@@ -1360,7 +1363,36 @@ def notes_scenario(page, errors):
     page.once("dialog", lambda d: d.accept(str(folder)))
     page.get_by_role("button", name="Notizordner wählen").click()
     page.wait_for_selector(".notes-view")
-    check(page.locator(".notes-list li button").count() == 2, "note folder lists its Markdown files, also in subfolders")
+    check(page.locator(".notes-list li button:not(.folder)").count() == 2, "note folder lists its Markdown files, also in subfolders")
+
+    # The list is a tree: folders with their subfolders and notes, empty ones too.
+    def tree_rows():
+        return page.locator(".notes-tree [role=treeitem]").evaluate_all(
+            "els => els.map(e => '  '.repeat(Number(e.getAttribute('aria-level')) - 1) + e.querySelector('.tree-name').textContent + (e.classList.contains('folder') ? ' (' + e.querySelector('.tree-count').textContent + ')' : ''))"
+        )
+
+    check(tree_rows() == ["Archiv (0)", "Kunden (1)", "  Alt (0)", "  Mittelstand", "Ziele"], f"folders, subfolders and their notes as a tree: {tree_rows()}")
+    kunden = page.get_by_role("treeitem", name="Kunden")
+    kunden.click()
+    check(tree_rows() == ["Archiv (0)", "Kunden (1)", "Ziele"] and kunden.get_attribute("aria-expanded") == "false", "a folder closes with what is in it")
+    page.get_by_role("button", name="Alle aufklappen").click()
+    check(len(tree_rows()) == 5, "‘expand all’ opens every folder")
+    page.get_by_role("button", name="Alle zuklappen").click()
+    check(tree_rows() == ["Archiv (0)", "Kunden (1)", "Ziele"], "‘collapse all’ closes every folder")
+    page.get_by_role("group", name="Darstellung der Notizliste").get_by_role("button", name="Liste").click()
+    flat = page.locator(".notes-list li button").all_inner_texts()
+    check(len(flat) == 2 and page.locator(".notes-tree").count() == 0 and any("Kunden" in x for x in flat), f"the flat list is still there: {flat}")
+    page.get_by_role("group", name="Darstellung der Notizliste").get_by_role("button", name="Ordner").click()
+    # Searching shows matches as a flat list; clearing brings the tree back with its closed folders.
+    page.get_by_label("Notizen durchsuchen …").fill("Fertigung")
+    page.wait_for_function("document.querySelectorAll('.notes-list li button').length === 1 && !document.querySelector('.notes-tree')")
+    check("Mittelstand" in page.locator(".notes-list li button").first.inner_text(), "searching lists the matches, also from a closed folder")
+    page.locator(".notes-list li button").first.click()
+    page.get_by_label("Notizen durchsuchen …").fill("")
+    page.wait_for_selector(".notes-tree")
+    check("  Mittelstand" in tree_rows() and page.locator(".notes-tree .tree-row.active .tree-name").inner_text() == "Mittelstand", f"the folder of the note shown opens: {tree_rows()}")
+    page.screenshot(path=str(OUT / "notes-00-tree.png"))
+    page.get_by_role("button", name="Alle aufklappen").click()
 
     # New note, renamed; typing [[ suggests notes.
     page.get_by_title("Neue Notiz").click()

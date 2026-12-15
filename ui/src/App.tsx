@@ -3141,6 +3141,7 @@ export default function App() {
         <NotesView
           path={vault.path}
           notes={vault.notes}
+          folders={vault.folders}
           current={currentNote}
           onOpen={(name) => {
             setCurrentNote(name)

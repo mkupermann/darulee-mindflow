@@ -8,11 +8,14 @@ import { EditablePreview } from './EditablePreview'
 import { Splitter } from './Splitter'
 import { DEFAULT_LAYOUT, parseLayout, type NotesLayout } from './editing'
 import { dailyName, leafName, linkAtCaret, suggest, vault, type NoteContent } from './vault'
+import { ancestors, noteTree, visibleRows } from './tree'
 import { headingKey, markdownLink, parsePlace, sheetUrl, topicUrl } from '../knowledge/places'
 
 interface Props {
   path: string
   notes: NoteInfo[]
+  /** Every folder below the note folder, also those without notes. */
+  folders?: string[]
   /** The note shown; null shows the hint to pick or create one. */
   current: string | null
   onOpen: (name: string | null) => void
@@ -36,9 +39,50 @@ interface Props {
 type Suggestion = { key: string; label: string; sub: string; kind: 'note' | 'topic' | 'sheet'; note?: string; url?: string }
 
 /** The note folder: list on the left, Markdown editor and preview, links back to the note. */
-export function NotesView({ path, notes, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection }: Props) {
+export function NotesView({ path, notes, folders, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection }: Props) {
   const [filter, setFilter] = useState('')
   const [foundHits, setHits] = useState<NoteHit[] | null>(null)
+  // The list as folders with their notes, or flat; which folders are closed. Both are remembered.
+  const [listMode, setListModeState] = useState<'tree' | 'list'>(() => {
+    try {
+      return localStorage.getItem('notes.listMode') === 'list' ? 'list' : 'tree'
+    } catch {
+      return 'tree'
+    }
+  })
+  const [closed, setClosedState] = useState<ReadonlySet<string>>(() => {
+    try {
+      const stored: unknown = JSON.parse(localStorage.getItem('notes.closedFolders') ?? '[]')
+      return new Set(Array.isArray(stored) ? stored.filter((x): x is string => typeof x === 'string') : [])
+    } catch {
+      return new Set()
+    }
+  })
+  const remember = (key: string, value: string) => {
+    try {
+      localStorage.setItem(key, value)
+    } catch {
+      // Without storage the choice lasts for this session.
+    }
+  }
+  const setListMode = (mode: 'tree' | 'list') => {
+    setListModeState(mode)
+    remember('notes.listMode', mode)
+  }
+  const setClosed = (next: ReadonlySet<string>) => {
+    setClosedState(next)
+    remember('notes.closedFolders', JSON.stringify([...next]))
+  }
+  const tree = useMemo(() => noteTree(notes, folders ?? []), [notes, folders])
+  const allFolders = useMemo(() => visibleRows(tree, new Set()).flatMap((r) => (r.kind === 'folder' ? [r.path] : [])), [tree])
+  // The folders of the note shown open when it changes, so it can be seen
+  // in the tree; afterwards they can be closed again like any other.
+  const [revealed, setRevealed] = useState<string | null>(null)
+  if (current !== revealed) {
+    setRevealed(current)
+    const mine = current ? ancestors(current).map((p) => p.toLowerCase()) : []
+    if ([...closed].some((p) => mine.includes(p.toLowerCase()))) setClosedState(new Set([...closed].filter((p) => !mine.includes(p.toLowerCase()))))
+  }
   const [loaded, setNote] = useState<NoteContent | null>(null)
   // Results and the loaded note only count while they match what is asked for.
   const hits = filter.trim().length < 2 ? null : foundHits
@@ -255,6 +299,8 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
 
   const shown = hits ? hits.map((h) => ({ name: h.note, snippet: h.snippet })) : notes.filter((n) => n.name.toLowerCase().includes(filter.trim().toLowerCase())).map((n) => ({ name: n.name, snippet: '' }))
   const missing = note ? note.links.filter((l) => !l.note).map((l) => l.target) : []
+  // While something is searched the matches are a flat list, whatever the folder.
+  const asTree = listMode === 'tree' && !filter.trim()
 
   return (
     <div className="notes-view" onKeyDown={(e) => e.stopPropagation()}>
@@ -268,6 +314,60 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
         <button className="mini notes-daily" onClick={() => onOpen(dailyName(new Date(), t('notes.dailyFolder')))}>
           {t('notes.daily')}
         </button>
+        <div className="notes-listmode">
+          <div className="segmented" role="group" aria-label={t('notes.listMode')}>
+            {(['tree', 'list'] as const).map((m) => (
+              <button key={m} className={listMode === m ? 'on' : ''} aria-pressed={listMode === m} onClick={() => setListMode(m)}>
+                {t(`notes.listMode.${m}`)}
+              </button>
+            ))}
+          </div>
+          {asTree && allFolders.length > 0 && (
+            <button className="mini" onClick={() => setClosed(closed.size ? new Set() : new Set(allFolders))}>
+              {closed.size ? t('notes.expandAll') : t('notes.collapseAll')}
+            </button>
+          )}
+        </div>
+        {asTree && (
+          <ul className="notes-tree" role="tree" aria-label={t('notes.listMode.tree')}>
+            {visibleRows(tree, closed).map((row) =>
+              row.kind === 'folder' ? (
+                <li key={`f:${row.path}`} role="none">
+                  <button
+                    className="tree-row folder"
+                    role="treeitem"
+                    aria-expanded={row.open}
+                    aria-level={row.depth + 1}
+                    style={{ paddingLeft: 6 + row.depth * 14 }}
+                    title={row.path}
+                    onClick={() => {
+                      const next = new Set(closed)
+                      if (row.open) next.add(row.path)
+                      else next.delete(row.path)
+                      setClosed(next)
+                    }}
+                  >
+                    <svg className={`chevron ${row.open ? 'open' : ''}`} width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                      <path d="M4 2.5 8 6 4 9.5" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
+                    </svg>
+                    <span className="tree-name">{row.name}</span>
+                    <span className="tree-count" title={`${row.count} ${t(row.count === 1 ? 'notes.one' : 'notes.many')}`}>
+                      {row.count}
+                    </span>
+                  </button>
+                </li>
+              ) : (
+                <li key={`n:${row.path}`} role="none">
+                  <button className={`tree-row ${row.path === note?.name ? 'active' : ''}`} role="treeitem" aria-level={row.depth + 1} aria-selected={row.path === note?.name} style={{ paddingLeft: 6 + row.depth * 14 + 16 }} title={row.path} onClick={() => onOpen(row.path)}>
+                    <span className="tree-name">{row.name}</span>
+                  </button>
+                </li>
+              ),
+            )}
+            {notes.length === 0 && allFolders.length === 0 && <li className="muted small notes-empty">{t('notes.emptyFolder')}</li>}
+          </ul>
+        )}
+        {!asTree && (
         <ul>
           {shown.map((n) => (
             <li key={n.name}>
@@ -280,6 +380,7 @@ export function NotesView({ path, notes, current, onOpen, onChanged, document: d
           ))}
           {shown.length === 0 && <li className="muted small notes-empty">{notes.length ? t('notes.noMatch') : t('notes.emptyFolder')}</li>}
         </ul>
+        )}
         <footer className="muted small" title={path}>
           {path}
         </footer>

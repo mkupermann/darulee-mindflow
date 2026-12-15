@@ -6,6 +6,8 @@ import type { NoteInfo } from '../generated/NoteInfo'
 export interface VaultListing {
   path: string | null
   notes: NoteInfo[]
+  /** Every folder below the note folder, also empty ones; missing from older cores. */
+  folders?: string[]
 }
 
 export interface NoteContent {
