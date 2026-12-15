@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { ContextMenu, type MenuItem } from '../commands/CommandPalette'
 import { t } from '../i18n'
 import { canMove, parentOf, visibleRows, type Folder, type TreeRow } from './tree'
+import { NOTE_TEMPLATES, templateName, type NoteTemplate } from './templates'
 
 /** A folder being named: a new one below `parent`, or the existing folder `path`. */
 export type FolderEdit = { kind: 'new'; parent: string } | { kind: 'rename'; path: string }
@@ -20,7 +21,7 @@ interface Props {
   active: string | null
   onOpenNote: (name: string) => void
   onOpenFile: (name: string) => void
-  onNewNote: (folder: string) => void
+  onNewNote: (folder: string, template: NoteTemplate) => void
   edit: FolderEdit | null
   onEdit: (edit: FolderEdit | null) => void
   /** The name typed for the folder being named (`edit`). */
@@ -50,7 +51,7 @@ export function NoteTree({ tree, folders, closed, onToggle, active, onOpenNote, 
   const itemsFor = (row: TreeRow): MenuItem[] =>
     row.kind === 'folder'
       ? [
-          { label: t('notes.folder.newNote'), run: () => onNewNote(row.path) },
+          { label: t('notes.folder.newNote'), run: () => {}, children: NOTE_TEMPLATES.map((id) => ({ label: templateName(id), run: () => onNewNote(row.path, id) })) },
           { label: t('notes.folder.newSub'), run: () => (onToggle(row.path, true), onEdit({ kind: 'new', parent: row.path })) },
           { label: '', separator: true, run: () => {} },
           { label: t('notes.rename'), shortcut: 'F2', run: () => onEdit({ kind: 'rename', path: row.path }) },

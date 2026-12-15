@@ -1405,7 +1405,11 @@ def notes_scenario(page, errors):
     page.get_by_role("button", name="Alle aufklappen").click()
 
     # New note, renamed; typing [[ suggests notes.
-    page.get_by_title("Neue Notiz").click()
+    # "+" offers what a new note can start from; the blank one is as before.
+    page.get_by_role("button", name="Neue Notiz", exact=True).click()
+    offered = [x.strip() for x in page.locator(".context-menu [role=menuitem]").all_inner_texts()]
+    check(offered == ["Leer", "Besprechungsnotiz", "Planungsnotiz", "Prompt-Notiz", "Skill-Notiz", "Risiko-Notiz", "Ideen-Notiz", "Aufgaben-Notiz"], f"‘+’ offers the templates for a new note: {offered}")
+    page.get_by_role("menuitem", name="Leer").click()
     page.wait_for_selector(".note-title")
     page.keyboard.type("Strategie")
     page.keyboard.press("Enter")
@@ -1619,11 +1623,14 @@ def files_scenario(page, errors):
     # A new note in a folder.
     row("Süd").click(button="right")
     page.get_by_role("menuitem", name="Neue Notiz hier").click()
+    page.get_by_role("menuitem", name="Risiko-Notiz").click()
     page.wait_for_selector(".note-title")
+    made = folder / "Kunden" / "Süd" / "Risiko-Notiz.md"
+    check(page.locator(".note-title").input_value() == "Kunden/Süd/Risiko-Notiz" and made.exists() and "## Frühwarnzeichen" in made.read_text(), "‘new note here’ makes a note from a template in the folder")
     page.keyboard.type("Kunden/Süd/Meier")
     page.keyboard.press("Enter")
     page.wait_for_function("document.querySelector('.note-pane h2')?.textContent === 'Kunden/Süd/Meier'")
-    check((folder / "Kunden" / "Süd" / "Meier.md").exists(), "‘new note here’ makes the note in the folder")
+    check((folder / "Kunden" / "Süd" / "Meier.md").exists() and not made.exists(), "and the note is named right away")
 
     # Deleting asks first and says what goes; the open note of the folder is not written back.
     asked = []
@@ -1639,6 +1646,30 @@ def files_scenario(page, errors):
     page.wait_for_timeout(1500)
     check(not (folder / "Kunden").exists() and (media / "Text.txt").exists() and page.locator(".note-pane.note-none").count() == 1, "the folder is gone with all in it, the rest is untouched, and its open note is closed")
     page.screenshot(path=str(OUT / "files-02-tree.png"))
+
+    # A note from a template: its skeleton with the date of the day, shown in editor and preview.
+    import datetime
+
+    page.get_by_role("button", name="Neue Notiz", exact=True).click()
+    page.get_by_role("menuitem", name="Besprechungsnotiz").click()
+    page.wait_for_selector(".note-title")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('.note-pane h2')?.textContent === 'Besprechungsnotiz'")
+    text = (folder / "Besprechungsnotiz.md").read_text()
+    today = datetime.date.today().strftime("%d.%m.%Y")
+    check(f"**Datum:** {today}" in text and "## Tagesordnung" in text and "## Entscheidungen" in text and "{date}" not in text, "a meeting note starts with its sections and the date of the day")
+    page.wait_for_function("[...document.querySelectorAll('.markdown .md-block')].some(b => b.textContent.trim() === 'Entscheidungen')")
+    check(page.get_by_label("Notiztext").input_value() == text, "and it is in the editor, ready to be filled in")
+    page.get_by_role("button", name="Neue Notiz", exact=True).click()
+    page.get_by_role("menuitem", name="Besprechungsnotiz").click()
+    page.wait_for_selector(".note-title")
+    check(page.locator(".note-title").input_value() == "Besprechungsnotiz 2", "a second one gets a name of its own")
+    # Named at once, while the note before it is still the one loaded: the new note gets the name.
+    page.keyboard.type("Jour fixe")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('.note-pane h2')?.textContent === 'Jour fixe'")
+    check((folder / "Jour fixe.md").exists() and (folder / "Besprechungsnotiz.md").exists() and not (folder / "Besprechungsnotiz 2.md").exists(), "naming a new note at once names that note, not the one shown before")
+    page.screenshot(path=str(OUT / "files-03-template.png"))
 
     # The note folder itself can be changed from the list, and the choice lasts.
     other = Path(tempfile.mkdtemp(prefix="mindmap-other-"))

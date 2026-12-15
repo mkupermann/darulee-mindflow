@@ -10,6 +10,8 @@ import { DEFAULT_LAYOUT, parseLayout, type NotesLayout } from './editing'
 import { dailyName, leafName, linkAtCaret, suggest, vault, type NoteContent } from './vault'
 import { ancestors, freeName, inMovedFolder, movedName, noteTree, parentOf, visibleRows } from './tree'
 import { NoteTree, type FolderEdit } from './NoteTree'
+import { NOTE_TEMPLATES, newNoteFrom, templateName, type NoteTemplate } from './templates'
+import { ContextMenu } from '../commands/CommandPalette'
 import { FilePreview } from './FilePreview'
 import type { FileInfo } from '../generated/FileInfo'
 import { headingKey, markdownLink, parsePlace, sheetUrl, topicUrl } from '../knowledge/places'
@@ -281,11 +283,14 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
     setFile(null)
     onOpen(name)
   }
-  /** A new note in `folder` (the note folder itself when empty), ready to be named. */
-  const create = async (folder = '') => {
-    const name = freeName(movedName(t('notes.untitled'), folder), notes.map((n) => n.name))
+  // The choice of templates, opened below the "+" button.
+  const [newMenu, setNewMenu] = useState<{ x: number; y: number } | null>(null)
+  /** A new note in `folder` (the note folder itself when empty) from a template, ready to be named. */
+  const create = async (folder = '', template: NoteTemplate = 'blank') => {
+    const from = newNoteFrom(template, new Date())
+    const name = freeName(movedName(from.name, folder), notes.map((n) => n.name))
     try {
-      await vault.create(name, '')
+      await vault.create(name, from.content)
       onChanged()
       openNote(name)
       setRenaming(name)
@@ -367,9 +372,20 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
       <aside className="notes-list" style={{ width: layout.list }}>
         <header>
           <input placeholder={t('notes.filter')} aria-label={t('notes.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <button className="mini" onClick={() => create()} title={t('notes.new')} aria-label={t('notes.new')}>
+          <button
+            className="mini"
+            aria-haspopup="menu"
+            aria-expanded={!!newMenu}
+            onClick={(e) => {
+              const r = e.currentTarget.getBoundingClientRect()
+              setNewMenu({ x: r.left, y: r.bottom + 2 })
+            }}
+            title={t('notes.newFrom')}
+            aria-label={t('notes.new')}
+          >
             +
           </button>
+          {newMenu && <ContextMenu x={newMenu.x} y={newMenu.y} items={NOTE_TEMPLATES.map((id) => ({ label: templateName(id), run: () => void create('', id) }))} onClose={() => setNewMenu(null)} />}
           <button className="mini" onClick={() => (setListMode('tree'), setFilter(''), setFolderEdit({ kind: 'new', parent: '' }))} title={t('notes.folder.new')} aria-label={t('notes.folder.new')}>
             <svg width="15" height="13" viewBox="0 0 15 13" aria-hidden="true">
               <path d="M1 2.5a1 1 0 0 1 1-1h3.2l1.4 1.6H13a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1Z" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinejoin="round" />
@@ -467,7 +483,9 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
                 }}
                 onBlur={async (e) => {
                   const to = e.target.value.trim()
-                  const from = note.name
+                  // The note the name was asked for, not the one loaded: right after
+                  // "new note" the previous note may still be the one shown.
+                  const from = renaming
                   setRenaming(null)
                   if (!to || to === from) return
                   await flush()

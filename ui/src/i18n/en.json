@@ -1107,5 +1107,21 @@
   "notes.file.failed": "This file cannot be shown here.",
   "notes.file.tooLarge": "The text file is larger than 2 MB and is not shown here.",
   "notes.changeFolder": "Change folder …",
-  "notes.changeFolderHint": "Choose another folder as the notes folder"
+  "notes.changeFolderHint": "Choose another folder as the notes folder",
+  "notes.template.blank": "Blank",
+  "notes.template.meeting": "Meeting note",
+  "notes.template.planning": "Planning note",
+  "notes.template.prompt": "Prompt note",
+  "notes.template.skill": "Skill note",
+  "notes.template.risk": "Risk note",
+  "notes.template.idea": "Idea note",
+  "notes.template.tasks": "Task note",
+  "notes.newFrom": "New note from a template",
+  "notes.template.meeting.body": "- **Date:** {date}\n- **Attendees:** \n- **Occasion:** \n\n## Agenda\n1. \n\n## Notes\n\n\n## Decisions\n- \n\n## Tasks\n- [ ] What – who – by when\n\n## Open points\n- \n\n## Next meeting\n\n",
+  "notes.template.planning.body": "- **As of:** {date}\n- **Owner:** \n\n## Goal\nWhat is to be reached in the end, and how will it show?\n\n## Starting point\n\n\n## Frame\n- Deadline: \n- Budget: \n- People involved: \n\n## Steps\n| No. | Step | Who | By when | State |\n|---|---|---|---|---|\n| 1 |  |  |  |  |\n\n## Dependencies and risks\n- \n\n## Open questions\n- \n\n## Next steps\n- [ ] \n",
+  "notes.template.prompt.body": "- **As of:** {date}\n- **Model / tool:** \n- **Version:** 1\n\n## Purpose\nWhat the prompt is for, and who uses it.\n\n## Prompt\n```text\n\n```\n\n## Variables\n| Placeholder | Meaning | Example |\n|---|---|---|\n|  |  |  |\n\n## Expected output\nForm, length, language.\n\n## Example\n- **Input:** \n\n- **Output:** \n\n## Experience\n- What works well: \n- What goes wrong: \n\n## Changes\n- {date}: first version\n",
+  "notes.template.skill.body": "- **As of:** {date}\n- **Name:** \n- **In short:** \n\n## When to use\n- \n\n## When not to use\n- \n\n## Prerequisites\nAccess, files, tools.\n\n## Procedure\n1. \n2. \n3. \n\n## Result\nWhat is there in the end, and how to tell it is right.\n\n## Examples\n- \n\n## Pitfalls\n- \n\n## Changes\n- {date}: first version\n",
+  "notes.template.risk.body": "- **Recorded on:** {date}\n- **Owner:** \n- **Status:** open\n\n## Risk\nWhat can happen?\n\n## Cause\n\n\n## Impact\nOn schedule, cost, quality.\n\n## Rating\n- Likelihood: low / medium / high\n- Damage: low / medium / high\n- Reasoning: \n\n## Early warning signs\n- \n\n## Measures\n- Preventive: \n- If it happens: \n\n## Next review\nWhen and by whom.\n",
+  "notes.template.idea.body": "- **Noted on:** {date}\n\n## The idea in one sentence\n\n\n## Which problem does it solve?\n\n\n## For whom, and what do they gain?\n\n\n## Sketch\nHow it could look or work.\n\n## What speaks against it\n- \n\n## Open questions\n- \n\n## Next small step\n- [ ] \n",
+  "notes.template.tasks.body": "- **As of:** {date}\n- **Owner:** \n\n## Goal\nWhat these tasks are for.\n\n## Tasks\n- [ ] What – who – by when\n- [ ] \n- [ ] \n\n## Waiting for\n- \n\n## Done\n- [x] \n\n## It is finished when\n\n"
 }

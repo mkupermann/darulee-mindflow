@@ -166,6 +166,8 @@ The list on the left shows the folder as a **tree**: folders with their subfolde
 
 The path of the notes folder stands below the list, with **Change folder …** beside it to pick another one; the choice is kept, also while a project is open.
 
+**"+" offers templates** for the new note: blank, meeting note, planning note, prompt note, skill note, risk note, idea note and task note. Each starts with its sections and the date of the day, in the language of the interface; the note is made at once and its name is ready to be typed.
+
 **Folders** are managed right there. The folder button beside "+" makes a new one; a right-click on a folder (or the "⋯" beside it) offers *New note here*, *New subfolder*, *Rename* (also F2), *Move to* and *Delete*. Notes and folders can also be dragged onto a folder. When a folder moves, links that name a note with its folder follow, in other notes and on the topics of the open map. Deleting a folder asks first and says how many notes and other files go with it; it removes them from disk for good, not into the trash.
 
 **Other files** in the folder are shown too: text (`.txt`, `.log`, `.csv`), PDF, pictures, video and sound appear in the tree after the notes, marked with their kind. A click shows the file in place of the editor: text as text, a picture, a player for video and sound, the PDF in the viewer of the system's web view. Which video and sound formats play depends on that web view (on macOS: MP4, MOV, MP3, M4A, WAV and more). Files of other kinds and hidden files are left out, and so are `node_modules` and folders a build tool marked as its cache (`CACHEDIR.TAG`, as in cargo's `target`), so a notes folder that holds a code project stays fast.
@@ -400,7 +402,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (221 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (227 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

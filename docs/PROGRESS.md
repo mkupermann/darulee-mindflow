@@ -281,6 +281,12 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Behoben: Der Notizordner ließ sich nach der ersten Wahl nur über ⌘K wechseln, und neben einem offenen Projekt hielt die Wahl nicht über den Neustart. Jetzt „Ordner wechseln …“ am Fuß der Notizliste; Begründung in `DECISIONS.md`.
 - Ende-zu-Ende +3 (221), im Browser gegen den echten Kern; die Ordnerwahl dort über `prompt`, **der Auswahldialog der App ist nicht geprüft**.
 
+## Vorlagen für neue Notizen (2026-12-15, Wunsch des Auftraggebers)
+- „+“ in der Notizliste und „Neue Notiz hier“ am Ordner bieten acht Vorlagen in Deutsch und Englisch: `ui/src/notes/templates.ts`, Texte in den Sprachdateien. Begründung in `DECISIONS.md`.
+- Behoben: Sofortiges Benennen einer neuen Notiz benannte die zuvor gezeigte Notiz um (`NotesView.tsx`, Namensfeld).
+- Tests: Vitest +4 (254), Ende-zu-Ende +6 (227). Im Browser belegt sind die deutsche Auswahl, Besprechungs- und Risiko-Notiz; die übrigen Vorlagen und die englischen Fassungen nur über die Unit-Tests (vorhanden, eigener Text, gleiche Zahl von Abschnitten).
+- Angepasst: `scripts/tutorial_shots.py` wählt nach „+“ jetzt „Blank“; das Skript lief danach nicht.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

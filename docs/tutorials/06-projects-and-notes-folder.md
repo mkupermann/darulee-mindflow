@@ -32,7 +32,7 @@ In the Project dialog, click "Save the current map in this project …", and giv
 The project folder is also the notes folder: every Markdown file in it is a note.
 
 1. In the Project dialog, click "Show the project's notes" (or "Notes" in the toolbar, ⇧⌘N).
-2. Click "+" next to "Search notes …". A note named "New note" is created.
+2. Click "+" next to "Search notes …" and choose "Blank". A note named "New note" is created. The other entries start the note from a template: meeting, planning, prompt, skill, risk, idea or task note, each with its sections and today's date.
 3. Write Markdown on the left; the preview is on the right. Type `[[` to link to another note: `[[Lake hotel]]`. A link to a note that does not exist yet is shown dashed; clicking it creates the note.
 4. Click "Rename" and give the note a name. Links to it are updated.
 

@@ -1107,5 +1107,21 @@
   "notes.file.failed": "Die Datei lässt sich hier nicht anzeigen.",
   "notes.file.tooLarge": "Die Textdatei ist größer als 2 MB und wird hier nicht angezeigt.",
   "notes.changeFolder": "Ordner wechseln …",
-  "notes.changeFolderHint": "Einen anderen Ordner als Notizordner wählen"
+  "notes.changeFolderHint": "Einen anderen Ordner als Notizordner wählen",
+  "notes.template.blank": "Leer",
+  "notes.template.meeting": "Besprechungsnotiz",
+  "notes.template.planning": "Planungsnotiz",
+  "notes.template.prompt": "Prompt-Notiz",
+  "notes.template.skill": "Skill-Notiz",
+  "notes.template.risk": "Risiko-Notiz",
+  "notes.template.idea": "Ideen-Notiz",
+  "notes.template.tasks": "Aufgaben-Notiz",
+  "notes.newFrom": "Neue Notiz aus Vorlage",
+  "notes.template.meeting.body": "- **Datum:** {date}\n- **Teilnehmer:** \n- **Anlass:** \n\n## Tagesordnung\n1. \n\n## Notizen\n\n\n## Entscheidungen\n- \n\n## Aufgaben\n- [ ] Was – Wer – bis wann\n\n## Offene Punkte\n- \n\n## Nächster Termin\n\n",
+  "notes.template.planning.body": "- **Stand:** {date}\n- **Verantwortlich:** \n\n## Ziel\nWas soll am Ende erreicht sein, und woran ist das zu erkennen?\n\n## Ausgangslage\n\n\n## Rahmen\n- Termin: \n- Budget: \n- Beteiligte: \n\n## Schritte\n| Nr. | Schritt | Wer | Bis wann | Stand |\n|---|---|---|---|---|\n| 1 |  |  |  |  |\n\n## Abhängigkeiten und Risiken\n- \n\n## Offene Fragen\n- \n\n## Nächste Schritte\n- [ ] \n",
+  "notes.template.prompt.body": "- **Stand:** {date}\n- **Modell / Werkzeug:** \n- **Version:** 1\n\n## Zweck\nWofür ist der Prompt, und wer verwendet ihn?\n\n## Prompt\n```text\n\n```\n\n## Variablen\n| Platzhalter | Bedeutung | Beispiel |\n|---|---|---|\n|  |  |  |\n\n## Erwartete Ausgabe\nForm, Umfang, Sprache.\n\n## Beispiel\n- **Eingabe:** \n\n- **Ausgabe:** \n\n## Erfahrungen\n- Was gut funktioniert: \n- Was schiefgeht: \n\n## Änderungen\n- {date}: erste Fassung\n",
+  "notes.template.skill.body": "- **Stand:** {date}\n- **Name:** \n- **Kurzbeschreibung:** \n\n## Wann anwenden\n- \n\n## Wann nicht anwenden\n- \n\n## Voraussetzungen\nZugänge, Dateien, Werkzeuge.\n\n## Vorgehen\n1. \n2. \n3. \n\n## Ergebnis\nWas am Ende vorliegt und woran man erkennt, dass es stimmt.\n\n## Beispiele\n- \n\n## Fallstricke\n- \n\n## Änderungen\n- {date}: erste Fassung\n",
+  "notes.template.risk.body": "- **Erfasst am:** {date}\n- **Verantwortlich:** \n- **Status:** offen\n\n## Risiko\nWas kann passieren?\n\n## Ursache\n\n\n## Auswirkung\nAuf Termin, Kosten, Qualität.\n\n## Bewertung\n- Eintrittswahrscheinlichkeit: niedrig / mittel / hoch\n- Schaden: niedrig / mittel / hoch\n- Begründung: \n\n## Frühwarnzeichen\n- \n\n## Maßnahmen\n- Vorbeugend: \n- Im Eintrittsfall: \n\n## Nächste Prüfung\nWann und durch wen.\n",
+  "notes.template.idea.body": "- **Notiert am:** {date}\n\n## Idee in einem Satz\n\n\n## Welches Problem löst sie?\n\n\n## Für wen, und was hat er davon?\n\n\n## Skizze\nWie es aussehen oder ablaufen könnte.\n\n## Was dagegen spricht\n- \n\n## Offene Fragen\n- \n\n## Nächster kleiner Schritt\n- [ ] \n",
+  "notes.template.tasks.body": "- **Stand:** {date}\n- **Verantwortlich:** \n\n## Ziel\nWozu diese Aufgaben dienen.\n\n## Aufgaben\n- [ ] Was – Wer – bis wann\n- [ ] \n- [ ] \n\n## Wartet auf\n- \n\n## Erledigt\n- [x] \n\n## Fertig ist es, wenn\n\n"
 }

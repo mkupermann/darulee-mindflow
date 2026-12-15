@@ -622,3 +622,12 @@ Anlass: Meldung des Auftraggebers, nach der ersten Wahl lasse sich der Hauptordn
 - **Schaltfläche „Ordner wechseln …“** am Fuß der Notizliste neben dem Pfad. Die offene Notiz wird vorher gesichert und danach geschlossen, weil sie zum alten Ordner gehört.
 - **Die eigene Wahl gilt.** Ein Projekt bringt seinen Ordner als Notizordner mit, wenn es geöffnet wird. Wählt der Nutzer danach einen anderen Notizordner, bleibt es dabei, auch nach einem Neustart; das Projekt mit seinen Maps bleibt offen. Erst das erneute Öffnen eines Projekts setzt den Notizordner wieder auf dessen Ordner.
 
+## 2026-12-15 – Vorlagen für neue Notizen
+Anlass: Wunsch des Auftraggebers. „+“ in der Notizliste soll eine Auswahl bieten: Leer, Besprechungsnotiz, Planungsnotiz, Prompt-Notiz, Skill-Notiz, Risiko-Notiz, Ideen-Notiz, Aufgaben-Notiz, in beiden Sprachen.
+- **Menü statt Dialog.** „+“ öffnet ein Menü mit den acht Einträgen, „Leer“ zuerst. Die Notiz entsteht sofort und ihr Name steht zum Überschreiben bereit, wie bisher. „Neue Notiz hier“ am Ordner bietet dieselbe Auswahl.
+- **Name und Text stehen in den Sprachdateien** (`notes.template.<art>` und `…​.body`), nicht im Code. Jede Sprache hat ihre eigene Fassung, keine Übersetzung zur Laufzeit. Die Vorlage kommt in der Sprache der Oberfläche.
+- **Schreibweise:** „Prompt-Notiz“, „Skill-Notiz“, „Risiko-Notiz“, „Ideen-Notiz“ mit Bindestrich nach den Regeln für Zusammensetzungen; im Auftrag standen sie mit Leerzeichen.
+- **Inhalt:** Kopf als Liste (Datum, Verantwortliche und Ähnliches), danach Abschnitte zum Ausfüllen. Keine Überschrift mit dem Titel, weil der Dateiname der Titel ist und sich beim Umbenennen ändern würde. Einziger Platzhalter ist `{date}`, das Tagesdatum: deutsch `TT.MM.JJJJ`, sonst `JJJJ-MM-TT`. Was unter „Skill“ zu verstehen ist, habe ich als wiederverwendbare Arbeitsanweisung gelesen (wann anwenden, Vorgehen, Ergebnis, Fallstricke).
+- **Nicht umgesetzt:** eigene Vorlagen des Nutzers, etwa aus einem Ordner „Vorlagen“ im Notizordner. Das wäre der naheliegende nächste Schritt.
+- **Nebenbei behoben:** Wurde eine neue Notiz sofort benannt, während noch die vorige geladen war, benannte die App die vorige um. Das Namensfeld gilt jetzt der Notiz, für die es geöffnet wurde.
+
