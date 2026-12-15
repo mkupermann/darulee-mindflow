@@ -162,6 +162,12 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
   const words: Words = useMemo(() => ({ note: t('noteTask.note'), subtaskOf: t('places.subtaskOf'), noProject: t('places.noProject'), noPerson: t('places.noPerson'), status: (st) => t(`status.${st}`) }), [])
   const day2 = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'numeric' })
 
+  // Back to the text once the list of places is closed: the task is still being typed.
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    if (adding && !picker) field.current?.focus()
+  }, [adding, picker])
+
   const startAdding = (day: string) => {
     setPlace(null)
     setPicker(null)
@@ -454,6 +460,9 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
           {adding === day && (
             <li
               className="cal-new-form"
+              // WebKit (the app's web view) gives a clicked button no focus, so the field would
+              // lose it to nothing and the form would close. A button here never takes the focus.
+              onMouseDown={(e) => (e.target as Element).closest('button') && e.preventDefault()}
               onBlur={(e) => {
                 // Leaving the form makes the task; an empty field makes none.
                 if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
@@ -462,6 +471,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
             >
               <input
                 className="cal-new"
+                ref={field}
                 autoFocus
                 aria-label={t('calendar.new')}
                 placeholder={t('calendar.new')}
@@ -504,8 +514,6 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
                   onPick={(chosen) => {
                     setPlace(chosen)
                     setPicker(null)
-                    // Back to the text: the place is chosen, the task is still being typed.
-                    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.cal-new-form .cal-new')?.focus())
                   }}
                 />
               )}

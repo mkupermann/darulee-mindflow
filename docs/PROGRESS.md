@@ -344,6 +344,12 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - **Hilfe und Tutorial:** zwei Hinweise im Hilfe-Dialog; Tutorial 2 hat die Abschnitte 9 (Kalender) und 10 (Aufgaben in Notizen, Projekt und Thema) mit zwei Bildern (`calendar_shots` in `scripts/tutorial_shots.py`, einzeln ausgeführt; das ganze Skript lief nicht).
 - Geprüft: 1 Rust-Test der Schnittstelle, 6 Unit-Tests, 7 Browser-Prüfungen (KI gegen den Mock-Assistenten). Nicht geprüft: ein echter Assistent mit `set_task`; die Werkzeuge über einen echten MCP-Client; die englische Hilfe im Bild.
 
+## Ortswahl schloss sich in der App (2026-12-15, Fehlermeldung des Auftraggebers)
+
+Ursache: WebKit (die Web-Ansicht der App) gibt einem angeklickten Knopf keinen Fokus. Das Eingabefeld der neuen Kalender-Aufgabe verlor ihn deshalb „an nichts“ und das Formular schloss sich, bevor die Ortswahl aufging. In Chromium trat das nicht auf, dort liefen bisher alle Browser-Prüfungen. Behoben: Knöpfe im Formular nehmen den Fokus nicht; nach der Ortswahl geht er zurück ins Feld.
+
+WebKit ist für Playwright inzwischen vorhanden (`ENGINE=webkit`). Einzeln in WebKit bestanden: places 22, calendar 34, subtasks 18, note_tasks 27, kanban 32, notes 19, files 30, note format 16. Der ganze Lauf in WebKit geht nicht durch: Das Aufnahme-Szenario läuft dort unzuverlässig in eine Zeitüberschreitung, das KI-Szenario scheitert am Lesen der Zwischenablage (36 Prüfungen davor bestehen). Beides ist nicht untersucht. Merke: Formulare, die beim Fokusverlust handeln, immer auch in WebKit prüfen.
+
 ## Wohin eine Aufgabe gehört (2026-12-15, Wunsch des Auftraggebers)
 
 Fertig: Pfadzeile an jeder Aufgabe (Kalender, Aufgabenliste), Gruppieren nach Herkunft/Projekt/Person/Status (Aufgabenliste, „Ohne Termin“), Eingang als Standardort neuer Kalender-Aufgaben mit Ortswahl am Feld (`PlacePicker`), Kurzschreibweise im Feld, Schild am Mauszeiger beim Ziehen (Kalender und Board), Meldung mit „Rückgängig“ nach Anlegen, Verschieben und Ablegen auf dem Board. Kern: `vault_task_parse`, `vault_task_new`, `vault_task_remove`.

@@ -2565,7 +2565,9 @@ def ai_scenario(page, errors):
     # Dialogs: a path asked for gets the one set here, questions are confirmed.
     asked = {"path": ""}
     page.on("dialog", lambda d: d.accept(asked["path"]) if d.type == "prompt" else d.accept())
-    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+    # Only Chromium knows these permissions; WebKit and Firefox refuse the call.
+    if ENGINE == "chromium":
+        page.context.grant_permissions(["clipboard-read", "clipboard-write"])
 
     folder = Path(tempfile.mkdtemp(prefix="mindmap-ai-"))
     (folder / "Plan.md").write_text("# Plan\n\nErster Absatz.\n", encoding="utf-8")
