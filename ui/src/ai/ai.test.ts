@@ -17,7 +17,7 @@ const sheet: Sheet = {
   nodes: {
     plan: node('plan', null, ['budget', 'termine'], { text: 'Plan' }),
     budget: node('budget', 'plan', ['agentur', 'puffer'], { text: 'Budget', note: 'Geplant: 48.000 €.\nNoch offen.', tags: ['geld'] }),
-    agentur: node('agentur', 'budget', [], { text: 'Agentur\nzweite Zeile', task: { status: 'in_progress', priority: null, progress: null, start: null, due: '2027-01-31', completed: null, assignees: ['p1'] } }),
+    agentur: node('agentur', 'budget', [], { text: 'Agentur\nzweite Zeile', task: { status: 'in_progress', priority: null, progress: null, start: null, due: '2027-01-31', completed: null, assignees: ['p1'], project: '', subject: '' } }),
     puffer: node('puffer', 'budget', [], { text: 'Puffer' }),
     termine: node('termine', 'plan', [], { text: 'Termine' }),
     lose: node('lose', null, [], { text: 'Lose' }),

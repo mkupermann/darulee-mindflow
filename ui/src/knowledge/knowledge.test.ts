@@ -4,7 +4,7 @@ import type { Node } from '../generated/Node'
 import type { Sheet } from '../generated/Sheet'
 import { indent, moveAmongSiblings, outdent, outlineRows } from '../ops'
 import { parseBlocks } from './markdownRender'
-import { matches, normalize, parseQuery, search, withAncestors } from './query'
+import { matches, matchesNoteTask, normalize, parseQuery, queryTokens, search, withAncestors } from './query'
 import { responsibleFor } from './context'
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
@@ -25,9 +25,9 @@ const doc: Document = {
       nodes: {
         root: node('root', null, ['a', 'b', 'c']),
         a: node('a', 'root', ['a1'], { text: 'Neue Märkte', tags: ['Wichtig', 'Q1'], note: 'Siehe **Studie**' }),
-        a1: node('a1', 'a', [], { text: 'Straße bauen', task: { status: 'open', priority: 1, progress: null, start: null, due: '2026-12-01', completed: null, assignees: ['p1'] } }),
-        b: node('b', 'root', [], { text: 'Budget', task: { status: 'done', priority: null, progress: 100, start: null, due: '2026-12-01', completed: null, assignees: [] } }),
-        c: node('c', 'root', [], { text: 'Team', people: ['p1'], task: { status: 'in_progress', priority: null, progress: 10, start: null, due: '2026-12-05', completed: null, assignees: [] } }),
+        a1: node('a1', 'a', [], { text: 'Straße bauen', task: { status: 'open', priority: 1, progress: null, start: null, due: '2026-12-01', completed: null, assignees: ['p1'], project: '', subject: '' } }),
+        b: node('b', 'root', [], { text: 'Budget', task: { status: 'done', priority: null, progress: 100, start: null, due: '2026-12-01', completed: null, assignees: [], project: '', subject: '' } }),
+        c: node('c', 'root', [], { text: 'Team', people: ['p1'], task: { status: 'in_progress', priority: null, progress: 10, start: null, due: '2026-12-05', completed: null, assignees: [], project: '', subject: '' } }),
       },
     },
   ],
@@ -143,5 +143,32 @@ describe('markdown blocks know their lines', () => {
       ['p', 7, 8],
     ])
     expect(located[2].itemLines).toEqual([4, 5])
+  })
+})
+
+describe('project and subject of a task', () => {
+  const planned: Document = structuredClone(doc)
+  planned.sheets[0].nodes.a1.task = { ...planned.sheets[0].nodes.a1.task!, project: 'Haus am See', subject: 'Finanzen' }
+  planned.sheets[0].nodes.c.task = { ...planned.sheets[0].nodes.c.task!, project: 'Umzug' }
+  const found = (q: string) => search(planned, parseQuery(q), '2026-12-02').map((h) => h.node)
+
+  it('are terms of the search, in both languages, quoted when they have spaces', () => {
+    expect(queryTokens('projekt:"Haus am See" thema:finanzen wort')).toEqual(['projekt:"Haus am See"', 'thema:finanzen', 'wort'])
+    expect(found('projekt:umzug')).toEqual(['c'])
+    expect(found('project:"haus am see"')).toEqual(['a1'])
+    expect(found('projekt:haus')).toEqual(['a1'])
+    expect(found('thema:finanzen')).toEqual(['a1'])
+    expect(found('subject:fin projekt:umzug')).toEqual([])
+    // Two projects: one of them.
+    expect(found('projekt:umzug projekt:haus')).toEqual(['a1', 'c'])
+    expect(found('projekt:keins')).toEqual([])
+  })
+
+  it('and a task in a note is found with the same words', () => {
+    const line = { text: 'Besuch planen', status: 'open' as const, priority: 2, start: null, due: '2026-12-01', completed: null, people: ['Anna Schmidt'], tags: ['Vertrieb'], project: 'Haus am See', subject: '' }
+    const hit = (q: string) => matchesNoteTask(line, parseQuery(q), '2026-12-02')
+    expect(['', 'besuch', '#vert', '@anna', '@schmidt', 'ist:aufgabe', 'ist:offen', 'fällig:überfällig', 'projekt:haus', 'besuch @anna #vertrieb projekt:"haus am see"'].filter((q) => !hit(q))).toEqual([])
+    expect(['fehlt', '#einkauf', '@ben', 'ist:erledigt', 'ist:notiz', 'fällig:heute', 'projekt:umzug', 'thema:x', 'verantwortlich:anna'].filter(hit)).toEqual([])
+    expect(matchesNoteTask({ ...line, status: 'done' }, parseQuery('ist:erledigt'), '2026-12-02')).toBe(true)
   })
 })

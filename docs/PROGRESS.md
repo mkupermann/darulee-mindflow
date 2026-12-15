@@ -326,6 +326,16 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Ziel: das gezeigte Blatt, bei einem Diagramm das erste Mindmap-Blatt; auf einem Board die Spalte für „Offen“, sonst unter dem ersten Zentralthema. Ohne Mindmap-Blatt sagt eine Meldung, was fehlt.
 - Geprüft: 3 Unit-Tests, 5 Browser-Prüfungen. Nicht geprüft: echtes App-Fenster.
 
+## Aufgaben in Notizen, Projekt und Thema (2026-12-15, Wunsch des Auftraggebers)
+
+- **Checkbox = Aufgabe:** `crates/session/src/note_tasks.rs` liest Checkbox-Zeilen der Notizen als Aufgaben und schreibt sie zurück (Aufrufe `vault_tasks`, `vault_task_set`). Die Schreibweise steht in `docs/FORMAT.md`. Geschrieben wird nur, wenn die Zeile noch so dasteht, wie sie gelesen wurde.
+- **Kalender und Aufgabenliste** zeigen Notiz-Aufgaben neben den Aufgaben der Map (Kalender: Notiz-Symbol am Eintrag; Liste: Abschnitt „Aus Notizen“, nur im Bereich „Dokument“). Ziehen, Rechtsklick und ein Formular (Klick) ändern die Zeile in der Notiz; Doppelklick öffnet die Notiz.
+- **„Aufgabe erstellen“** im Kopf des Notiz-Editors: markierte Zeilen werden Checkboxen, markierte Wörter eine eigene Aufgabe unter der Zeile. Die Vorschau zeigt auch `[/]`, `[!]`, `[-]` als Kästchen.
+- **Projekt und Thema:** zwei neue Felder an jeder Aufgabe (`project`, `subject`), im Reiter „Thema“ bei der Aufgabe einstellbar, in Notizen als `+Name` und `~Name`. Filter: Chips im Kalender und in der Filterleiste des Boards, Auswahlfelder in der Aufgabenliste, in der Suche `projekt:` / `thema:` (englisch `project:` / `subject:`).
+- Geprüft: 5 Rust-Tests (4 Notiz-Aufgaben, 1 Kern), 14 neue Unit-Tests der Oberfläche, 20 Browser-Prüfungen (`note_tasks_scenario`).
+- Nicht geprüft: das echte App-Fenster; Notizordner mit sehr vielen Notizen (jede Auflistung liest alle Notizen); Notizen, die ein anderes Programm ändert, während das Formular offen ist (die Änderung wird dann abgelehnt und neu gelesen, das ist nur im Rust-Test belegt); englische Oberfläche nur über den Schlüsseltest.
+- Offen: Notiz-Aufgaben erscheinen nicht als Karten auf dem Kanban-Board und nicht in der Suche der Map (⌘F); Personen in Notizen sind Namen ohne Bezug zum Personenverzeichnis; keine Wiederholungen, keine Unteraufgaben; die Assistenten-Schnittstelle (MCP) und der KI-Chat kennen Projekt, Thema und Notiz-Aufgaben noch nicht; aus dem Kalender legt der Doppelklick weiter eine Map-Aufgabe an, keine Notiz-Aufgabe; Hilfe und Tutorials nennen das alles noch nicht.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

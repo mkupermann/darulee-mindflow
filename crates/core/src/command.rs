@@ -1756,6 +1756,13 @@ fn validate_task(task: &Task, people: &People) -> CommandResult<()> {
     {
         return Err(CommandError::InvalidValue("start must not be after due"));
     }
+    for name in [&task.project, &task.subject] {
+        if name.trim() != name || name.contains('\n') {
+            return Err(CommandError::InvalidValue(
+                "project and subject must be trimmed, on one line",
+            ));
+        }
+    }
     validate_people(&task.assignees, people)
 }
 

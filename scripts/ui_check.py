@@ -238,6 +238,14 @@ def main() -> int:
         properties_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[note tasks] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[note tasks] {e}"))
+        note_tasks_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1719,6 +1727,135 @@ def files_scenario(page, errors):
     check(tree_rows() == ["Woanders"], f"with a project open the chosen note folder is kept at the next start: {tree_rows()}")
     page.evaluate("fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_close', params: null }) }).then(r => r.json())")
     page.evaluate("localStorage.removeItem('project.path')")
+
+
+def note_tasks_scenario(page, errors):
+    """Check boxes in notes are tasks: on the calendar and in the task list, written back into the note; project and subject filter everywhere."""
+    import tempfile
+    from datetime import date, timedelta
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[note tasks] {what}")
+
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+    day = lambda n: (monday + timedelta(days=n)).isoformat()
+    folder = Path(tempfile.mkdtemp(prefix="mindmap-note-tasks-"))
+    plan = folder / "Plan.md"
+    plan.write_text(f"# Plan\n\nWir müssen das Angebot einholen und prüfen.\n- [ ] Besuch planen @Anna #vertrieb !2 +Hausbau ~Finanzen 📅 {day(2)}\n- [x] Auftakt\n- Lieferant fragen\n", encoding="utf-8")
+    line = lambda n: plan.read_text(encoding="utf-8").split("\n")[n]
+    cell = lambda d: page.locator(f'.cal-day[data-day="{d}"]')
+    chip = lambda text: page.locator(".cal-task", has=page.locator(".cal-text", has_text=re.compile(f"^{re.escape(text)}$")))
+    shown = lambda: sorted(page.locator(".cal-grid .cal-text, .cal-unscheduled .cal-text").all_inner_texts())
+    group = lambda label: page.get_by_role("group", name=label, exact=True)
+    nodes = lambda: core_state(page)["document"]["sheets"][0]["nodes"]
+    node = lambda text: next(n for n in nodes().values() if n["text"] == text)
+
+    page.add_init_script(f"localStorage.getItem('vault.path') || localStorage.setItem('vault.path', {json.dumps(str(folder))})")
+    page.on("dialog", lambda d: d.accept())
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Kanban-Board").click()
+    page.wait_for_timeout(500)
+
+    # On the calendar the check boxes of the notes stand beside the tasks of the map.
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(2)}\"] .cal-task')")
+    check(cell(day(2)).locator(".cal-text").all_inner_texts() == ["Besuch planen"] and chip("Besuch planen").locator(".cal-src").count() == 1, "a check box in a note is a task on the day it names, marked as coming from a note")
+    check("Auftakt" in page.locator(".cal-unscheduled .cal-text").all_inner_texts() and "Lieferant fragen" not in shown(), "every box is a task, a plain list item is none")
+    check("P2" in chip("Besuch planen").inner_text() and chip("Besuch planen").locator(".cal-person").get_attribute("title") == "Anna", "priority and person come from the line")
+    check(group("Projekt").count() == 1 and group("Thema").count() == 1, "the calendar offers filters for project and subject")
+    group("Verantwortlich").get_by_role("button", name="Anna").click()
+    check(shown() == ["Anforderungen sammeln", "Besuch planen", "Budget freigeben"], f"a person filters tasks of the map and of notes alike: {shown()}")
+    group("Verantwortlich").get_by_role("button", name="Anna").click()
+    group("Projekt").get_by_role("button", name="Hausbau").click()
+    check(shown() == ["Besuch planen"], f"a project shows its tasks: {shown()}")
+    page.get_by_role("button", name="Filter aufheben").click()
+
+    # Moved, edited and ticked off, the line in the note changes.
+    chip("Besuch planen").drag_to(cell(day(4)))
+    page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(4)}\"] .cal-task')")
+    check(line(3) == f"- [ ] Besuch planen @Anna #vertrieb !2 +Hausbau ~Finanzen 📅 {day(4)}", f"dragging to another day rewrites the due date in the note: {line(3)}")
+    chip("Besuch planen").click()
+    form = page.get_by_role("dialog", name="Aufgabe in der Notiz")
+    form.wait_for()
+    check(form.get_by_label("Projekt").input_value() == "Hausbau" and form.get_by_label("Thema").input_value() == "Finanzen" and "Plan" in form.inner_text(), "a click opens the task with its project, subject and note")
+    form.get_by_label("Projekt").fill("Haus am See")
+    form.get_by_label("Status").select_option("in_progress")
+    form.get_by_role("button", name="Sichern").click()
+    page.wait_for_function("!document.querySelector('.note-task-dialog')")
+    page.wait_for_timeout(400)
+    check(line(3) == f"- [/] Besuch planen @Anna #vertrieb !2 +[Haus am See] ~Finanzen 📅 {day(4)}", f"the form writes status and project into the line: {line(3)}")
+    chip("Besuch planen").click(button="right")
+    page.get_by_role("menuitem", name="Als erledigt abhaken").click()
+    page.wait_for_function("document.querySelector('.cal-grid .cal-task.st-done')")
+    check(line(3).startswith("- [x] Besuch planen") and line(3).endswith(f"✅ {today.isoformat()}") and line(0) == "# Plan" and line(4) == "- [x] Auftakt", f"ticked off, the box is checked with today's date and the rest of the note stays: {line(3)}")
+
+    # The task list shows them too, with pickers for project and subject.
+    page.get_by_role("tab", name="Aufgaben", exact=True).click()
+    page.wait_for_selector(".task-list.from-notes")
+    from_notes = lambda: page.locator(".task-list.from-notes .task-text").evaluate_all("els => els.map(e => e.childNodes[e.childNodes.length - 2]?.textContent ?? e.textContent)")
+    listed = page.locator(".task-list.from-notes").inner_text()
+    check("Besuch planen" in listed and "Auftakt" in listed and "Plan" in listed, "the task list has a section with the tasks from notes and where they stand")
+    page.locator(".tasks").get_by_label("Projekt", exact=True).select_option("Haus am See")
+    page.wait_for_timeout(300)
+    filter_text = page.get_by_label("Aufgaben filtern").input_value()
+    listed = page.locator(".tasks").inner_text()
+    check(filter_text == 'projekt:"haus am see"' and "Besuch planen" in listed and "Auftakt" not in listed and "Budget freigeben" not in listed, f"the project picker writes a term into the filter and narrows both lists: {filter_text}")
+    page.locator(".task-list.from-notes input[type=checkbox]").first.click()
+    page.wait_for_timeout(500)
+    check(line(3).startswith("- [ ] Besuch planen") and "✅" not in line(3), f"unticking in the list opens the task in the note again: {line(3)}")
+    page.get_by_label("Aufgaben filtern").fill("")
+
+    # A task of the map gets a project; the board filters by it.
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector("[data-node]")
+    page.locator(f'[data-node="{node("Entwurf schreiben")["id"]}"]').click()
+    page.get_by_role("tab", name="Thema", exact=True).click()
+    project = page.locator(".sidebar label.field", has_text="Projekt").locator("input")
+    project.fill("Haus am See")
+    project.press("Enter")
+    subject = page.locator(".sidebar label.field", has_text=re.compile("^Thema")).locator("input")
+    subject.fill("Konzept")
+    subject.press("Enter")
+    page.wait_for_timeout(300)
+    task = node("Entwurf schreiben")["task"]
+    check((task["project"], task["subject"]) == ("Haus am See", "Konzept"), f"project and subject are set on a task of the map: {task['project']}, {task['subject']}")
+    bar = page.locator(".filter-bar")
+    check(bar.locator(".filter-chip.project").all_inner_texts() == ["Haus am See"] and bar.locator(".filter-chip.subject").all_inner_texts() == ["Konzept"], "the board's filter bar offers the project and the subject")
+    bar.locator(".filter-chip.project").click()
+    page.wait_for_timeout(300)
+    faded = page.locator("[data-node][opacity]").count()
+    check(page.get_by_label("Suchen", exact=True).input_value() == 'projekt:"haus am see"' and faded >= 4, f"the chip filters the board by project ({faded} cards dimmed)")
+    bar.get_by_role("button", name="Filter aufheben").click()
+
+    # In the note: marked lines become tasks, marked words a task of their own.
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-tree")
+    page.locator(".notes-tree .tree-row[title='Plan']").click()
+    area = page.locator(".note-edit textarea")
+    page.wait_for_function("document.querySelector('.note-edit textarea')?.value.includes('Lieferant')")
+    select = lambda part: area.evaluate("(el, part) => { const i = el.value.indexOf(part); el.focus(); el.setSelectionRange(i, i + part.length) }", part)
+    select("- Lieferant fragen")
+    page.get_by_role("button", name="Aufgabe erstellen").click()
+    check("- [ ] Lieferant fragen" in area.input_value(), "“Aufgabe erstellen” turns the marked line into a check box")
+    select("Angebot einholen")
+    page.get_by_role("button", name="Aufgabe erstellen").click()
+    value = area.input_value()
+    check("prüfen.\n- [ ] Angebot einholen\n" in value and "Wir müssen das Angebot einholen und prüfen." in value, "marked words become a task of their own below the sentence")
+    page.screenshot(path=str(OUT / "note-tasks-01-note.png"))
+    page.get_by_role("button", name="Zur Map").click()
+    page.wait_for_selector("[data-node]")
+    page.wait_for_timeout(500)
+    check("- [ ] Lieferant fragen" in plan.read_text(encoding="utf-8"), "the note is saved with its new tasks")
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_function("[...document.querySelectorAll('.cal-unscheduled .cal-text')].some(e => e.textContent === 'Lieferant fragen')")
+    waiting = page.locator(".cal-unscheduled .cal-text").all_inner_texts()
+    check("Lieferant fragen" in waiting and "Angebot einholen" in waiting, "the new tasks wait on the calendar without a due date")
+    page.screenshot(path=str(OUT / "note-tasks-02-calendar.png"))
 
 
 def properties_scenario(page, errors):

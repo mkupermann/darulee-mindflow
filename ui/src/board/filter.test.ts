@@ -5,7 +5,7 @@ import type { Task } from '../generated/Task'
 import { matches, parseQuery } from '../knowledge/query'
 import { activeChips, boardChips, clearChips, isBoard, toggleChip } from './filter'
 
-const task = (assignees: string[]): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees })
+const task = (assignees: string[]): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees, project: '', subject: '' })
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
   id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, column_status: null, people: [], owners: [],
@@ -67,7 +67,7 @@ describe('the filter bar', () => {
   })
 
   it('offers the tags and people found on the sheet, sorted, each once', () => {
-    expect(boardChips(doc, sheet)).toEqual({
+    expect(boardChips(doc, sheet)).toMatchObject({
       tags: ['einkauf', 'Konzept', 'Neue Märkte'],
       people: [
         { id: 'p1', name: 'Anna Schmidt' },
@@ -83,7 +83,7 @@ describe('the filter bar', () => {
     expect(q).toBe('#konzept,"neue märkte"')
     q = toggleChip(q, 'person', 'Anna Schmidt')
     expect(q).toBe('#konzept,"neue märkte" @"anna schmidt"')
-    expect(activeChips(q)).toEqual({ tags: ['konzept', 'neue markte'], people: ['anna schmidt'] })
+    expect(activeChips(q)).toEqual({ tags: ['konzept', 'neue markte'], people: ['anna schmidt'], projects: [], subjects: [] })
     expect(hits(q)).toEqual(['a', 'c'])
     q = toggleChip(q, 'tag', 'Konzept')
     expect(q).toBe('#"neue märkte" @"anna schmidt"')
@@ -99,5 +99,29 @@ describe('the filter bar', () => {
     expect(activeChips('#Konzept @BEN').tags).toEqual(['konzept'])
     expect(toggleChip('#Konzept x', 'tag', 'konzept')).toBe('x')
     expect(clearChips('budget #a,b @"anna schmidt" ist:offen #c')).toBe('budget ist:offen')
+  })
+})
+
+describe('chips for project and subject', () => {
+  const planned: Document = structuredClone(doc)
+  planned.sheets[0].nodes.a.task = { ...task(['p1']), project: 'Haus am See', subject: 'Finanzen' }
+  planned.sheets[0].nodes.b.task = { ...task(['p2']), project: 'Umzug' }
+
+  it('are the projects and subjects of the tasks on the sheet', () => {
+    const chips = boardChips(planned, planned.sheets[0])
+    expect([chips.projects, chips.subjects]).toEqual([['Haus am See', 'Umzug'], ['Finanzen']])
+  })
+
+  it('write a term into the search and take it out again', () => {
+    const one = toggleChip('', 'project', 'Haus am See', 'projekt')
+    expect(one).toBe('projekt:"haus am see"')
+    expect(activeChips(one).projects).toEqual(['haus am see'])
+    const two = toggleChip(`#konzept ${one}`, 'project', 'Umzug', 'projekt')
+    expect(two).toBe('#konzept projekt:"haus am see" projekt:umzug')
+    expect(Object.values(planned.sheets[0].nodes).filter((n) => matches(n, parseQuery(two), planned)).map((n) => n.id)).toEqual(['a', 'b'])
+    // Written in the other language it is the same chip.
+    expect(toggleChip('project:umzug @ben', 'project', 'Umzug', 'projekt')).toBe('@ben')
+    expect(toggleChip(one, 'subject', 'Finanzen', 'thema')).toBe('projekt:"haus am see" thema:finanzen')
+    expect(clearChips('wort #a @b projekt:x thema:"y z" ist:offen')).toBe('wort ist:offen')
   })
 })

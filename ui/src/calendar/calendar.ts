@@ -4,32 +4,56 @@
 
 import type { Command } from '../generated/Command'
 import type { Document } from '../generated/Document'
-import type { Person } from '../generated/Person'
+import type { NoteTask } from '../generated/NoteTask'
+import type { NoteTaskFields } from '../generated/NoteTaskFields'
 import type { Task } from '../generated/Task'
 import type { TaskStatus } from '../generated/TaskStatus'
 import { isClosed } from '../knowledge/tasks'
 
 export type CalView = 'day' | 'week' | 'month'
 
+/** What the calendar needs of a task, wherever it is kept. */
+export interface Plan {
+  status: TaskStatus
+  priority: number | null
+  start: string | null
+  due: string | null
+  project: string
+  subject: string
+}
+
+/** A task on the calendar: a topic of the document, or a checkbox line in a note. */
 export interface CalTask {
+  /** Unique among all tasks shown. */
+  key: string
+  /** The sheet of a topic; empty for a task in a note. */
   sheet: string
+  /** Where the task is kept, to read: the sheet's or the note's name. */
   sheetName: string
+  /** The topic; empty for a task in a note. */
   node: string
-  /** The topic's text on one line. */
+  /** The topic's or the line's text on one line. */
   title: string
-  task: Task
+  task: Plan
+  /** Names of the responsible people. */
+  people: string[]
   tags: string[]
+  /** Present when the task is a line in a note. */
+  note?: NoteTask
 }
 
 export interface CalFilter {
+  /** Names of people. */
   people: string[]
   statuses: TaskStatus[]
   /** 1–9; 0 stands for tasks without a priority. */
   priorities: number[]
   tags: string[]
+  projects: string[]
+  subjects: string[]
 }
 
-export const NO_FILTER: CalFilter = { people: [], statuses: [], priorities: [], tags: [] }
+export const NO_FILTER: CalFilter = { people: [], statuses: [], priorities: [], tags: [], projects: [], subjects: [] }
 
 const DAY = 86_400_000
 const at = (day: string) => Date.parse(`${day}T00:00:00Z`)
@@ -80,12 +104,37 @@ export function collectTasks(doc: Document): CalTask[] {
     const walk = (id: string) => {
       const n = sheet.nodes[id]
       if (!n) return
-      if (n.task) out.push({ sheet: sheet.id, sheetName: sheet.name, node: n.id, title: n.text.split('\n').map((l) => l.trim()).filter(Boolean).join(' '), task: n.task, tags: n.tags })
+      if (n.task)
+        out.push({
+          key: `${sheet.id}/${n.id}`,
+          sheet: sheet.id,
+          sheetName: sheet.name,
+          node: n.id,
+          title: n.text.split('\n').map((l) => l.trim()).filter(Boolean).join(' '),
+          task: n.task,
+          people: n.task.assignees.map((id) => doc.people[id]?.name).filter((name): name is string => !!name),
+          tags: n.tags,
+        })
       n.children.forEach(walk)
     }
     sheet.roots.forEach(walk)
   }
   return out
+}
+
+/** The checkbox lines of the notes as tasks for the calendar. */
+export function noteItems(tasks: NoteTask[]): CalTask[] {
+  return tasks.map((t) => ({
+    key: `note:${t.note}#${t.line}`,
+    sheet: '',
+    sheetName: t.note.split('/').pop() ?? t.note,
+    node: '',
+    title: t.fields.text,
+    task: t.fields,
+    people: t.fields.people,
+    tags: t.fields.tags,
+    note: t,
+  }))
 }
 
 /** The tasks due on a day (null: those without a due date): open ones first, then by priority and name. */
@@ -95,21 +144,28 @@ export function dayOf(tasks: CalTask[], day: string | null): CalTask[] {
     .sort((a, b) => Number(isClosed(a.task.status)) - Number(isClosed(b.task.status)) || (a.task.priority ?? 10) - (b.task.priority ?? 10) || a.title.localeCompare(b.title))
 }
 
-/** What the filters can offer: the people, priorities and tags that occur on tasks. */
-export function optionsOf(tasks: CalTask[], doc: Document): { people: Person[]; priorities: number[]; tags: string[] } {
+/** What the filters can offer: the people, priorities, tags, projects and subjects that occur on tasks. */
+export function optionsOf(tasks: CalTask[]): { people: string[]; priorities: number[]; tags: string[]; projects: string[]; subjects: string[] } {
   const people = new Set<string>()
   const priorities = new Set<number>()
   const tags = new Set<string>()
+  const projects = new Set<string>()
+  const subjects = new Set<string>()
   for (const t of tasks) {
-    t.task.assignees.forEach((p) => people.add(p))
+    t.people.forEach((p) => people.add(p))
     priorities.add(t.task.priority ?? 0)
     t.tags.forEach((tag) => tags.add(tag))
+    if (t.task.project) projects.add(t.task.project)
+    if (t.task.subject) subjects.add(t.task.subject)
   }
+  const sorted = (set: Set<string>) => [...set].sort((a, b) => a.localeCompare(b))
   return {
-    people: [...people].map((id) => doc.people[id]).filter((p): p is Person => !!p).sort((a, b) => a.name.localeCompare(b.name)),
+    people: sorted(people),
     // Highest first; "none" at the end.
     priorities: [...priorities].sort((a, b) => (a || 10) - (b || 10)),
-    tags: [...tags].sort((a, b) => a.localeCompare(b)),
+    tags: sorted(tags),
+    projects: sorted(projects),
+    subjects: sorted(subjects),
   }
 }
 
@@ -117,21 +173,28 @@ export function optionsOf(tasks: CalTask[], doc: Document): { people: Person[]; 
 export function filterTasks(tasks: CalTask[], f: CalFilter): CalTask[] {
   return tasks.filter(
     (t) =>
-      (!f.people.length || t.task.assignees.some((p) => f.people.includes(p))) &&
+      (!f.people.length || t.people.some((p) => f.people.includes(p))) &&
       (!f.statuses.length || f.statuses.includes(t.task.status)) &&
       (!f.priorities.length || f.priorities.includes(t.task.priority ?? 0)) &&
-      (!f.tags.length || t.tags.some((tag) => f.tags.includes(tag))),
+      (!f.tags.length || t.tags.some((tag) => f.tags.includes(tag))) &&
+      (!f.projects.length || f.projects.includes(t.task.project)) &&
+      (!f.subjects.length || f.subjects.includes(t.task.subject)),
   )
 }
 
 /** The task due on another day (null: on none). A start date moves along, so the task keeps its length. */
-export function movedTask(task: Task, day: string | null): Task {
+export function movedTask<T extends { start: string | null; due: string | null }>(task: T, day: string | null): T {
   if (task.due === day) return task
   if (day === null) return { ...task, due: null }
   let start = task.start
   if (start && task.due) start = addDays(start, daysBetween(task.due, day))
   else if (start && start > day) start = day
   return { ...task, start, due: day }
+}
+
+/** A task in a note with another status: done gets today as its day, anything else loses it. */
+export function noteWithStatus(fields: NoteTaskFields, status: TaskStatus, today: string): NoteTaskFields {
+  return { ...fields, status, completed: status === 'done' ? (fields.completed ?? today) : null }
 }
 
 /**
@@ -149,7 +212,7 @@ export function newTask(doc: Document, shown: string, day: string, text: string,
   const column = Object.values(sheet.nodes).find((n) => n.column_status === 'open')
   const parent = column ?? sheet.nodes[sheet.roots[0]]
   if (!parent) return null
-  const task: Task = { status: 'open', priority: null, progress: null, start: null, due: day, completed: null, assignees: [] }
+  const task: Task = { status: 'open', priority: null, progress: null, start: null, due: day, completed: null, assignees: [], project: '', subject: '' }
   return {
     sheet: sheet.id,
     node: id,

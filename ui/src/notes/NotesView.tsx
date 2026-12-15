@@ -6,7 +6,7 @@ import type { NoteInfo } from '../generated/NoteInfo'
 import { t } from '../i18n'
 import { EditablePreview } from './EditablePreview'
 import { Splitter } from './Splitter'
-import { DEFAULT_LAYOUT, parseLayout, type NotesLayout } from './editing'
+import { DEFAULT_LAYOUT, makeTasks, parseLayout, type NotesLayout } from './editing'
 import { dailyName, leafName, linkAtCaret, suggest, vault, type NoteContent } from './vault'
 import { ancestors, freeName, inMovedFolder, movedName, noteTree, parentOf, visibleRows } from './tree'
 import { NoteTree, type FolderEdit } from './NoteTree'
@@ -592,6 +592,25 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
             </button>
             <button className="mini" onClick={() => flush().then(() => onMap(note.name))} disabled={!note.exists && saved} title={t('notes.mapHint')}>
               {t('notes.map')}
+            </button>
+            <button
+              className="mini"
+              title={t('notes.makeTask.hint')}
+              disabled={layout.mode === 'preview'}
+              // Keep the selection in the text while the button is pressed.
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const el = editor.current
+                if (!el) return
+                const made = makeTasks(draft, el.selectionStart, el.selectionEnd)
+                if (made.text === draft) return
+                // Render at once, so the new lines can be marked before anything else happens.
+                flushSync(() => edit(made.text, made.end))
+                el.focus()
+                el.setSelectionRange(made.start, made.end)
+              }}
+            >
+              {t('notes.makeTask')}
             </button>
             <button
               className="mini"

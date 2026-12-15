@@ -7,11 +7,16 @@ import { useMemo, useState } from 'react'
 import { ContextMenu, type MenuItem } from '../commands/CommandPalette'
 import type { Command } from '../generated/Command'
 import type { Document } from '../generated/Document'
+import type { NoteTask } from '../generated/NoteTask'
+import type { NoteTaskFields } from '../generated/NoteTaskFields'
+import type { Task } from '../generated/Task'
 import type { TaskStatus } from '../generated/TaskStatus'
+import { Icon } from '../canvas/Icons'
 import { locale, t } from '../i18n'
 import { initials, personColor } from '../knowledge/context'
 import { isClosed } from '../knowledge/tasks'
-import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView } from './calendar'
+import { NoteTaskEditor } from './NoteTaskEditor'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView } from './calendar'
 
 interface Props {
   doc: Document
@@ -27,6 +32,11 @@ interface Props {
   sheet: string
   /** Says why no task could be made. */
   onRefused: (message: string) => void
+  /** The checkbox lines of the notes folder. */
+  noteTasks: NoteTask[]
+  /** Writes a task back into its note. */
+  onNoteTask: (task: NoteTask, fields: NoteTaskFields) => void
+  onOpenNote: (note: string) => void
 }
 
 const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
@@ -47,13 +57,15 @@ const remembered = (): CalView => {
   }
 }
 
-export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, sheet, onRefused }: Props) {
+export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, sheet, onRefused, noteTasks, onNoteTask, onOpenNote }: Props) {
   const [view, setViewState] = useState<CalView>(remembered)
   const [anchor, setAnchor] = useState(today)
   const [filter, setFilter] = useState<CalFilter>(NO_FILTER)
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  /** The task of a note whose form is open. */
+  const [editing, setEditing] = useState<NoteTask | null>(null)
   /** The day a new task is being typed for. */
   const [adding, setAdding] = useState<string | null>(null)
 
@@ -76,13 +88,14 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
     }
   }
 
-  const all = useMemo(() => collectTasks(doc), [doc])
-  const options = useMemo(() => optionsOf(all, doc), [all, doc])
+  const all = useMemo(() => [...collectTasks(doc), ...noteItems(noteTasks)], [doc, noteTasks])
+  const options = useMemo(() => optionsOf(all), [all])
+  const colors = useMemo(() => new Map(Object.values(doc.people).map((p) => [p.name, personColor(p.id, p.color)])), [doc])
   const tasks = useMemo(() => filterTasks(all, filter), [all, filter])
   const days = daysOf(view, anchor)
   const unscheduled = dayOf(tasks, null)
-  const filtered = filter.people.length + filter.statuses.length + filter.priorities.length + filter.tags.length > 0
-  const key = (task: CalTask) => `${task.sheet}/${task.node}`
+  const filtered = filter.people.length + filter.statuses.length + filter.priorities.length + filter.tags.length + filter.projects.length + filter.subjects.length > 0
+  const key = (task: CalTask) => task.key
 
   const title =
     view === 'day'
@@ -99,7 +112,12 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
 
   /** Sets the day a task is due; null takes it off the calendar. */
   const move = (task: CalTask, day: string | null) => {
-    const moved = movedTask(task.task, day)
+    if (task.note) {
+      const moved = movedTask(task.note.fields, day)
+      if (moved !== task.note.fields) onNoteTask(task.note, moved)
+      return
+    }
+    const moved = movedTask(task.task as Task, day)
     if (moved !== task.task) exec({ type: 'set_task', sheet: task.sheet, node: task.node, task: moved })
   }
 
@@ -126,7 +144,13 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
   }
 
   const menuFor = (task: CalTask): MenuItem[] => [
-    { label: t('calendar.menu.open'), icon: 'map', run: () => onOpen(task.sheet, task.node) },
+    ...(task.note
+      ? ([
+          { label: t('noteTask.edit'), icon: 'pencil', run: () => setEditing(task.note!) },
+          { label: t('noteTask.openNote'), icon: 'note', run: () => onOpenNote(task.note!.note) },
+          { label: task.task.status === 'done' ? t('noteTask.reopen') : t('noteTask.done'), icon: 'check', run: () => onNoteTask(task.note!, noteWithStatus(task.note!.fields, task.task.status === 'done' ? 'open' : 'done', today)) },
+        ] satisfies MenuItem[])
+      : ([{ label: t('calendar.menu.open'), icon: 'map', run: () => onOpen(task.sheet, task.node) }] satisfies MenuItem[])),
     { label: '', separator: true, run: () => {} },
     { label: t('calendar.menu.today'), run: () => move(task, today) },
     { label: t('calendar.menu.tomorrow'), run: () => move(task, addDays(today, 1)) },
@@ -137,24 +161,24 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
 
   const chip = (task: CalTask, detailed: boolean) => {
     const overdue = !!task.task.due && task.task.due < today && !isClosed(task.task.status)
-    const people = task.task.assignees.map((id) => doc.people[id]).filter(Boolean)
-    const isSelected = selected?.sheet === task.sheet && selected.node === task.node
+    const isSelected = !task.note && selected?.sheet === task.sheet && selected.node === task.node
+    const where = task.note ? `${t('noteTask.note')} ${task.note.note}` : task.sheetName
     return (
       <li key={key(task)}>
         <button
-          className={`cal-task st-${task.task.status} ${overdue ? 'overdue' : ''} ${isSelected ? 'selected' : ''} ${dragging === key(task) ? 'dragging' : ''}`}
-          data-task={task.node}
+          className={`cal-task st-${task.task.status} ${overdue ? 'overdue' : ''} ${isSelected ? 'selected' : ''} ${dragging === key(task) ? 'dragging' : ''} ${task.note ? 'from-note' : ''}`}
+          data-task={task.key}
           draggable
           aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+F10"
-          title={`${task.title} · ${t(`status.${task.task.status}`)}${overdue ? ` · ${t('calendar.overdue')}` : ''} · ${task.sheetName}`}
+          title={`${task.title} · ${t(`status.${task.task.status}`)}${overdue ? ` · ${t('calendar.overdue')}` : ''} · ${where}`}
           onDragStart={(e) => {
             e.dataTransfer.setData('text/plain', task.title)
             e.dataTransfer.effectAllowed = 'move'
             setDragging(key(task))
           }}
           onDragEnd={() => (setDragging(null), setOver(null))}
-          onClick={() => onSelect(task.sheet, task.node)}
-          onDoubleClick={() => onOpen(task.sheet, task.node)}
+          onClick={() => (task.note ? setEditing(task.note) : onSelect(task.sheet, task.node))}
+          onDoubleClick={() => (task.note ? onOpenNote(task.note.note) : onOpen(task.sheet, task.node))}
           onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, items: menuFor(task) }))}
           onKeyDown={(e) => {
             // Without a mouse: ⌥← and ⌥→ move the task a day, the menu key or ⇧F10 opens its menu.
@@ -169,17 +193,24 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
           }}
         >
           <span className="cal-dot" aria-hidden />
+          {task.note && (
+            <span className="cal-src" title={where}>
+              <Icon name="note" />
+            </span>
+          )}
           <span className="cal-text">{task.title}</span>
           {task.task.priority !== null && <span className="cal-prio">P{task.task.priority}</span>}
-          {people.map((p) => (
-            <span key={p.id} className="cal-person" style={{ background: personColor(p.id, p.color) }} title={p.name}>
-              {initials(p.name)}
+          {task.people.map((name) => (
+            <span key={name} className="cal-person" style={{ background: colors.get(name) ?? personColor(name, '') }} title={name}>
+              {initials(name)}
             </span>
           ))}
           {detailed && (
             <span className="cal-meta muted">
               {t(`status.${task.task.status}`)}
-              {task.tags.length ? ` · ${task.tags.map((x) => `#${x}`).join(' ')}` : ''} · {task.sheetName}
+              {task.task.project ? ` · ${task.task.project}` : ''}
+              {task.task.subject ? ` · ${task.task.subject}` : ''}
+              {task.tags.length ? ` · ${task.tags.map((x) => `#${x}`).join(' ')}` : ''} · {where}
             </span>
           )}
         </button>
@@ -299,10 +330,12 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
       </header>
 
       <div className="cal-filters">
-        {chipGroup(t('calendar.filter.people'), options.people.map((p) => p.id), filter.people, (id) => doc.people[id]?.name ?? id, (v) => toggle('people', v))}
+        {chipGroup(t('calendar.filter.people'), options.people, filter.people, (name) => name, (v) => toggle('people', v))}
         {chipGroup(t('calendar.filter.status'), STATUSES, filter.statuses, (s) => t(`status.${s}`), (v) => toggle('statuses', v))}
         {chipGroup(t('calendar.filter.priority'), options.priorities, filter.priorities, (p) => (p ? `P${p}` : t('calendar.priority.none')), (v) => toggle('priorities', v))}
         {chipGroup(t('calendar.filter.tags'), options.tags, filter.tags, (tag) => `#${tag}`, (v) => toggle('tags', v))}
+        {chipGroup(t('task.project'), options.projects, filter.projects, (name) => name, (v) => toggle('projects', v))}
+        {chipGroup(t('task.subject'), options.subjects, filter.subjects, (name) => name, (v) => toggle('subjects', v))}
         {filtered && (
           <button className="mini" onClick={() => setFilter(NO_FILTER)}>
             {t('calendar.clear')}
@@ -333,6 +366,19 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
         </div>
       )}
       {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+      {editing && (
+        <NoteTaskEditor
+          task={editing}
+          options={options}
+          today={today}
+          onClose={() => setEditing(null)}
+          onOpenNote={() => (setEditing(null), onOpenNote(editing.note))}
+          onSave={(fields) => {
+            setEditing(null)
+            onNoteTask(editing, fields)
+          }}
+        />
+      )}
     </div>
   )
 }

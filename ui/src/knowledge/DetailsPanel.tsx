@@ -150,6 +150,19 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
     return [...set].sort((a, b) => a.localeCompare(b))
   }, [doc])
 
+  // Projects and subjects used anywhere in the document, offered while typing.
+  const taskNames = useMemo(() => {
+    const projects = new Set<string>()
+    const subjects = new Set<string>()
+    for (const sh of doc.sheets)
+      for (const n of Object.values(sh.nodes)) {
+        if (n.task?.project) projects.add(n.task.project)
+        if (n.task?.subject) subjects.add(n.task.subject)
+      }
+    const sorted = (set: Set<string>) => [...set].sort((a, b) => a.localeCompare(b))
+    return { projects: sorted(projects), subjects: sorted(subjects) }
+  }, [doc])
+
   const people = Object.values(doc.people).sort((a, b) => a.name.localeCompare(b.name))
   const setTask = (task: Task | null) => exec({ type: 'set_task', sheet: s, node: node.id, task })
   const patchTask = (patch: Partial<Task> | ((t: Task) => Partial<Task>)) =>
@@ -472,6 +485,24 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
               <span>{t('details.due')}</span>
               <input type="date" value={node.task.due ?? ''} min={node.task.start ?? undefined} aria-invalid={dateInvalid || undefined} onChange={(e) => setDate('due', e.target.value)} />
             </label>
+            <label className="field">
+              <span>{t('task.project')}</span>
+              <input key={`project/${node.id}/${node.task.project}`} list="all-projects" defaultValue={node.task.project} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onBlur={(e) => e.target.value.trim() !== node.task!.project && patchTask({ project: e.target.value.trim() })} />
+            </label>
+            <label className="field">
+              <span>{t('task.subject')}</span>
+              <input key={`subject/${node.id}/${node.task.subject}`} list="all-subjects" title={t('task.subject.hint')} defaultValue={node.task.subject} onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()} onBlur={(e) => e.target.value.trim() !== node.task!.subject && patchTask({ subject: e.target.value.trim() })} />
+            </label>
+            <datalist id="all-projects">
+              {taskNames.projects.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
+            <datalist id="all-subjects">
+              {taskNames.subjects.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
             {node.task.completed && (
               <p className="muted small span2">
                 {t('details.completedOn')} {new Date(`${node.task.completed}T00:00`).toLocaleDateString()}

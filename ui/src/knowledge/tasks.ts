@@ -4,7 +4,7 @@ import type { Task } from '../generated/Task'
 import type { TaskStatus } from '../generated/TaskStatus'
 
 /** A new, open task without any details. */
-export const blankTask = (): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [] })
+export const blankTask = (): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], project: '', subject: '' })
 
 /** Done and cancelled tasks are closed: nothing is left to do. */
 export const isClosed = (status: TaskStatus) => status === 'done' || status === 'cancelled'

@@ -690,3 +690,14 @@ Anlass: Vorgang 1 auf GitHub (gemeldet von außen), vom Auftraggeber zur Behebun
 
 Vorgabe des Auftraggebers: Ein Doppelklick im Kalender legt eine Aufgabe an diesem Tag an. Wohin das Thema kommt, war nicht vorgegeben; meine Festlegung: gezeigtes Blatt, auf einem Board die Spalte für offene Aufgaben, sonst unter dem ersten Zentralthema. Dazu ein Plus je Tag, weil ein Doppelklick allein nicht zu finden ist.
 
+## 2026-12-15 – Aufgaben in Notizen; Projekt und Thema
+
+Vorgaben des Auftraggebers (auf Rückfrage entschieden): Die Checkbox-Zeile in der Notiz ist die Aufgabe; Projekt und Thema sind zwei frei wählbare Namen je Aufgabe, für Map- und Notiz-Aufgaben gleich.
+- **Die Notiz ist die Quelle.** Es gibt keine zweite Ablage: Kalender und Aufgabenliste lesen die Zeilen und schreiben sie zurück. So bleibt die Notiz in jedem Editor lesbar, und es kann nichts auseinanderlaufen.
+- **Schreibweise in der Zeile** (meine Festlegung): Datumsmarken 🛫 📅 ✅ wie im Obsidian-Tasks-Plugin, weil der Notizordner oft auch mit Obsidian benutzt wird; `@` Person und `#` Schlagwort wie in der Suche der App; `+Projekt` nach todo.txt; `~Thema` und `!1`–`!9` sind eigene Zeichen. Status im Kästchen: `/`, `!`, `x`, `-`.
+- **Schreiben nur gegen die gelesene Zeile:** `vault_task_set` nennt die Zeile, wie sie gelesen wurde. Steht dort inzwischen etwas anderes, wird nichts geschrieben und neu gelesen.
+- **Personen sind in Notizen Namen.** Das Personenverzeichnis gehört zum Dokument, eine Notiz gehört zu keinem. Der Kalender filtert deshalb überall nach Namen.
+- **Projekt und Thema als Felder der Aufgabe**, nicht als Schlagworte mit Vorsilbe: So sind sie eigene Filter. Kein Bezug zum Projektordner der App und zu Knoten der Map (so entschieden).
+- **Kein Notiz-Eintrag auf dem Board:** Ein Board ist ein Blatt der Map, seine Karten sind Themen. Notiz-Aufgaben dort zu zeigen hieße, sie doch ins Dokument zu kopieren.
+- **„Aufgabe erstellen“ auf Wörtern mitten im Satz** legt die Aufgabe unter die Zeile, statt den Satz in eine Checkbox zu verwandeln.
+

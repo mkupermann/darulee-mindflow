@@ -454,6 +454,8 @@ fn rich_fixture() -> Document {
                 due: Some("2026-12-24".into()),
                 completed: None,
                 assignees: vec![pid(1)],
+                project: "Umzug".into(),
+                subject: String::new(),
             }),
         },
         Command::SetNodePeople {
@@ -1849,4 +1851,36 @@ fn properties_are_set_on_a_topic_and_older_files_open_without_them() {
     }
     let old: Document = serde_json::from_value(json).unwrap();
     assert_eq!(old, fixture());
+}
+
+#[test]
+fn a_task_has_a_project_and_a_subject_and_older_files_open_without_them() {
+    let task = Task {
+        project: "Haus am See".into(),
+        subject: "Einkauf".into(),
+        ..Task::default()
+    };
+    let d = roundtrip(Command::SetTask {
+        sheet: sid(S),
+        node: nid(2),
+        task: Some(task.clone()),
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].task, Some(task));
+    assert!(matches!(
+        rejected(Command::SetTask {
+            sheet: sid(S),
+            node: nid(2),
+            task: Some(Task {
+                project: " Haus ".into(),
+                ..Task::default()
+            }),
+        }),
+        CommandError::InvalidValue(_)
+    ));
+    // A task written before the fields existed reads with both empty.
+    let old: Task = serde_json::from_str(
+        r#"{"status":"open","priority":null,"progress":null,"start":null,"due":null,"assignees":[]}"#,
+    )
+    .unwrap();
+    assert_eq!(old, Task::default());
 }

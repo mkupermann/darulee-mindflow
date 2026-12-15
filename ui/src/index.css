@@ -5468,3 +5468,55 @@ button.layer-name {
   color: var(--fg);
   background: var(--hover);
 }
+
+/* Tasks that live in notes */
+.cal-src {
+  display: inline-flex;
+  flex: none;
+  color: var(--muted);
+}
+
+.cal-src svg {
+  width: 12px;
+  height: 12px;
+}
+
+.note-task-dialog {
+  width: min(560px, 94vw);
+}
+
+.note-task-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 14px;
+  padding: 14px 18px;
+  overflow-y: auto;
+}
+
+.note-task-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  font-size: 12px;
+}
+
+.note-task-form .wide {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+
+.note-task-form input,
+.note-task-form select {
+  min-width: 0;
+  height: 28px;
+}
+
+.tasks-section {
+  margin: 12px 14px 4px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}

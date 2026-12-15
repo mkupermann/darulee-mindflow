@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Document } from '../generated/Document'
 import type { Node } from '../generated/Node'
 import type { Task } from '../generated/Task'
-import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, optionsOf, shift, weekStart, type CalFilter } from './calendar'
+import type { NoteTask } from '../generated/NoteTask'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, optionsOf, shift, weekStart, type CalFilter } from './calendar'
 
-const task = (extra: Partial<Task> = {}): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], ...extra })
+const task = (extra: Partial<Task> = {}): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], project: '', subject: '', ...extra })
 const node = (id: string, extra: Partial<Node> = {}): Node => ({
   id, parent: null, children: [], text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, column_status: null, people: [], owners: [],
   links: [], attachments: [], spans: [], note: '', table: null, tags: [], properties: [], template: null, style: {}, ...extra,
@@ -15,7 +16,7 @@ const doc = {
   sheets: [
     sheet('a', [
       node('kein'),
-      node('angebot', { text: 'Angebot\neinholen', task: task({ due: '2026-12-16', priority: 1, assignees: ['p1'], status: 'in_progress' }), tags: ['einkauf'] }),
+      node('angebot', { text: 'Angebot\neinholen', task: task({ due: '2026-12-16', priority: 1, assignees: ['p1'], status: 'in_progress', project: 'Hausbau', subject: 'Finanzen' }), tags: ['einkauf'] }),
       node('vertrag', { task: task({ due: '2026-12-18', start: '2026-12-14', priority: 5, assignees: ['p2'] }), tags: ['recht', 'einkauf'] }),
       node('offen', { task: task() }),
     ]),
@@ -23,7 +24,7 @@ const doc = {
   ],
 } as unknown as Document
 
-const none: CalFilter = { people: [], statuses: [], priorities: [], tags: [] }
+const none: CalFilter = { people: [], statuses: [], priorities: [], tags: [], projects: [], subjects: [] }
 
 describe('days of a view', () => {
   it('counts days without minding time zones or month ends', () => {
@@ -83,24 +84,28 @@ describe('tasks on the calendar', () => {
   })
 
   it('offer the people, priorities and tags that occur', () => {
-    const o = optionsOf(all, doc)
-    expect(o.people.map((p) => p.name)).toEqual(['Anna', 'Ben'])
+    const o = optionsOf(all)
+    expect(o.people).toEqual(['Anna', 'Ben'])
     expect(o.priorities).toEqual([1, 5, 0])
     expect(o.tags).toEqual(['einkauf', 'recht'])
+    expect([o.projects, o.subjects]).toEqual([['Hausbau'], ['Finanzen']])
   })
 
   it('are filtered: any of one kind, all kinds together', () => {
     const ids = (f: Partial<CalFilter>) => filterTasks(all, { ...none, ...f }).map((t) => t.node)
     expect(ids({})).toEqual(['angebot', 'vertrag', 'offen', 'fertig'])
-    expect(ids({ people: ['p1'] })).toEqual(['angebot', 'fertig'])
-    expect(ids({ people: ['p1', 'p2'] })).toEqual(['angebot', 'vertrag', 'fertig'])
+    // People are filtered by name, so tasks in notes take part.
+    expect(ids({ people: ['Anna'] })).toEqual(['angebot', 'fertig'])
+    expect(ids({ people: ['Anna', 'Ben'] })).toEqual(['angebot', 'vertrag', 'fertig'])
+    expect(ids({ projects: ['Hausbau'] })).toEqual(['angebot'])
+    expect(ids({ subjects: ['Finanzen'], projects: ['Umzug'] })).toEqual([])
     expect(ids({ statuses: ['open'] })).toEqual(['vertrag', 'offen'])
-    expect(ids({ people: ['p1'], statuses: ['done'] })).toEqual(['fertig'])
+    expect(ids({ people: ['Anna'], statuses: ['done'] })).toEqual(['fertig'])
     expect(ids({ priorities: [1] })).toEqual(['angebot'])
     // 0 stands for "no priority".
     expect(ids({ priorities: [0, 5] })).toEqual(['vertrag', 'offen', 'fertig'])
     expect(ids({ tags: ['recht'] })).toEqual(['vertrag'])
-    expect(ids({ tags: ['einkauf'], people: ['p2'] })).toEqual(['vertrag'])
+    expect(ids({ tags: ['einkauf'], people: ['Ben'] })).toEqual(['vertrag'])
   })
 
   it('get a new due date when moved, and keep their length', () => {
@@ -151,5 +156,33 @@ describe('a new task from the calendar', () => {
     expect(newTask(doc, 'b', '2026-12-18', '   ', 'neu')).toBeNull()
     const diagrams = { ...board, sheets: [board.sheets[0]] } as unknown as Document
     expect(newTask(diagrams, 'd', '2026-12-18', 'Neu', 'neu')).toBeNull()
+  })
+})
+
+describe('tasks written in notes', () => {
+  const line = (note: string, n: number, fields: Partial<NoteTask['fields']>): NoteTask => ({
+    note,
+    line: n,
+    raw: '- [ ] x',
+    fields: { text: 'x', status: 'open', priority: null, start: null, due: null, completed: null, people: [], tags: [], project: '', subject: '', ...fields },
+  })
+  const notes = [line('Kunden/Nord', 3, { text: 'Besuch planen', due: '2026-12-16', people: ['Anna'], tags: ['vertrieb'], project: 'Hausbau' }), line('Plan', 0, { text: 'Ohne Termin', priority: 2 })]
+
+  it('stand on the calendar beside the tasks of the map', () => {
+    const items = noteItems(notes)
+    expect(items.map((t) => [t.key, t.sheetName, t.title, t.node])).toEqual([
+      ['note:Kunden/Nord#3', 'Nord', 'Besuch planen', ''],
+      ['note:Plan#0', 'Plan', 'Ohne Termin', ''],
+    ])
+    const all = [...collectTasks(doc), ...items]
+    expect(dayOf(all, '2026-12-16').map((t) => t.title)).toEqual(['Angebot einholen', 'Besuch planen', 'fertig'])
+    expect(filterTasks(all, { ...none, people: ['Anna'], projects: ['Hausbau'] }).map((t) => t.title)).toEqual(['Angebot einholen', 'Besuch planen'])
+    expect(optionsOf(all).tags).toEqual(['einkauf', 'recht', 'vertrieb'])
+  })
+
+  it('move like the others, and done gets its day', () => {
+    expect(movedTask(notes[0].fields, '2026-12-20')).toEqual({ ...notes[0].fields, due: '2026-12-20' })
+    expect(noteWithStatus(notes[0].fields, 'done', '2026-12-15')).toMatchObject({ status: 'done', completed: '2026-12-15' })
+    expect(noteWithStatus({ ...notes[0].fields, status: 'done', completed: '2026-12-01' }, 'open', '2026-12-15')).toMatchObject({ status: 'open', completed: null })
   })
 })

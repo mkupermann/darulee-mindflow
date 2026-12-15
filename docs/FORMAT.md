@@ -168,3 +168,27 @@ Striche haben außerdem `cut_ends: [Anfang, Ende]`: dieses Ende hat der Radierer
 ## Handschriftliche Notiz als Datei im Notizordner
 
 Neben der Markdown-Notiz `Name.md` liegt `Name.ink.svg`. Die Notiz bindet das Bild mit `![[Name.ink.svg]]` ein (Obsidian zeigt es an). Das SVG ist ein gewöhnliches Bild (Breite 600, Höhe wächst mit der Schrift, weißer Grund, ein `<path>` je Strich) und trägt die Striche zum Weiterbearbeiten in `<metadata id="darulee-ink">` als JSON `{ "version": 1, "width": 600, "strokes": [...] }` (Striche wie oben, XML-maskiert). Ein Bild ohne diese Daten wird als leere Handschrift gelesen. Eingebettete Dateien (`![[x.png]]`, `![[x.ink.svg]]`) zählen nicht als Verweise auf Notizen; eine eingebettete Notiz ohne Endung schon.
+
+## Aufgaben: Projekt und Thema (2026-12-15)
+
+Eine Aufgabe (`task`) hat zusätzlich `project` und `subject`: freie Namen, getrimmt, einzeilig, leer für „keins“. Beide dürfen in älteren Dateien fehlen und gelten dann als leer; eine neue Formatversion war nicht nötig.
+
+## Aufgaben in Notizen (2026-12-15)
+
+Aufgaben in Notizen stehen nicht im Dokument, sondern als Checkbox-Zeile in der Markdown-Datei des Notizordners:
+
+```text
+- [ ] Angebot einholen @Anna @[Ben Kurz] #einkauf !2 +[Haus am See] ~Finanzen 🛫 2026-12-10 📅 2026-12-18 ✅ 2026-12-19
+```
+
+| Teil | Bedeutung |
+|---|---|
+| `[ ]` `[/]` `[!]` `[x]` `[-]` | Status: offen, in Arbeit, blockiert, erledigt, abgebrochen |
+| `@Name`, `@[Vor Nachname]` | verantwortliche Person (Name, kein Verweis ins Personenverzeichnis) |
+| `#wort` | Schlagwort |
+| `!1` bis `!9` | Priorität |
+| `+Name`, `+[Name mit Leerzeichen]` | Projekt |
+| `~Name`, `~[Name mit Leerzeichen]` | Thema |
+| `🛫`, `📅`, `✅` + `JJJJ-MM-TT` | Beginn, Fälligkeit, erledigt am (wie im Obsidian-Tasks-Plugin) |
+
+Ein Name beginnt mit einem Buchstaben, damit „+49“ oder ein einzelnes Zeichen Text bleiben. Zeilen in Code-Blöcken sind keine Aufgaben. Beim Zurückschreiben bleiben Einrückung und Aufzählungszeichen; die Marken stehen in fester Reihenfolge hinter dem Text.

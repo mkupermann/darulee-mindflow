@@ -109,6 +109,8 @@ import { LANGUAGE_KEY, locale, storedLanguage, translate, type MessageKey } from
 import { shortcutLabel } from './shortcutLabel'
 import { AiPanel, type AiRequest, type AiTarget } from './ai/AiPanel'
 import { CalendarView } from './calendar/CalendarView'
+import type { NoteTask } from './generated/NoteTask'
+import type { NoteTaskFields } from './generated/NoteTaskFields'
 import { today as queryToday } from './knowledge/query'
 import { topicsToClip, type AiAction } from './ai/actions'
 import { fileContext, mapContext, noteContext, NO_CONTEXT, type Gathered } from './ai/context'
@@ -1588,7 +1590,7 @@ export default function App() {
 
   const parsedQuery = useMemo(() => parseQuery(query), [query])
   // The filter bar: on task boards by itself, elsewhere when switched on.
-  const chips = useMemo(() => (doc && sheet ? boardChips(doc.document, sheet) : { tags: [], people: [] }), [doc, sheet])
+  const chips = useMemo(() => (doc && sheet ? boardChips(doc.document, sheet) : { tags: [], people: [], projects: [], subjects: [] }), [doc, sheet])
   const chosenChips = useMemo(() => activeChips(query), [query])
   const filterBarShown = !!sheet && sheet.kind === 'mindmap' && (filterBar ?? isBoard(sheet))
   const hits: Hit[] = useMemo(() => (doc && !isEmpty(parsedQuery) ? search(doc.document, parsedQuery) : []), [doc, parsedQuery])
@@ -1670,6 +1672,26 @@ export default function App() {
   )
 
   const refreshVault = () => vaultApi.list().then(setVault).catch(() => {})
+
+  // ----- tasks written in notes: read when a view that shows them comes up, written back line by line -----
+  const [noteTasks, setNoteTasks] = useState<NoteTask[]>([])
+  const loadNoteTasks = useCallback(() => {
+    const read: Promise<NoteTask[]> = vault.path ? vaultApi.tasks() : Promise.resolve([])
+    return read.then(setNoteTasks, () => setNoteTasks([]))
+  }, [vault.path])
+  const tasksShown = !notesOpen && (view === 'calendar' || (panelOpen && sideTab === 'tasks'))
+  useEffect(() => {
+    if (tasksShown) void loadNoteTasks()
+  }, [tasksShown, loadNoteTasks])
+  const setNoteTask = async (task: NoteTask, fields: NoteTaskFields) => {
+    try {
+      await vaultApi.setTask(task, fields)
+    } catch (e) {
+      const code = (e as { code?: string } | null)?.code
+      warn(t('noteTask.changed'), code === 'vault' || !code ? undefined : String((e as { message?: string }).message ?? ''))
+    }
+    await loadNoteTasks()
+  }
 
   // ----- projects: a folder with maps and notes, and its packed form -----
 
@@ -3361,6 +3383,12 @@ export default function App() {
             }}
             sheet={sheet.id}
             onRefused={warn}
+            noteTasks={noteTasks}
+            onNoteTask={setNoteTask}
+            onOpenNote={(name) => {
+              setView('map')
+              void openNotes(name)
+            }}
           />
         ) : (
         <>
@@ -3561,9 +3589,11 @@ export default function App() {
           <FilterBar
             tags={chips.tags}
             people={chips.people}
+            projects={chips.projects}
+            subjects={chips.subjects}
             active={chosenChips}
             onToggle={(kind, value) => {
-              setQuery((q) => toggleChip(q, kind, value))
+              setQuery((q) => toggleChip(q, kind, value, kind === 'project' ? t('tasks.projectWord') : kind === 'subject' ? t('tasks.subjectWord') : kind))
               // A chip is meant to be seen on the board.
               if (filterMode === 'off') setFilterMode('dim')
             }}
@@ -3853,7 +3883,7 @@ export default function App() {
               />
             )}
             {sideTab === 'tasks' && (
-              <TasksPanel ctx={knowledge} query={taskQuery} onQuery={setTaskQuery} scope={taskScope} onScope={setTaskScope} branch={focused} />
+              <TasksPanel ctx={knowledge} query={taskQuery} onQuery={setTaskQuery} scope={taskScope} onScope={setTaskScope} branch={focused} noteTasks={noteTasks} onNoteTask={setNoteTask} onOpenNote={(name) => void openNotes(name)} />
             )}
             {sideTab === 'learn' && (
               <LearnPanel

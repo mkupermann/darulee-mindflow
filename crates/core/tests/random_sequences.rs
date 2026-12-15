@@ -268,6 +268,9 @@ fn resolve(doc: &Document, op: &Op, ids: &mut Ids) -> Command {
                     .into()
                 }),
                 assignees: assignee.map(person).into_iter().collect(),
+                // Also an invalid one now and then, to see it rejected.
+                project: if *n % 5 == 0 { " Haus" } else { "Haus" }.into(),
+                subject: String::new(),
             }),
         },
         Op::SetPeople(n, list) => Command::SetNodePeople {

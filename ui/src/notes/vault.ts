@@ -1,3 +1,5 @@
+import type { NoteTask } from '../generated/NoteTask'
+import type { NoteTaskFields } from '../generated/NoteTaskFields'
 import { api, assetUrl } from '../api'
 import type { FileInfo } from '../generated/FileInfo'
 import type { Backlink } from '../generated/Backlink'
@@ -36,6 +38,10 @@ export const vault = {
   create: (name: string, content: string) => call<null>('vault_create', { name, content }),
   remove: (name: string) => call<null>('vault_delete', { name }),
   search: (query: string) => call<NoteHit[]>('vault_search', { query }),
+  /** The checkbox lines of all notes, as tasks. */
+  tasks: () => call<NoteTask[]>('vault_tasks'),
+  /** Rewrites the line of a task; fails when the note changed since the task was read. */
+  setTask: (task: NoteTask, fields: NoteTaskFields) => call<NoteTask>('vault_task_set', { name: task.note, line: task.line, raw: task.raw, task: fields }),
   createFolder: (name: string) => call<VaultListing>('vault_folder_create', { name }),
   /** What deleting a folder would remove: notes and other files, hidden ones included. */
   folderInfo: (name: string) => call<{ notes: number; files: number }>('vault_folder_info', { name }),

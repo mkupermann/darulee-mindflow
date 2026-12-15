@@ -100,6 +100,10 @@ pub enum VaultError {
     Exists(String),
     #[error("there is no note named {0}")]
     Missing(String),
+    #[error("the task cannot be written: {0}")]
+    BadTask(&'static str),
+    #[error("the note {0} has changed; the task was not written")]
+    Changed(String),
     #[error("{0}")]
     Io(#[from] std::io::Error),
 }
@@ -604,6 +608,57 @@ impl Vault {
             }
         }
         Ok(changed)
+    }
+
+    /// The tasks written in the notes: every checkbox line, in the order of
+    /// the notes and their lines.
+    pub fn tasks(&self) -> Vec<crate::note_tasks::NoteTask> {
+        let mut out = Vec::new();
+        for n in self.list() {
+            let text = self.read(&n.name).unwrap_or_default();
+            let lines: Vec<&str> = text.lines().collect();
+            for (line, fields) in crate::note_tasks::tasks_in(&text) {
+                out.push(crate::note_tasks::NoteTask {
+                    note: n.name.clone(),
+                    line,
+                    raw: lines[line].to_string(),
+                    fields,
+                });
+            }
+        }
+        out
+    }
+
+    /// Rewrites the task in line `line` of a note. `raw` is the line as the
+    /// caller read it: when the note says something else there by now,
+    /// nothing is written.
+    pub fn set_task(
+        &self,
+        name: &str,
+        line: usize,
+        raw: &str,
+        fields: &crate::note_tasks::Fields,
+    ) -> Result<crate::note_tasks::NoteTask, VaultError> {
+        if let Some(why) = crate::note_tasks::problem(fields) {
+            return Err(VaultError::BadTask(why));
+        }
+        let text = self.read(name)?;
+        let mut lines: Vec<String> = text.lines().map(str::to_string).collect();
+        if lines.get(line).is_none_or(|l| l != raw) {
+            return Err(VaultError::Changed(name.to_string()));
+        }
+        lines[line] = crate::note_tasks::format_line(raw, fields);
+        let mut out = lines.join("\n");
+        if text.ends_with('\n') {
+            out.push('\n');
+        }
+        self.write(name, &out)?;
+        Ok(crate::note_tasks::NoteTask {
+            note: name.trim().trim_end_matches(".md").to_string(),
+            line,
+            raw: lines[line].clone(),
+            fields: crate::note_tasks::parse_line(&lines[line]).unwrap_or_else(|| fields.clone()),
+        })
     }
 
     /// Notes whose name or text contains every word of `query` (case-insensitive).

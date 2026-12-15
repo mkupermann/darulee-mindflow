@@ -26,6 +26,7 @@ fn sample() -> (Document, SheetId, NodeId) {
         due: Some("2027-01-31".into()),
         completed: None,
         assignees: vec![pid],
+        ..Task::default()
     });
     let mut nl = Node::new(leaf, Some(b), "Detail", Point::default());
     nl.links.push(Link {

@@ -707,6 +707,12 @@ pub struct Task {
     #[serde(default)]
     pub completed: Option<String>,
     pub assignees: Vec<PersonId>,
+    /// The project the task belongs to, a free name; empty for none.
+    #[serde(default)]
+    pub project: String,
+    /// The subject area of the task, a free name; empty for none.
+    #[serde(default)]
+    pub subject: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]

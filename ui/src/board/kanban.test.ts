@@ -8,7 +8,7 @@ import { withBoardRule } from './kanban'
 
 const TODAY = '2026-12-15'
 
-const task = (status: TaskStatus, extra: Partial<Task> = {}): Task => ({ status, priority: null, progress: null, start: null, due: null, completed: null, assignees: [], ...extra })
+const task = (status: TaskStatus, extra: Partial<Task> = {}): Task => ({ status, priority: null, progress: null, start: null, due: null, completed: null, assignees: [], project: '', subject: '', ...extra })
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
   id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, column_status: null, people: [], owners: [],

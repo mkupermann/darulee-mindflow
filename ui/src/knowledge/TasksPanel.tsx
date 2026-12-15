@@ -1,8 +1,13 @@
 import { useMemo, useState } from 'react'
 import type { Node } from '../generated/Node'
+import type { NoteTask } from '../generated/NoteTask'
+import type { NoteTaskFields } from '../generated/NoteTaskFields'
+import { collectTasks, noteItems, noteWithStatus, optionsOf } from '../calendar/calendar'
+import { NoteTaskEditor } from '../calendar/NoteTaskEditor'
+import { toggleChip } from '../board/filter'
 import { t } from '../i18n'
 import { initials, nodeIn, personColor, type KnowledgeCtx } from './context'
-import { parseQuery, search, today } from './query'
+import { matchesNoteTask, normalize, parseQuery, search, today } from './query'
 import { isClosed, setStatus, subtasks } from './tasks'
 
 export type TaskScope = 'document' | 'sheet' | 'branch'
@@ -15,12 +20,17 @@ interface Props {
   onScope: (s: TaskScope) => void
   /** Root of the branch scope (the focused topic). */
   branch: string | null
+  /** The checkbox lines of the notes folder; they show with the whole document. */
+  noteTasks: NoteTask[]
+  /** Writes a task back into its note. */
+  onNoteTask: (task: NoteTask, fields: NoteTaskFields) => void
+  onOpenNote: (note: string) => void
 }
 
 const RANK: Record<string, number> = { blocked: 0, in_progress: 1, open: 2, done: 3, cancelled: 4 }
 
 /** All tasks of the document, sheet or branch, filtered with the query language. */
-export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Props) {
+export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTasks, onNoteTask, onOpenNote }: Props) {
   const { doc, sheet } = ctx
   const now = today()
 
@@ -60,7 +70,18 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
     localStorage.setItem('tasks.hideClosed', v ? 'on' : 'off')
     setHideClosedState(v)
   }
-  const open = rows.filter((r) => r.node.task.status !== 'done' && r.node.task.status !== 'cancelled').length
+  // Tasks written in notes belong to no sheet: they show with the whole document.
+  const fromNotes = useMemo(() => {
+    if (scope !== 'document') return []
+    const q = parseQuery(query)
+    return noteTasks
+      .filter((n) => matchesNoteTask(n.fields, q, now))
+      .sort((a, b) => RANK[a.fields.status] - RANK[b.fields.status] || (a.fields.due ?? '9999').localeCompare(b.fields.due ?? '9999') || (a.fields.priority ?? 10) - (b.fields.priority ?? 10))
+  }, [noteTasks, query, scope, now])
+  const [editing, setEditing] = useState<NoteTask | null>(null)
+  // What the pickers and the form offer: everything used on a task anywhere.
+  const options = useMemo(() => optionsOf([...collectTasks(doc), ...noteItems(noteTasks)]), [doc, noteTasks])
+  const open = rows.filter((r) => r.node.task.status !== 'done' && r.node.task.status !== 'cancelled').length + fromNotes.filter((n) => !isClosed(n.fields.status)).length
 
   // The pickers write the same words one could type, so both ways stay in step.
   const people = Object.values(doc.people).sort((a, b) => a.name.localeCompare(b.name))
@@ -69,6 +90,24 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
   const dueToken = tokens.find((x) => /^(fällig|due):/i.test(x))
   const replaceToken = (old: string | undefined, next: string) => onQuery([...tokens.filter((x) => x !== old), next].filter(Boolean).join(' '))
   const firstName = (name: string) => name.split(/\s+/)[0].toLowerCase()
+  const chosen = parseQuery(query)
+  /** One project or subject at a time from the picker: the old term goes, the new one comes. */
+  const pickField = (kind: 'project' | 'subject', current: string[], value: string) => {
+    let next = query
+    for (const old of current) next = toggleChip(next, kind, old, t(`tasks.${kind}Word`))
+    onQuery(value ? toggleChip(next, kind, value, t(`tasks.${kind}Word`)) : next)
+  }
+  const fieldPicker = (kind: 'project' | 'subject', values: string[], current: string[]) =>
+    values.length > 0 && (
+      <select aria-label={t(`task.${kind}`)} value={values.find((v) => current.includes(normalize(v).trim())) ?? ''} onChange={(e) => pickField(kind, current, e.target.value)}>
+        <option value="">{t(`task.${kind}.any`)}</option>
+        {values.map((v) => (
+          <option key={v} value={v}>
+            {v}
+          </option>
+        ))}
+      </select>
+    )
 
   return (
     <div className="tasks">
@@ -102,6 +141,12 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
             ))}
           </select>
         </div>
+        {(options.projects.length > 0 || options.subjects.length > 0) && (
+          <div className="tasks-pick">
+            {fieldPicker('project', options.projects, chosen.projects)}
+            {fieldPicker('subject', options.subjects, chosen.subjects)}
+          </div>
+        )}
         <p className="muted small tasks-syntax">{t('tasks.syntax')}</p>
         <div className="segmented" role="radiogroup" aria-label={t('tasks.scope')}>
           {(['document', 'sheet', 'branch'] as const).map((s) => (
@@ -112,7 +157,7 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
         </div>
         <p className="muted small tasks-count">
           <span>
-            {open} {t('tasks.open')} · {rows.length - open} {t('tasks.closed')}
+            {open} {t('tasks.open')} · {rows.length + fromNotes.length - open} {t('tasks.closed')}
           </span>
           <label className="export-check">
             <input type="checkbox" checked={hideClosed} onChange={(e) => setHideClosed(e.target.checked)} />
@@ -173,7 +218,59 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch }: Prop
           )
         })}
       </ul>
-      {!rows.length && <p className="panel-empty">{t('tasks.none')}</p>}
+      {fromNotes.some((n) => !(hideClosed && isClosed(n.fields.status))) && (
+        <>
+          <h3 className="tasks-section">{t('noteTask.section')}</h3>
+          <ul className="task-list from-notes">
+            {fromNotes.map((n) => {
+              const f = n.fields
+              const done = f.status === 'done'
+              const overdue = !!f.due && f.due < now && !isClosed(f.status)
+              if (hideClosed && isClosed(f.status)) return null
+              return (
+                <li key={`${n.note}#${n.line}`} className={`task-row ${f.status}`}>
+                  <input type="checkbox" aria-label={`${t('tasks.done')}: ${f.text}`} checked={done} onChange={() => onNoteTask(n, noteWithStatus(f, done ? 'open' : 'done', now))} />
+                  <button className="task-text" title={t('noteTask.edit')} onClick={() => setEditing(n)}>
+                    {f.priority != null && <b className={`prio p${Math.min(f.priority, 5)}`}>{f.priority}</b>}
+                    {f.text}
+                    <span className="task-meta">
+                      {f.status !== 'open' && f.status !== 'done' && <em>{t(`status.${f.status}`)}</em>}
+                      {done && f.completed ? (
+                        <time title={t('details.completedOn')}>✓ {new Date(f.completed + 'T00:00').toLocaleDateString()}</time>
+                      ) : (
+                        f.due && <time className={overdue ? 'overdue' : undefined}>{new Date(f.due + 'T00:00').toLocaleDateString()}</time>
+                      )}
+                      {f.project && <span>{f.project}</span>}
+                      <span>{n.note}</span>
+                    </span>
+                  </button>
+                  <span className="avatars">
+                    {f.people.map((name) => (
+                      <i key={name} title={name} style={{ background: personColor(Object.values(doc.people).find((p) => p.name === name)?.id ?? name, Object.values(doc.people).find((p) => p.name === name)?.color ?? '') }}>
+                        {initials(name)}
+                      </i>
+                    ))}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+      {!rows.length && !fromNotes.length && <p className="panel-empty">{t('tasks.none')}</p>}
+      {editing && (
+        <NoteTaskEditor
+          task={editing}
+          options={options}
+          today={now}
+          onClose={() => setEditing(null)}
+          onOpenNote={() => (setEditing(null), onOpenNote(editing.note))}
+          onSave={(fields) => {
+            setEditing(null)
+            onNoteTask(editing, fields)
+          }}
+        />
+      )}
     </div>
   )
 }

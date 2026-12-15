@@ -48,7 +48,7 @@ export function parseLocated(source: string): LocatedBlock[] {
       return
     }
     const h = /^(#{1,3})\s+(.*)$/.exec(line)
-    const ul = /^\s*[-*]\s+(?:\[( |x|X)\]\s+)?(.*)$/.exec(line)
+    const ul = /^\s*[-*]\s+(?:\[( |x|X|\/|!|-)\]\s+)?(.*)$/.exec(line)
     const ol = /^\s*\d+[.)]\s+(.*)$/.exec(line)
     if (!line.trim()) {
       flush(i)
@@ -58,7 +58,7 @@ export function parseLocated(source: string): LocatedBlock[] {
     } else if (ul || ol) {
       flush(i)
       const kind = ul ? 'ul' : 'ol'
-      const item = ul ? { text: ul[2], checked: ul[1] === undefined ? null : ul[1] !== ' ' } : { text: ol![1], checked: null }
+      const item = ul ? { text: ul[2], checked: ul[1] === undefined ? null : ul[1].toLowerCase() === 'x' } : { text: ol![1], checked: null }
       const last = out[out.length - 1]
       if (last && last.block.kind === kind && last.to === i) {
         last.block.items.push(item)

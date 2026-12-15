@@ -1,5 +1,6 @@
 import type { Document } from '../generated/Document'
 import type { Node } from '../generated/Node'
+import type { NoteTaskFields } from '../generated/NoteTaskFields'
 import type { Sheet } from '../generated/Sheet'
 
 /**
@@ -13,6 +14,8 @@ import type { Sheet } from '../generated/Sheet'
  *   ist:aufgabe    is:task / ist:offen is:open / ist:erledigt is:done
  *   ist:notiz      is:note / ist:link is:link / ist:anhang is:attachment
  *   fällig:überfällig due:overdue / fällig:heute due:today / fällig:woche due:week
+ *   projekt:name   project:name / thema:name subject:name: the task's project or subject
+ *                  starts with it; several of one kind are alternatives
  *
  * Case and accents are ignored. Quotes group words: "neue märkte".
  */
@@ -25,6 +28,9 @@ export interface Query {
   owners: string[]
   is: Set<'task' | 'open' | 'done' | 'note' | 'link' | 'attachment'>
   due: 'overdue' | 'today' | 'week' | null
+  /** The task's project starts with one of these; likewise its subject. */
+  projects: string[]
+  subjects: string[]
 }
 
 export function normalize(s: string): string {
@@ -50,7 +56,10 @@ const DUE: Record<string, Query['due']> = {
 }
 
 /** Splits a search text into its terms. A `#` or `@` term may list alternatives, each possibly quoted. */
-export const queryTokens = (text: string): string[] => text.match(/[#@](?:"[^"]*"|[^\s",]+)(?:,(?:"[^"]*"|[^\s",]+))*|"[^"]*"|\S+/g) ?? []
+export const queryTokens = (text: string): string[] => text.match(/[#@](?:"[^"]*"|[^\s",]+)(?:,(?:"[^"]*"|[^\s",]+))*|[^\s":]+:"[^"]*"|"[^"]*"|\S+/g) ?? []
+
+/** The words that introduce a project or subject term, in both languages. */
+export const FIELD_KEYS = { project: ['projekt', 'project'], subject: ['thema', 'subject'] } as const
 
 /** The alternatives of a `#` or `@` term as written (quotes included), without the sign. */
 export const termParts = (token: string): string[] => token.slice(1).match(/"[^"]*"|[^",]+/g) ?? []
@@ -58,7 +67,7 @@ export const termParts = (token: string): string[] => token.slice(1).match(/"[^"
 const alternatives = (token: string): string[] => termParts(token).map((p) => normalize(p.replace(/^"|"$/g, '')).trim()).filter(Boolean)
 
 export function parseQuery(text: string): Query {
-  const q: Query = { words: [], tags: [], people: [], owners: [], is: new Set(), due: null }
+  const q: Query = { words: [], tags: [], people: [], owners: [], is: new Set(), due: null, projects: [], subjects: [] }
   for (const raw of queryTokens(text)) {
     if ((raw.startsWith('#') || raw.startsWith('@')) && raw.length > 1) {
       const group = alternatives(raw)
@@ -67,8 +76,11 @@ export function parseQuery(text: string): Query {
     }
     const token = normalize(raw.replace(/^"|"$/g, ''))
     if (!token) continue
-    const [key, value] = token.includes(':') ? token.split(/:(.*)/s) : [null, null]
+    const [key, quoted] = token.includes(':') ? token.split(/:(.*)/s) : [null, null]
+    const value = quoted?.replace(/^"/, '').trim()
     if ((key === 'verantwortlich' || key === 'owner') && value) q.owners.push(value)
+    else if ((key === 'projekt' || key === 'project') && value) q.projects.push(value)
+    else if ((key === 'thema' || key === 'subject') && value) q.subjects.push(value)
     else if ((key === 'ist' || key === 'is') && value && IS[value]) q.is.add(IS[value])
     else if ((key === 'fallig' || key === 'due') && value && DUE[value]) q.due = DUE[value]
     else q.words.push(token)
@@ -76,7 +88,7 @@ export function parseQuery(text: string): Query {
   return q
 }
 
-export const isEmpty = (q: Query) => !q.words.length && !q.tags.length && !q.people.length && !q.owners.length && !q.is.size && !q.due
+export const isEmpty = (q: Query) => !q.words.length && !q.tags.length && !q.people.length && !q.owners.length && !q.is.size && !q.due && !q.projects.length && !q.subjects.length
 
 /** `today` as YYYY-MM-DD in local time. */
 export function today(date = new Date()): string {
@@ -113,14 +125,39 @@ export function matches(node: Node, q: Query, doc: Document, now = today(), resp
     if (k === 'link' && !node.links.length) return false
     if (k === 'attachment' && !node.attachments.length) return false
   }
-  if (q.due) {
-    const due = task?.due
-    if (!due || finished) return false
-    if (q.due === 'overdue' && !(due < now)) return false
-    if (q.due === 'today' && due !== now) return false
-    if (q.due === 'week' && !(due >= now && due <= addDays(now, 7))) return false
+  if (!dueFits(q.due, task?.due ?? null, finished, now)) return false
+  return fieldFits(q.projects, task?.project) && fieldFits(q.subjects, task?.subject)
+}
+
+function dueFits(wanted: Query['due'], due: string | null, finished: boolean, now: string): boolean {
+  if (!wanted) return true
+  if (!due || finished) return false
+  if (wanted === 'overdue') return due < now
+  if (wanted === 'today') return due === now
+  return due >= now && due <= addDays(now, 7)
+}
+
+const fieldFits = (wanted: string[], value: string | undefined) => !wanted.length || (!!value && wanted.some((w) => normalize(value).startsWith(w)))
+
+const nameFits = (names: string[], wanted: string) => names.some((n) => n.startsWith(wanted) || n.split(/\s+/).some((part) => part.startsWith(wanted)))
+
+/** Whether a task written in a note passes the query. It has no note, links or attachments of its own, and no branch to inherit from. */
+export function matchesNoteTask(f: NoteTaskFields, q: Query, now = today()): boolean {
+  const hay = normalize([f.text, ...f.tags].join('\n'))
+  if (!q.words.every((w) => hay.includes(w))) return false
+  const tags = f.tags.map(normalize)
+  if (!q.tags.every((group) => group.some((t) => tags.some((x) => x.startsWith(t))))) return false
+  const names = f.people.map(normalize)
+  if (!q.people.every((group) => group.some((p) => nameFits(names, p)))) return false
+  if (q.owners.length) return false
+  const finished = f.status === 'done' || f.status === 'cancelled'
+  for (const k of q.is) {
+    if (k === 'open' && finished) return false
+    if (k === 'done' && f.status !== 'done') return false
+    if (k === 'note' || k === 'link' || k === 'attachment') return false
   }
-  return true
+  if (!dueFits(q.due, f.due, finished, now)) return false
+  return fieldFits(q.projects, f.project) && fieldFits(q.subjects, f.subject)
 }
 
 /** Ids of matching nodes plus their ancestors, so a filtered tree stays connected. */

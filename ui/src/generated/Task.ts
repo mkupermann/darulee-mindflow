@@ -18,4 +18,12 @@ start: string | null, due: string | null,
 /**
  * The day the task was completed; set when it is marked done.
  */
-completed: string | null, assignees: Array<PersonId>, };
+completed: string | null, assignees: Array<PersonId>, 
+/**
+ * The project the task belongs to, a free name; empty for none.
+ */
+project: string, 
+/**
+ * The subject area of the task, a free name; empty for none.
+ */
+subject: string, };

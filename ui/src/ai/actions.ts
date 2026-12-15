@@ -153,7 +153,7 @@ export function topicsToClip(topics: ProposedTopic[], newId: () => string): Clip
     const from = flat[i]?.from
     if (!from) return
     if (from.note) n.note = from.note
-    if (from.task) n.task = { status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [] }
+    if (from.task) n.task = { status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], project: '', subject: '' }
   })
   return clip
 }

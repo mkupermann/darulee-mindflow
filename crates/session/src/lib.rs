@@ -44,6 +44,7 @@ pub struct AppCatalog {
 }
 
 pub mod media;
+pub mod note_tasks;
 pub mod project;
 pub mod study;
 pub mod templates;
@@ -1117,6 +1118,14 @@ struct VaultParams {
     sheet: Option<SheetId>,
     #[serde(default)]
     node: Option<NodeId>,
+    /// A task in a note: its line, the line as the caller read it, and what
+    /// it shall say.
+    #[serde(default)]
+    line: usize,
+    #[serde(default)]
+    raw: String,
+    #[serde(default)]
+    task: Option<note_tasks::Fields>,
 }
 
 /// Project calls: a folder with maps and notes, and its packed form.
@@ -1269,6 +1278,19 @@ fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Val
                 .write_ink(&p.name, &p.content)
                 .map_err(fail)?;
             Ok(Value::Null)
+        }
+        "vault_tasks" => {
+            Ok(serde_json::to_value(session.need_vault()?.tasks()).expect("serializes"))
+        }
+        "vault_task_set" => {
+            let task = p
+                .task
+                .ok_or_else(|| ApiError::new("bad_request", "task missing"))?;
+            let set = session
+                .need_vault()?
+                .set_task(&p.name, p.line, &p.raw, &task)
+                .map_err(fail)?;
+            Ok(serde_json::to_value(set).expect("serializes"))
         }
         "vault_search" => {
             Ok(serde_json::to_value(session.need_vault()?.search(&p.query)).expect("serializes"))
@@ -1463,6 +1485,8 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
         | "vault_create"
         | "vault_delete"
         | "vault_search"
+        | "vault_tasks"
+        | "vault_task_set"
         | "vault_ink_read"
         | "vault_ink_write"
         | "vault_folder_create"
