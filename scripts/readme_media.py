@@ -222,6 +222,15 @@ def shot_notes(p):
     ts.build_plan(app)
     page = app.page
     folder = notes_folder()
+    # Folders and files that are no notes, so the tree shows what it can hold.
+    from PIL import Image
+
+    (folder / "Agency").mkdir(exist_ok=True)
+    (folder / "Agency" / "Briefing.md").write_text("# Briefing\n\nGoals for the agency, see [[Kick-off]].\n")
+    Image.new("RGB", (595, 842), (255, 255, 255)).save(folder / "Agency" / "Offer.pdf")
+    (folder / "Agency" / "Drafts").mkdir(exist_ok=True)
+    Image.new("RGB", (320, 200), (28, 126, 214)).save(folder / "Agency" / "Drafts" / "Landing page.png")
+    (folder / "Agency" / "Drafts" / "Teaser.txt").write_text("Spring launch: be the first to know.\n")
     sid = ts.state()["document"]["sheets"][0]["id"]
     budget = nid("Budget")
     text = (folder / "Kick-off.md").read_text().replace("- Website first, then the shop.", f"- Website first, then the shop. Owner of the money: [Budget](topic:{sid}/{budget}).")

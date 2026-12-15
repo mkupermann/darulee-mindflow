@@ -176,7 +176,7 @@ Links go both ways. In a note, type `[[` and the app suggests other notes **and 
 
 <a href="docs/readme/video/links.mp4"><img src="docs/readme/video/links.gif" alt="Moving through tabs for two sheets and a note, typing [[Budg in the note, choosing the topic Budget, and following the new link back to the map" width="100%"></a>
 
-<img src="docs/readme/img/notes.png" alt="The notes view with tabs for a sheet and two notes; the note Budget review lists a note and a topic that link to it" width="100%">
+<img src="docs/readme/img/notes.png" alt="The notes view with tabs for a sheet and two notes; the list on the left shows folders, subfolders, notes and files as a tree; the note Budget review lists a note and a topic that link to it" width="100%">
 
 ### Tasks and people
 
