@@ -3,7 +3,7 @@ import type { Document } from '../generated/Document'
 import type { Node } from '../generated/Node'
 import type { Task } from '../generated/Task'
 import type { NoteTask } from '../generated/NoteTask'
-import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, optionsOf, shift, weekStart, type CalFilter } from './calendar'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, optionsOf, shift, weekStart, type CalFilter, personName } from './calendar'
 
 const task = (extra: Partial<Task> = {}): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], project: '', subject: '', ...extra })
 const node = (id: string, extra: Partial<Node> = {}): Node => ({
@@ -184,5 +184,23 @@ describe('tasks written in notes', () => {
     expect(movedTask(notes[0].fields, '2026-12-20')).toEqual({ ...notes[0].fields, due: '2026-12-20' })
     expect(noteWithStatus(notes[0].fields, 'done', '2026-12-15')).toMatchObject({ status: 'done', completed: '2026-12-15' })
     expect(noteWithStatus({ ...notes[0].fields, status: 'done', completed: '2026-12-01' }, 'open', '2026-12-15')).toMatchObject({ status: 'open', completed: null })
+  })
+})
+
+describe('people named in notes', () => {
+  const directory = [{ name: 'Anna Schmidt' }, { name: 'Ben' }, { name: 'Anna-Lena Kurz' }, { name: 'Carla Schmidt' }]
+
+  it('are the people of the directory when the name says which one', () => {
+    expect(['anna schmidt', 'BEN', 'Carla', 'Kurz', 'Anna-Lena'].map((n) => personName(n, directory))).toEqual(['Anna Schmidt', 'Ben', 'Carla Schmidt', 'Anna-Lena Kurz', 'Anna-Lena Kurz'])
+    // "Anna" is the first name of one person only; "Schmidt" fits two, "Dora" none.
+    expect(['Anna', 'Schmidt', 'Dora'].map((n) => personName(n, directory))).toEqual(['Anna Schmidt', 'Schmidt', 'Dora'])
+  })
+
+  it('so a task in a note stands with the same person as a task of the map', () => {
+    const one = { note: 'Plan', line: 0, raw: '- [ ] a @Anna', fields: { text: 'a', status: 'open' as const, priority: null, start: null, due: null, completed: null, people: ['Anna', 'Dora'], tags: [], project: '', subject: '' } }
+    const item = noteItems([one], directory)[0]
+    expect(item.people).toEqual(['Anna Schmidt', 'Dora'])
+    // What is written in the note stays as it is.
+    expect(item.note?.fields.people).toEqual(['Anna', 'Dora'])
   })
 })

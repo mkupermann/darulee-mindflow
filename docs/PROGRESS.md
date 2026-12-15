@@ -334,7 +334,15 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - **Projekt und Thema:** zwei neue Felder an jeder Aufgabe (`project`, `subject`), im Reiter „Thema“ bei der Aufgabe einstellbar, in Notizen als `+Name` und `~Name`. Filter: Chips im Kalender und in der Filterleiste des Boards, Auswahlfelder in der Aufgabenliste, in der Suche `projekt:` / `thema:` (englisch `project:` / `subject:`).
 - Geprüft: 5 Rust-Tests (4 Notiz-Aufgaben, 1 Kern), 14 neue Unit-Tests der Oberfläche, 20 Browser-Prüfungen (`note_tasks_scenario`).
 - Nicht geprüft: das echte App-Fenster; Notizordner mit sehr vielen Notizen (jede Auflistung liest alle Notizen); Notizen, die ein anderes Programm ändert, während das Formular offen ist (die Änderung wird dann abgelehnt und neu gelesen, das ist nur im Rust-Test belegt); englische Oberfläche nur über den Schlüsseltest.
-- Offen: Notiz-Aufgaben erscheinen nicht als Karten auf dem Kanban-Board und nicht in der Suche der Map (⌘F); Personen in Notizen sind Namen ohne Bezug zum Personenverzeichnis; keine Wiederholungen, keine Unteraufgaben; die Assistenten-Schnittstelle (MCP) und der KI-Chat kennen Projekt, Thema und Notiz-Aufgaben noch nicht; aus dem Kalender legt der Doppelklick weiter eine Map-Aufgabe an, keine Notiz-Aufgabe; Hilfe und Tutorials nennen das alles noch nicht.
+- Offen: Notiz-Aufgaben erscheinen nicht als Karten auf dem Kanban-Board und nicht in der Suche der Map (⌘F); keine Wiederholungen, keine Unteraufgaben; aus dem Kalender legt der Doppelklick weiter eine Map-Aufgabe an, keine Notiz-Aufgabe.
+
+### Nachtrag am selben Tag: drei offene Punkte geschlossen
+
+- **KI-Leiste:** Die Gliederung nennt Priorität, Projekt und Thema einer Aufgabe. Ist der Kalender zu sehen, bekommt die KI alle Aufgaben (Map: `t1` …, Notizen: `n1` …). Neue Aktion `set_task` (Status, Beginn, Fälligkeit, Priorität, Projekt, Thema) für Themen und Notiz-Aufgaben; `add_topics` nimmt bei `task` auch ein Objekt mit diesen Feldern. Der Auftrag an die KI nennt die Schreibweise der Aufgabenzeile.
+- **Assistenten-Schnittstelle (MCP):** `list_tasks` nennt Projekt und Thema und listet danach die Aufgaben aus Notizen mit Notiz und Zeile; `update_topic` setzt `project` und `subject`; neues Werkzeug `update_note_task`.
+- **Personen:** Ein Name in einer Notiz gilt als Person des Verzeichnisses, wenn er ihr voller Name ist oder ein Namensteil, den nur eine Person trägt (`personName`). Kalender und Aufgabenliste zeigen dann einen Chip und eine Farbe; die Notiz bleibt, wie sie geschrieben ist. Das Formular bietet die Personen des Verzeichnisses als Knöpfe an.
+- **Hilfe und Tutorial:** zwei Hinweise im Hilfe-Dialog; Tutorial 2 hat die Abschnitte 9 (Kalender) und 10 (Aufgaben in Notizen, Projekt und Thema) mit zwei Bildern (`calendar_shots` in `scripts/tutorial_shots.py`, einzeln ausgeführt; das ganze Skript lief nicht).
+- Geprüft: 1 Rust-Test der Schnittstelle, 6 Unit-Tests, 7 Browser-Prüfungen (KI gegen den Mock-Assistenten). Nicht geprüft: ein echter Assistent mit `set_task`; die Werkzeuge über einen echten MCP-Client; die englische Hilfe im Bild.
 
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.

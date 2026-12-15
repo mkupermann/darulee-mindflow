@@ -1268,5 +1268,8 @@
   "notes.makeTask": "Aufgabe erstellen",
   "notes.makeTask.hint": "Macht aus den markierten Zeilen Aufgaben (Kästchen zum Abhaken)",
   "tasks.projectWord": "projekt",
-  "tasks.subjectWord": "thema"
+  "tasks.subjectWord": "thema",
+  "noteTask.addPerson": "Person hinzufügen",
+  "help.tipCalendar": "Aufgaben-Kalender: „Kalender“ in der Werkzeugleiste zeigt alle Aufgaben am Tag ihrer Fälligkeit, als Tag, Woche oder Monat. Ziehen ändert die Fälligkeit, ein Doppelklick auf einen Tag legt eine Aufgabe an, die Chips darüber filtern nach Person, Status, Priorität, Schlagwort, Projekt und Thema.",
+  "help.tipNoteTasks": "Aufgaben in Notizen: Eine Checkbox ist eine Aufgabe, etwa „- [ ] Angebot einholen @Anna #einkauf !2 +Projekt ~Thema 📅 2026-12-18“. „Aufgabe erstellen“ im Notiz-Editor macht aus markiertem Text Checkboxen. Sie stehen im Kalender und in der Aufgabenliste; ein Klick dort öffnet ein Formular, das die Zeile schreibt."
 }

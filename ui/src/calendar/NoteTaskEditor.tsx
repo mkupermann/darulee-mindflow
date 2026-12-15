@@ -10,6 +10,8 @@ import { useDialogFocus } from '../useDialogFocus'
 import { noteWithStatus } from './calendar'
 
 interface Props {
+  /** Names of the document's people directory, offered for the responsible people. */
+  directory: string[]
   task: NoteTask
   /** Values used elsewhere, offered while typing. */
   options: { people: string[]; tags: string[]; projects: string[]; subjects: string[] }
@@ -31,7 +33,7 @@ const namesOf = (text: string, sign: string) => [
   ),
 ]
 
-export function NoteTaskEditor({ task, options, today, onSave, onOpenNote, onClose }: Props) {
+export function NoteTaskEditor({ task, options, directory, today, onSave, onOpenNote, onClose }: Props) {
   const [f, setF] = useState<NoteTaskFields>(task.fields)
   const [people, setPeople] = useState(task.fields.people.join(', '))
   const [tags, setTags] = useState(task.fields.tags.join(', '))
@@ -40,6 +42,9 @@ export function NoteTaskEditor({ task, options, today, onSave, onOpenNote, onClo
   const id = useId()
   const set = (patch: Partial<NoteTaskFields>) => setF((old) => ({ ...old, ...patch }))
   const text = f.text.trim()
+  // People of the directory first, then names only used in notes.
+  const offered = [...new Set([...directory, ...options.people])]
+  const chosen = new Set(namesOf(people, '@').map((n) => n.toLowerCase()))
   const save = () => {
     if (!text) return
     onSave({ ...f, text, people: namesOf(people, '@'), tags: namesOf(tags, '#').map((x) => x.replace(/\s+/g, '-')), project: f.project.trim(), subject: f.subject.trim() })
@@ -112,8 +117,20 @@ export function NoteTaskEditor({ task, options, today, onSave, onOpenNote, onClo
           </label>
           <label>
             <span>{t('noteTask.people')}</span>
-            <input value={people} placeholder={options.people.slice(0, 2).join(', ')} onChange={(e) => setPeople(e.target.value)} />
+            <input value={people} placeholder={offered.slice(0, 2).join(', ')} onChange={(e) => setPeople(e.target.value)} />
           </label>
+          {offered.some((name) => !chosen.has(name.toLowerCase())) && (
+            <p className="note-task-people wide" role="group" aria-label={t('noteTask.addPerson')}>
+              {offered
+                .filter((name) => !chosen.has(name.toLowerCase()))
+                .slice(0, 12)
+                .map((name) => (
+                  <button key={name} type="button" className="filter-chip person" onClick={() => setPeople([...namesOf(people, '@'), name].join(', '))}>
+                    + {name}
+                  </button>
+                ))}
+            </p>
+          )}
           <label>
             <span>{t('noteTask.tags')}</span>
             <input value={tags} placeholder={options.tags.slice(0, 2).join(', ')} onChange={(e) => setTags(e.target.value)} />

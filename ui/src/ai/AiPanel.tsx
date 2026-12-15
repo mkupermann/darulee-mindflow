@@ -251,7 +251,7 @@ export function AiPanel({ summary, gather, canChange, apply, request, places, pi
         if (!state.done) continue
         job.current = null
         const parsed = parseReply(state.text)
-        const names = new Map([...context.refs].map(([short, node]) => [short, nodeTitles.current(node) ?? short]))
+        const names = new Map([...[...context.refs].map(([short, node]): [string, string] => [short, nodeTitles.current(node) ?? short]), ...[...(context.noteRefs ?? [])].map(([short, task]): [string, string] => [short, task.fields.text])])
         const proposals: Proposal[] = state.cancelled ? [] : parsed.actions.map((action) => ({ action, label: describeAction(action, names, locale), state: 'pending' }))
         const index = messagesRef.current.length - 1
         const done: Message = { role: 'assistant', raw: state.text, context, proposals, problems: parsed.problems, error: state.error ?? (state.cancelled ? t('ai.stopped') : !state.text.trim() ? t('ai.empty') : undefined) }

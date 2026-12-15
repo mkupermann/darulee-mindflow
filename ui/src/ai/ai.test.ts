@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import type { Node } from '../generated/Node'
 import type { Sheet } from '../generated/Sheet'
 import { parseReply, describeAction, needsApproval, topicsToClip } from './actions'
-import { mapContext, noteContext, fileContext } from './context'
+import { mapContext, noteContext, fileContext, tasksContext } from './context'
+import { collectTasks, noteItems } from '../calendar/calendar'
+import type { Document } from '../generated/Document'
 import { buildPrompt, systemPrompt } from './prompt'
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
@@ -238,5 +240,50 @@ describe('past chats', () => {
     expect(parseChats(stored).map((c) => c.id)).toEqual(['a'])
     expect(parseChats('{kaputt')).toEqual([])
     expect(parseChats(null)).toEqual([])
+  })
+})
+
+describe('tasks, their project and subject, and tasks in notes', () => {
+  const planned: Sheet = structuredClone(sheet)
+  planned.nodes.agentur.task = { ...planned.nodes.agentur.task!, priority: 2, project: 'Haus am See', subject: 'Finanzen' }
+  const doc = { sheets: [planned, { ...structuredClone(sheet), id: 's2', name: 'Zweites' }], people } as unknown as Document
+  const inNote = { note: 'Ablage/Plan', line: 3, raw: '- [ ] Besuch planen', fields: { text: 'Besuch planen', status: 'open' as const, priority: null, start: null, due: '2027-02-01', completed: null, people: ['Ben'], tags: ['vertrieb'], project: 'Umzug', subject: '' } }
+
+  it('the outline of the map names priority, project and subject of a task', () => {
+    expect(mapContext(planned, [], people).text).toContain('[t3] Agentur / zweite Zeile {task: in_progress, due 2027-01-31, priority 2, project Haus am See, subject Finanzen, by Anna}')
+  })
+
+  it('on the calendar the assistant is given all tasks, with names for those it can change', () => {
+    const c = tasksContext([...collectTasks(doc), ...noteItems([inNote])], 's', 'Aufgaben-Kalender')
+    expect(c.text.split('\n')).toEqual([
+      'All tasks of the open document and of the notes folder:',
+      '- [t1] Agentur zweite Zeile {in_progress, due 2027-01-31, priority 2, project Haus am See, subject Finanzen, by Anna; sheet "Projekt"}',
+      '- Agentur zweite Zeile {in_progress, due 2027-01-31, by Anna; sheet "Zweites"}',
+      '- [n1] Besuch planen {open, due 2027-02-01, project Umzug, by Ben, tags: vertrieb; note "Ablage/Plan"}',
+    ])
+    expect([c.kind, c.title, c.count, c.refs.get('t1'), c.noteRefs?.get('n1')?.line]).toEqual(['map', 'Aufgaben-Kalender', 3, 'agentur', 3])
+  })
+
+  it('a task can be changed, and a new topic can be a task with a due date and a project', () => {
+    const block = (json: string) => parseReply(['```mindflow', json, '```'].join('\n'))
+    expect(block('{"type":"set_task","task":"[n1]","status":"done","due":"2027-03-01","priority":3,"project":" Umzug ","subject":"Planung","progress":50}').actions).toEqual([
+      { type: 'set_task', task: 'n1', patch: { status: 'done', due: '2027-03-01', priority: 3, project: 'Umzug', subject: 'Planung' } },
+    ])
+    expect(block('{"type":"set_task","task":"t1","due":null,"priority":null}').actions).toEqual([{ type: 'set_task', task: 't1', patch: { due: null, priority: null } }])
+    expect(block('{"type":"set_task","task":"t1","status":"later","due":"morgen","priority":12}').problems).toEqual(['set_task needs a task and something to set'])
+    const add = block('{"type":"add_topics","parent":"root","topics":[{"text":"Angebot","task":{"due":"2027-01-10","project":"Umzug","priority":1}},{"text":"Ohne","task":true}]}').actions[0]
+    const clip = topicsToClip((add as unknown as { topics: never[] }).topics, (() => { let n = 0; return () => `n${++n}` })())!
+    const tasks = clip.branches.flat().map((n) => n.task)
+    expect(tasks[0]).toMatchObject({ status: 'open', due: '2027-01-10', project: 'Umzug', priority: 1, subject: '' })
+    expect(tasks[1]).toMatchObject({ status: 'open', due: null, project: '' })
+  })
+
+  it('is said in words, and the assistant is told how', () => {
+    const names = new Map([['t1', 'Agentur'], ['n1', 'Besuch planen']])
+    expect(describeAction({ type: 'set_task', task: 'n1', patch: { status: 'done', project: 'Umzug' } }, names, 'de')).toBe('Aufgabe „Besuch planen“ ändern: Status erledigt, Projekt Umzug')
+    expect(describeAction({ type: 'set_task', task: 't1', patch: { due: null, priority: 2 } }, names, 'en')).toBe('Change the task “Agentur”: no due date, priority 2')
+    const told = systemPrompt('de', true)
+    expect(told).toContain('"type":"set_task"')
+    expect(told).toContain('- [ ] Text @Person #tag !2 +Project ~Subject 📅 2026-12-18')
   })
 })

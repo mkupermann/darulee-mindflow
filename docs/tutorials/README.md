@@ -5,7 +5,7 @@ Seven short walk-throughs of D'arulee MindFlow. Each takes a few minutes and sta
 | | Tutorial | What you do |
 |---|---|---|
 | 1 | [Your first mind map](01-first-map.md) | Add topics with Tab and Enter, rename, move a topic by dragging, undo, change the layout, fit the map to the window |
-| 2 | [Notes, tasks and people](02-notes-tasks-people.md) | Write a note, add tags, links and files, turn topics into tasks, make a person responsible and find their topics, work with a Kanban board and its filter bar |
+| 2 | [Notes, tasks and people](02-notes-tasks-people.md) | Write a note, add tags, links and files, turn topics into tasks, make a person responsible and find their topics, work with a Kanban board and its filter bar, plan on the task calendar, keep tasks in notes and give them a project and a subject |
 | 3 | [Format and present](03-format-and-present.md) | Colour schemes, shapes, templates, copy format, presentation mode, overview map, export |
 | 4 | [BPMN and ArchiMate](04-bpmn-and-archimate.md) | A BPMN process and an ArchiMate view from templates, rule hints, and elements inside a mind map |
 | 5 | [Tables](05-tables.md) | Insert a table, edit cells, add rows and columns, paste from a spreadsheet |

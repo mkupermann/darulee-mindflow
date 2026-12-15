@@ -415,6 +415,49 @@ def t02(p):
     app.wait(500)
     app.shot("02-kanban")
     app.close()
+    calendar_shots(p)
+
+
+def calendar_shots(p):
+    """The task calendar with tasks of the map and of a note, and the note they are written in."""
+    from datetime import date, timedelta
+
+    monday = date.today() - timedelta(days=date.today().weekday())
+    day = lambda n: (monday + timedelta(days=n)).isoformat()
+    folder = WORK / "Notes with tasks"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Offsite.md").write_text(
+        "# Offsite\n\nWe agreed on the venue; the caterer is still open.\n\n"
+        f"- [ ] Book the venue @Anna #venue !1 +Offsite ~Logistics 📅 {day(1)}\n"
+        f"- [/] Compare caterers @Ben +Offsite ~Budget 📅 {day(3)}\n"
+        "- [x] Send the invitation +Offsite\n- Ask the team for topics\n",
+        encoding="utf-8",
+    )
+    app = App(p)
+    page = app.page
+    page.evaluate("path => localStorage.setItem('vault.path', path)", str(folder))
+    page.reload()
+    page.wait_for_selector("[data-node]")
+    app.new_from("Kanban board")
+    page.get_by_role("button", name="Task calendar", exact=True).click()
+    page.wait_for_selector(f'.cal-day[data-day="{day(1)}"] .cal-task')
+    for text, n in (("Get quotes", 2), ("Write the draft", 4)):
+        chip = page.locator(".cal-unscheduled .cal-task", has=page.locator(".cal-text", has_text=text)).first
+        if chip.count():
+            chip.drag_to(page.locator(f'.cal-day[data-day="{day(n)}"]'))
+            app.wait(400)
+    app.shot("02-calendar")
+
+    # The note the tasks are written in, with a plain list item marked to become a task.
+    page.get_by_role("button", name="Notes (").click()
+    page.wait_for_selector(".notes-tree")
+    page.locator(".notes-tree .tree-row[title='Offsite']").click()
+    page.wait_for_function("document.querySelector('.note-edit textarea')?.value.includes('Ask the team')")
+    page.locator(".note-edit textarea").evaluate("el => { const part = '- Ask the team for topics'; const i = el.value.indexOf(part); el.focus(); el.setSelectionRange(i, i + part.length) }")
+    page.get_by_role("button", name="Make a task").click()
+    app.wait(400)
+    app.shot("02-note-tasks")
+    app.close()
 
 
 # --- 03 Format and present -----------------------------------------------------

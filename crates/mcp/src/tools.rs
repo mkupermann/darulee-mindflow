@@ -84,7 +84,7 @@ static TOOLS: &[Tool] = &[
     Tool {
         name: "list_tasks",
         read_only: true,
-        description: "All topics that are tasks, with status, dates, priority and assignees.",
+        description: "All topics that are tasks, with status, dates, priority, project, subject and assignees; then the tasks written as check boxes in the notes of the note folder, with their note and line.",
         schema: || {
             obj(
                 json!({ "status": { "type": "string", "enum": STATUSES, "description": "Only tasks with this status." } }),
@@ -107,6 +107,31 @@ static TOOLS: &[Tool] = &[
             )
         },
         run: export_markdown,
+    },
+    Tool {
+        name: "update_note_task",
+        read_only: false,
+        description: "Change a task written as a check-box line in a note (see list_tasks for note and line). Only the given fields change; the line is rewritten in the note. Not undoable with Cmd+Z.",
+        schema: || {
+            obj(
+                json!({
+                    "note": { "type": "string", "description": "Note name as list_tasks gives it." },
+                    "line": { "type": "integer", "minimum": 1, "description": "Line of the task in the note, counted from 1." },
+                    "text": { "type": "string" },
+                    "status": { "type": "string", "enum": STATUSES },
+                    "start": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
+                    "due": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
+                    "priority": { "type": ["integer", "null"], "minimum": 1, "maximum": 9 },
+                    "project": { "type": "string", "description": "Empty for none." },
+                    "subject": { "type": "string", "description": "Empty for none." },
+                    "assignees": { "type": "array", "items": { "type": "string" }, "description": "Names; replaces them." },
+                    "tags": { "type": "array", "items": { "type": "string" }, "description": "Replaces the tags." },
+                    "today": { "type": "string", "description": "YYYY-MM-DD; with status done it is written as the day of completion." }
+                }),
+                &["note", "line"],
+            )
+        },
+        run: update_note_task,
     },
     Tool {
         name: "list_notes",
@@ -226,6 +251,8 @@ static TOOLS: &[Tool] = &[
                             "start": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
                             "due": { "type": ["string", "null"], "description": "YYYY-MM-DD" },
                             "priority": { "type": ["integer", "null"], "minimum": 1, "maximum": 9 },
+                            "project": { "type": "string", "description": "Free name; empty for none." },
+                            "subject": { "type": "string", "description": "Free name; empty for none." },
                             "progress": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
                             "assignees": { "type": "array", "items": { "type": "string" }, "description": "Names." }
                         }
@@ -407,6 +434,12 @@ fn task_line(doc: &Document, t: &Task) -> String {
     }
     if let Some(p) = t.priority {
         parts.push(format!("priority {p}"));
+    }
+    if !t.project.is_empty() {
+        parts.push(format!("project {}", t.project));
+    }
+    if !t.subject.is_empty() {
+        parts.push(format!("subject {}", t.subject));
     }
     if let Some(p) = t.progress {
         parts.push(format!("{p}% done"));
@@ -674,11 +707,110 @@ fn list_tasks(session: &mut Session, args: &Value) -> Result<String, String> {
             );
         }
     }
+    // Check boxes in the notes are tasks as well; without a note folder there are none.
+    let in_notes: Vec<_> = session
+        .vault()
+        .map(|v| v.tasks())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|t| only.is_none_or(|s| s == status_name(t.fields.status)))
+        .collect();
+    if !in_notes.is_empty() {
+        out.push_str("Tasks in notes (change them with update_note_task):\n");
+        for t in in_notes {
+            let f = &t.fields;
+            let mut parts = vec![status_name(f.status).to_string()];
+            let mut add = |label: &str, value: Option<String>| {
+                if let Some(v) = value.filter(|v| !v.is_empty()) {
+                    parts.push(format!("{label} {v}"));
+                }
+            };
+            add("start", f.start.clone());
+            add("due", f.due.clone());
+            add("priority", f.priority.map(|p| p.to_string()));
+            add("project", Some(f.project.clone()));
+            add("subject", Some(f.subject.clone()));
+            add("completed", f.completed.clone());
+            add("assignees", Some(f.people.join(", ")));
+            add("tags", Some(f.tags.join(", ")));
+            let _ = writeln!(
+                out,
+                "- {} [note: {}, line: {}]: {}",
+                f.text,
+                t.note,
+                t.line + 1,
+                parts.join(", ")
+            );
+        }
+    }
     Ok(if out.is_empty() {
         "No tasks.".into()
     } else {
         out
     })
+}
+
+fn update_note_task(session: &mut Session, args: &Value) -> Result<String, String> {
+    let v = the_vault(session)?;
+    let name = need_str(args, "note")?;
+    let line = args
+        .get("line")
+        .and_then(Value::as_u64)
+        .filter(|l| *l >= 1)
+        .ok_or("'line' must be a line number from 1")? as usize
+        - 1;
+    let task = v
+        .tasks()
+        .into_iter()
+        .find(|t| t.line == line && t.note.eq_ignore_ascii_case(name.trim().trim_end_matches(".md")))
+        .ok_or_else(|| format!("There is no task in line {} of the note \"{name}\"; list_tasks shows where the tasks are.", line + 1))?;
+    let mut f = task.fields.clone();
+    if let Some(t) = arg_str(args, "text") {
+        f.text = t.split_whitespace().collect::<Vec<_>>().join(" ");
+    }
+    let date = |k: &str, cur: &Option<String>| -> Result<Option<String>, String> {
+        match args.get(k) {
+            None => Ok(cur.clone()),
+            Some(Value::Null) => Ok(None),
+            Some(Value::String(d)) if is_date(d) => Ok(Some(d.clone())),
+            Some(_) => Err(format!("'{k}' must be a date YYYY-MM-DD")),
+        }
+    };
+    f.start = date("start", &f.start)?;
+    f.due = date("due", &f.due)?;
+    if let Some(p) = args.get("priority") {
+        f.priority = p.as_u64().map(|n| n.clamp(1, 9) as u8);
+    }
+    for (key, field) in [("project", &mut f.project), ("subject", &mut f.subject)] {
+        if let Some(s) = arg_str(args, key) {
+            *field = s.split_whitespace().collect::<Vec<_>>().join(" ");
+        }
+    }
+    if let Some(a) = args.get("assignees") {
+        f.people = strings(a).into_iter().map(str::to_string).collect();
+    }
+    if let Some(t) = args.get("tags") {
+        f.tags = strings(t).into_iter().map(str::to_string).collect();
+    }
+    if let Some(s) = args.get("status") {
+        f.status = serde_json::from_value(s.clone())
+            .map_err(|_| format!("status must be one of {}", STATUSES.join(", ")))?;
+        // Done carries the day it was done; any other status carries none.
+        f.completed = if f.status == TaskStatus::Done {
+            f.completed.or(date("today", &None)?)
+        } else {
+            None
+        };
+    }
+    let written = v
+        .set_task(&task.note, task.line, &task.raw, &f)
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "Line {} of \"{}\" now reads: {}",
+        line + 1,
+        written.note,
+        written.raw
+    ))
 }
 
 fn export_markdown(session: &mut Session, args: &Value) -> Result<String, String> {
@@ -1173,6 +1305,14 @@ fn update_topic(session: &mut Session, args: &Value) -> Result<String, String> {
             }
             if let Some(p) = t.get("progress") {
                 task.progress = p.as_u64().map(|v| v.min(100) as u8);
+            }
+            for (key, field) in [
+                ("project", &mut task.project),
+                ("subject", &mut task.subject),
+            ] {
+                if let Some(v) = t.get(key).and_then(Value::as_str) {
+                    *field = v.split_whitespace().collect::<Vec<_>>().join(" ");
+                }
             }
             if let Some(a) = t.get("assignees") {
                 task.assignees = people_ids(doc, &strings(a), &mut commands, &mut created);

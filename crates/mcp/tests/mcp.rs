@@ -905,3 +905,106 @@ fn cards_and_columns_of_a_task_board_stay_in_step() {
     );
     assert_eq!(find(&s, "Anforderungen sammeln").parent, Some(blocked));
 }
+
+#[test]
+fn tasks_have_project_and_subject_and_notes_have_tasks() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("Plan.md"),
+        "# Plan\n\n- [ ] Besuch planen @Anna #vertrieb !2 +Hausbau 📅 2026-12-18\n- [x] Auftakt\n- kein Kästchen\n",
+    )
+    .unwrap();
+    let mut s = Session::new_document("", "Blatt", "Projekt");
+    let server = Server::default();
+    let (_, map) = call(&server, &mut s, "get_map", json!({}));
+    let root = ids(&map)[1].clone();
+
+    // A task of the map: project and subject are set and listed.
+    let (err, said) = call(
+        &server,
+        &mut s,
+        "update_topic",
+        json!({ "id": root, "task": { "status": "open", "project": " Haus am See ", "subject": "Finanzen" } }),
+    );
+    assert!(!err, "{said}");
+    let (_, tasks) = call(&server, &mut s, "list_tasks", json!({}));
+    assert!(
+        tasks.contains("project Haus am See, subject Finanzen"),
+        "{tasks}"
+    );
+    assert!(
+        !tasks.contains("Tasks in notes"),
+        "no note folder yet: {tasks}"
+    );
+    let (err, said) = call(
+        &server,
+        &mut s,
+        "update_note_task",
+        json!({ "note": "Plan", "line": 3, "status": "done" }),
+    );
+    assert!(err && said.contains("No note folder"), "{said}");
+
+    // Tasks written in notes are listed with the note and the line they stand in.
+    mindmap_session::dispatch(&mut s, "vault_open", json!({ "path": dir.path() })).unwrap();
+    let (_, tasks) = call(&server, &mut s, "list_tasks", json!({}));
+    assert!(
+        tasks.contains("Tasks in notes")
+            && tasks.contains("- Besuch planen [note: Plan, line: 3]: open, due 2026-12-18, priority 2, project Hausbau, assignees Anna, tags vertrieb")
+            && tasks.contains("- Auftakt [note: Plan, line: 4]: done")
+            && !tasks.contains("kein Kästchen"),
+        "{tasks}"
+    );
+    let (_, open) = call(&server, &mut s, "list_tasks", json!({ "status": "done" }));
+    assert!(
+        open.contains("Auftakt") && !open.contains("Besuch planen"),
+        "{open}"
+    );
+
+    // One of them is changed: only what is named, the rest of the line and of the note stays.
+    let (err, said) = call(
+        &server,
+        &mut s,
+        "update_note_task",
+        json!({ "note": "Plan", "line": 3, "status": "in_progress", "due": "2026-12-20", "subject": "Kunden", "priority": null }),
+    );
+    assert!(!err, "{said}");
+    let text = std::fs::read_to_string(dir.path().join("Plan.md")).unwrap();
+    assert_eq!(
+        text,
+        "# Plan\n\n- [/] Besuch planen @Anna #vertrieb +Hausbau ~Kunden 📅 2026-12-20\n- [x] Auftakt\n- kein Kästchen\n"
+    );
+    // Done gets the day it was done, given by the caller, who knows the date.
+    let (err, said) = call(
+        &server,
+        &mut s,
+        "update_note_task",
+        json!({ "note": "Plan", "line": 3, "status": "done", "today": "2026-12-15" }),
+    );
+    assert!(!err, "{said}");
+    assert!(
+        std::fs::read_to_string(dir.path().join("Plan.md"))
+            .unwrap()
+            .contains(
+                "- [x] Besuch planen @Anna #vertrieb +Hausbau ~Kunden 📅 2026-12-20 ✅ 2026-12-15"
+            )
+    );
+
+    // What is no task, or no date, is refused and nothing is written.
+    for (args, why) in [
+        (
+            json!({ "note": "Plan", "line": 1, "status": "done" }),
+            "no task",
+        ),
+        (
+            json!({ "note": "Plan", "line": 3, "due": "morgen" }),
+            "YYYY-MM-DD",
+        ),
+        (
+            json!({ "note": "Fehlt", "line": 1, "status": "done" }),
+            "no task",
+        ),
+    ] {
+        let (err, said) = call(&server, &mut s, "update_note_task", args);
+        assert!(err && said.contains(why), "{said}");
+    }
+}

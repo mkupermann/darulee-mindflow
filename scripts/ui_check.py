@@ -1744,7 +1744,7 @@ def note_tasks_scenario(page, errors):
     day = lambda n: (monday + timedelta(days=n)).isoformat()
     folder = Path(tempfile.mkdtemp(prefix="mindmap-note-tasks-"))
     plan = folder / "Plan.md"
-    plan.write_text(f"# Plan\n\nWir müssen das Angebot einholen und prüfen.\n- [ ] Besuch planen @Anna #vertrieb !2 +Hausbau ~Finanzen 📅 {day(2)}\n- [x] Auftakt\n- Lieferant fragen\n", encoding="utf-8")
+    plan.write_text(f"# Plan\n\nWir müssen das Angebot einholen und prüfen.\n- [ ] Besuch planen @Anna #vertrieb !2 +Hausbau ~Finanzen 📅 {day(2)}\n- [x] Auftakt\n- Lieferant fragen\n- [ ] Rückruf @anna\n", encoding="utf-8")
     line = lambda n: plan.read_text(encoding="utf-8").split("\n")[n]
     cell = lambda d: page.locator(f'.cal-day[data-day="{d}"]')
     chip = lambda text: page.locator(".cal-task", has=page.locator(".cal-text", has_text=re.compile(f"^{re.escape(text)}$")))
@@ -1769,7 +1769,9 @@ def note_tasks_scenario(page, errors):
     check("P2" in chip("Besuch planen").inner_text() and chip("Besuch planen").locator(".cal-person").get_attribute("title") == "Anna", "priority and person come from the line")
     check(group("Projekt").count() == 1 and group("Thema").count() == 1, "the calendar offers filters for project and subject")
     group("Verantwortlich").get_by_role("button", name="Anna").click()
-    check(shown() == ["Anforderungen sammeln", "Besuch planen", "Budget freigeben"], f"a person filters tasks of the map and of notes alike: {shown()}")
+    names = group("Verantwortlich").get_by_role("button").all_inner_texts()
+    check(names == ["Anna", "Ben"], f"a name in a note is the person of the directory, however it is written: {names}")
+    check(shown() == ["Anforderungen sammeln", "Besuch planen", "Budget freigeben", "Rückruf"], f"a person filters tasks of the map and of notes alike: {shown()}")
     group("Verantwortlich").get_by_role("button", name="Anna").click()
     group("Projekt").get_by_role("button", name="Hausbau").click()
     check(shown() == ["Besuch planen"], f"a project shows its tasks: {shown()}")
@@ -1856,6 +1858,54 @@ def note_tasks_scenario(page, errors):
     waiting = page.locator(".cal-unscheduled .cal-text").all_inner_texts()
     check("Lieferant fragen" in waiting and "Angebot einholen" in waiting, "the new tasks wait on the calendar without a due date")
     page.screenshot(path=str(OUT / "note-tasks-02-calendar.png"))
+
+    # The form offers the people of the directory.
+    chip("Rückruf").click()
+    form.wait_for()
+    form.get_by_role("group", name="Person hinzufügen").get_by_role("button", name="+ Ben").click()
+    form.get_by_role("button", name="Sichern").click()
+    page.wait_for_function("!document.querySelector('.note-task-dialog')")
+    page.wait_for_timeout(400)
+    check("- [ ] Rückruf @anna @Ben" in plan.read_text(encoding="utf-8"), "a person of the directory is added to a task in a note with one click")
+
+    # The AI chat is given the tasks on the calendar and can change one in a note and one on the map.
+    reply_file = Path(os.environ.get("MINDMAP_AI_MOCK") or Path(tempfile.gettempdir()) / "mindmap-ai-mock.txt")
+    sent_file = Path(str(reply_file) + ".prompt")
+    reply_file.write_text("Ich sehe die Aufgaben.", encoding="utf-8")
+    sent_file.unlink(missing_ok=True)
+
+    def ask(question):
+        before = page.locator(".ai-msg.assistant").count()
+        page.get_by_label("Frage an die KI").fill(question)
+        page.get_by_label("Frage an die KI").press("Enter")
+        page.wait_for_function(f"document.querySelectorAll('.ai-msg.assistant').length > {before} && !document.querySelector('.ai-typing')")
+
+    page.get_by_role("tab", name="KI", exact=True).click()
+    page.get_by_label("Assistent", exact=True).select_option("mock")
+    page.locator(".ai-panel .segmented button", has_text="Auto").click()
+    ask("Was steht an?")
+    sent = sent_file.read_text(encoding="utf-8")
+    in_note = re.search(r"- \[(n\d+)\] Lieferant fragen \{open; note \"Plan\"\}", sent)
+    on_map = re.search(r"- \[(t\d+)\] Entwurf schreiben \{in_progress, project Haus am See, subject Konzept, by Ben", sent)
+    check(bool(in_note and on_map), "the assistant is given the tasks of map and notes, with project and subject")
+    if in_note and on_map:
+        actions = [
+            {"type": "set_task", "task": in_note.group(1), "due": day(5), "project": "Hausbau", "status": "in_progress"},
+            {"type": "set_task", "task": on_map.group(1), "due": day(6), "priority": 1},
+        ]
+        reply_file.write_text("Ich plane beide ein.\n\n```mindflow\n" + json.dumps({"actions": actions}) + "\n```", encoding="utf-8")
+        ask("Plane beide ein.")
+        page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(6)}\"] .cal-task')")
+        page.wait_for_timeout(400)
+        check(f"- [/] Lieferant fragen +Hausbau 📅 {day(5)}" in plan.read_text(encoding="utf-8"), "the assistant changes a task in a note: status, project and due date are written into the line")
+        task = node("Entwurf schreiben")["task"]
+        check((task["due"], task["priority"], task["project"]) == (day(6), 1, "Haus am See"), "and a task of the map, leaving its project as it was")
+        check(cell(day(5)).locator(".cal-text").all_inner_texts() == ["Lieferant fragen"], "the calendar shows the change at once")
+
+    # The help names the calendar and the tasks in notes.
+    page.get_by_role("button", name="Hilfe und Tastenkürzel").click()
+    tips = page.locator(".help-tips").inner_text()
+    check("Aufgaben-Kalender" in tips and "Aufgaben in Notizen" in tips, "the help explains the calendar and tasks in notes")
 
 
 def properties_scenario(page, errors):

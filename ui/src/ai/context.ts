@@ -4,6 +4,8 @@
 
 import type { Person } from '../generated/Person'
 import type { Sheet } from '../generated/Sheet'
+import type { NoteTask } from '../generated/NoteTask'
+import type { CalTask } from '../calendar/calendar'
 
 export interface Gathered {
   kind: 'map' | 'note' | 'file' | 'none'
@@ -20,6 +22,8 @@ export interface Gathered {
   truncated: boolean
   /** A file whose content cannot be handed over (PDF, picture, video, sound). */
   unreadable?: boolean
+  /** Short name in the text → a task written in a note (`n1`, `n2` …). */
+  noteRefs?: Map<string, NoteTask>
 }
 
 export const NO_CONTEXT: Gathered = { kind: 'none', title: '', text: '', count: 0, refs: new Map(), focus: null, truncated: false }
@@ -29,6 +33,35 @@ const MAX_TEXT = 30_000
 const MAX_NOTE = 400
 
 const oneLine = (text: string, join = ' ') => text.split('\n').map((l) => l.trim()).filter(Boolean).join(join)
+
+const taskFacts = (lead: string, task: { due: string | null; priority: number | null; project: string; subject: string }, by: string[]) =>
+  [lead, task.due ? `due ${task.due}` : '', task.priority != null ? `priority ${task.priority}` : '', task.project ? `project ${task.project}` : '', task.subject ? `subject ${task.subject}` : '', by.length ? `by ${by.join(', ')}` : '']
+    .filter(Boolean)
+    .join(', ')
+
+/**
+ * All tasks, as the calendar shows them. Tasks of the sheet in front are
+ * named `t1` …, tasks written in notes `n1` …; those the assistant can change.
+ */
+export function tasksContext(tasks: CalTask[], shown: string, title: string, limit = 300): Gathered {
+  const refs = new Map<string, string>()
+  const noteRefs = new Map<string, NoteTask>()
+  const lines = tasks.slice(0, limit).map((task) => {
+    let name = ''
+    if (task.note) {
+      name = `n${noteRefs.size + 1}`
+      noteRefs.set(name, task.note)
+    } else if (task.sheet === shown) {
+      name = `t${refs.size + 1}`
+      refs.set(name, task.node)
+    }
+    const facts = [taskFacts(task.task.status, task.task, task.people), task.tags.length ? `tags: ${task.tags.join(', ')}` : ''].filter(Boolean).join(', ')
+    const where = task.note ? `note "${task.note.note}"` : `sheet "${task.sheetName}"`
+    return `- ${name ? `[${name}] ` : ''}${oneLine(task.title, ' / ')} {${facts}; ${where}}`
+  })
+  if (tasks.length > limit) lines.push(`(${tasks.length - limit} more tasks left out)`)
+  return { kind: 'map', title, text: ['All tasks of the open document and of the notes folder:', ...lines].join('\n'), count: Math.min(tasks.length, limit), refs, focus: null, truncated: tasks.length > limit, noteRefs }
+}
 
 /** The sheet as an outline, or the selected branches of it. */
 export function mapContext(sheet: Sheet, selected: string[], people: Record<string, Person> | undefined, limit = 300): Gathered {
@@ -64,7 +97,7 @@ export function mapContext(sheet: Sheet, selected: string[], people: Record<stri
     const facts: string[] = []
     if (n.task) {
       const by = n.task.assignees.map((p) => people?.[p]?.name).filter(Boolean)
-      facts.push(['task: ' + n.task.status, n.task.due ? `due ${n.task.due}` : '', by.length ? `by ${by.join(', ')}` : ''].filter(Boolean).join(', '))
+      facts.push(taskFacts(`task: ${n.task.status}`, n.task, by as string[]))
     }
     if (n.tags.length) facts.push(`tags: ${n.tags.join(', ')}`)
     const pad = '  '.repeat(depth)

@@ -87,6 +87,8 @@ export function HelpDialog({ onClose }: { onClose: () => void }) {
             <li>{t('welcome.tip2')}</li>
             <li>{t('welcome.tip3')}</li>
             <li>{t('help.tipBoard')}</li>
+            <li>{t('help.tipCalendar')}</li>
+            <li>{t('help.tipNoteTasks')}</li>
           </ul>
           <div className="help-groups">
             {GROUPS.map(([title, rows]) => (

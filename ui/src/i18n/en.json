@@ -1268,5 +1268,8 @@
   "notes.makeTask": "Make a task",
   "notes.makeTask.hint": "Turns the selected lines into tasks (boxes to tick off)",
   "tasks.projectWord": "project",
-  "tasks.subjectWord": "subject"
+  "tasks.subjectWord": "subject",
+  "noteTask.addPerson": "Add a person",
+  "help.tipCalendar": "Task calendar: “Calendar” in the toolbar shows all tasks on the day they are due, by day, week or month. Dragging changes the due date, a double click on a day adds a task, and the chips above filter by person, status, priority, tag, project and subject.",
+  "help.tipNoteTasks": "Tasks in notes: a check box is a task, for example “- [ ] Get the offer @Anna #purchasing !2 +Project ~Subject 📅 2026-12-18”. “Make a task” in the note editor turns marked text into check boxes. They show on the calendar and in the task list; a click there opens a form that writes the line."
 }

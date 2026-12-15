@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import type { Node } from '../generated/Node'
 import type { NoteTask } from '../generated/NoteTask'
 import type { NoteTaskFields } from '../generated/NoteTaskFields'
-import { collectTasks, noteItems, noteWithStatus, optionsOf } from '../calendar/calendar'
+import { collectTasks, noteItems, noteWithStatus, optionsOf, personName } from '../calendar/calendar'
 import { NoteTaskEditor } from '../calendar/NoteTaskEditor'
 import { toggleChip } from '../board/filter'
 import { t } from '../i18n'
@@ -79,8 +79,9 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
       .sort((a, b) => RANK[a.fields.status] - RANK[b.fields.status] || (a.fields.due ?? '9999').localeCompare(b.fields.due ?? '9999') || (a.fields.priority ?? 10) - (b.fields.priority ?? 10))
   }, [noteTasks, query, scope, now])
   const [editing, setEditing] = useState<NoteTask | null>(null)
+  const directory = useMemo(() => Object.values(doc.people), [doc])
   // What the pickers and the form offer: everything used on a task anywhere.
-  const options = useMemo(() => optionsOf([...collectTasks(doc), ...noteItems(noteTasks)]), [doc, noteTasks])
+  const options = useMemo(() => optionsOf([...collectTasks(doc), ...noteItems(noteTasks, Object.values(doc.people))]), [doc, noteTasks])
   const open = rows.filter((r) => r.node.task.status !== 'done' && r.node.task.status !== 'cancelled').length + fromNotes.filter((n) => !isClosed(n.fields.status)).length
 
   // The pickers write the same words one could type, so both ways stay in step.
@@ -245,11 +246,14 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
                     </span>
                   </button>
                   <span className="avatars">
-                    {f.people.map((name) => (
-                      <i key={name} title={name} style={{ background: personColor(Object.values(doc.people).find((p) => p.name === name)?.id ?? name, Object.values(doc.people).find((p) => p.name === name)?.color ?? '') }}>
-                        {initials(name)}
-                      </i>
-                    ))}
+                    {[...new Set(f.people.map((name) => personName(name, directory)))].map((name) => {
+                      const known = directory.find((p) => p.name === name)
+                      return (
+                        <i key={name} title={name} style={{ background: personColor(known?.id ?? name, known?.color ?? '') }}>
+                          {initials(name)}
+                        </i>
+                      )
+                    })}
                   </span>
                 </li>
               )
@@ -262,6 +266,7 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
         <NoteTaskEditor
           task={editing}
           options={options}
+          directory={directory.map((p) => p.name)}
           today={now}
           onClose={() => setEditing(null)}
           onOpenNote={() => (setEditing(null), onOpenNote(editing.note))}

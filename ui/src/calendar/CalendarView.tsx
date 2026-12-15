@@ -88,7 +88,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
     }
   }
 
-  const all = useMemo(() => [...collectTasks(doc), ...noteItems(noteTasks)], [doc, noteTasks])
+  const all = useMemo(() => [...collectTasks(doc), ...noteItems(noteTasks, Object.values(doc.people))], [doc, noteTasks])
   const options = useMemo(() => optionsOf(all), [all])
   const colors = useMemo(() => new Map(Object.values(doc.people).map((p) => [p.name, personColor(p.id, p.color)])), [doc])
   const tasks = useMemo(() => filterTasks(all, filter), [all, filter])
@@ -370,6 +370,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
         <NoteTaskEditor
           task={editing}
           options={options}
+          directory={Object.values(doc.people).map((p) => p.name)}
           today={today}
           onClose={() => setEditing(null)}
           onOpenNote={() => (setEditing(null), onOpenNote(editing.note))}

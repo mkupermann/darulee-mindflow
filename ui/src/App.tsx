@@ -75,7 +75,7 @@ import { HelpDialog } from './HelpDialog'
 import { fileLabel, recentFiles, storeRecent, withRecent } from './recent'
 import { NativeMenu } from './NativeMenu'
 import { newTable, writeCells } from './knowledge/table'
-import { blankTask, setStatus } from './knowledge/tasks'
+import { blankTask, setStatus, withStatus } from './knowledge/tasks'
 import { today } from './knowledge/query'
 import { withBoardRule } from './board/kanban'
 import { FilterBar } from './board/FilterBar'
@@ -113,7 +113,8 @@ import type { NoteTask } from './generated/NoteTask'
 import type { NoteTaskFields } from './generated/NoteTaskFields'
 import { today as queryToday } from './knowledge/query'
 import { topicsToClip, type AiAction } from './ai/actions'
-import { fileContext, mapContext, noteContext, NO_CONTEXT, type Gathered } from './ai/context'
+import { fileContext, mapContext, noteContext, tasksContext, NO_CONTEXT, type Gathered } from './ai/context'
+import { collectTasks, noteItems, noteWithStatus } from './calendar/calendar'
 import { AI_PRESETS, askItems } from './ai/menu'
 import type { NotesHandle, NotesShown } from './notes/NotesView'
 import { vaultFileUrl } from './notes/vault'
@@ -2357,6 +2358,7 @@ export default function App() {
   const aiSummary: { kind: Gathered['kind']; title: string; count: number; unreadable?: boolean } = (() => {
     if (notesOpen) return notesShown ? { kind: notesShown.kind, title: notesShown.name, count: 0, unreadable: notesShown.kind === 'file' && notesShown.fileKind !== 'text' } : { kind: 'none', title: '', count: 0 }
     if (!sheet || !doc) return { kind: 'none', title: '', count: 0 }
+    if (view === 'calendar') return { kind: 'map', title: t('calendar.title'), count: collectTasks(doc.document).length + noteTasks.length }
     const c = mapContext(sheet, selection.nodes, doc.document.people)
     return { kind: 'map', title: c.title, count: c.count }
   })()
@@ -2372,6 +2374,7 @@ export default function App() {
       if (notesShown.kind === 'file') return fileText(notesShown.name, notesShown.fileKind)
       return noteContext(notesShown.name, notesHandle.current?.content() ?? (await vaultApi.read(notesShown.name)).content)
     }
+    if (view === 'calendar' && sheet && doc) return tasksContext([...collectTasks(doc.document), ...noteItems(noteTasks, Object.values(doc.document.people))], sheet.id, t('calendar.title'))
     return sheet && doc ? mapContext(sheet, selection.nodes, doc.document.people) : NO_CONTEXT
   }
 
@@ -2412,6 +2415,20 @@ export default function App() {
         const added = await pasteTopics(topicsToClip(action.topics, newId), false, parent)
         if (added) setSelection(before)
         return added ? null : t('ai.err.noTopic')
+      }
+      if (action.type === 'set_task') {
+        const { status, ...rest } = action.patch
+        const inNote = context.noteRefs?.get(action.task)
+        if (inNote) {
+          const fields = { ...inNote.fields, ...rest }
+          await vaultApi.setTask(inNote, status ? noteWithStatus(fields, status, today()) : fields)
+          void loadNoteTasks()
+          return null
+        }
+        const id = resolve(action.task)
+        if (!id) return t('ai.err.noTopic')
+        const task = { ...(sheet.nodes[id].task ?? blankTask()), ...rest }
+        return (await exec({ type: 'set_task', sheet: sheet.id, node: id, task: status ? withStatus(task, status, today()) : task })) ? null : t('ai.err.noTopic')
       }
       const node = resolve(action.topic)
       if (!node) return t('ai.err.noTopic')

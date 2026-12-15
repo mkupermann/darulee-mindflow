@@ -5520,3 +5520,10 @@ button.layer-name {
   letter-spacing: 0.05em;
   text-transform: uppercase;
 }
+
+.note-task-people {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: -4px 0 0;
+}

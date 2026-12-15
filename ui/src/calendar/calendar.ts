@@ -123,7 +123,23 @@ export function collectTasks(doc: Document): CalTask[] {
 }
 
 /** The checkbox lines of the notes as tasks for the calendar. */
-export function noteItems(tasks: NoteTask[]): CalTask[] {
+/**
+ * The person of the directory a name written in a note means: the full name,
+ * or a part of it that only one person has. Anything else stays as written.
+ */
+export function personName(name: string, people: { name: string }[]): string {
+  const fold = (s: string) => s.trim().toLowerCase()
+  const wanted = fold(name)
+  const full = people.find((p) => fold(p.name) === wanted)
+  if (full) return full.name
+  const first = people.filter((p) => fold(p.name).split(/\s+/)[0] === wanted)
+  if (first.length === 1) return first[0].name
+  const part = people.filter((p) => fold(p.name).split(/\s+/).includes(wanted))
+  return part.length === 1 ? part[0].name : name
+}
+
+/** `people`: the directory of the open document, to tell who a name in a note is. */
+export function noteItems(tasks: NoteTask[], people: { name: string }[] = []): CalTask[] {
   return tasks.map((t) => ({
     key: `note:${t.note}#${t.line}`,
     sheet: '',
@@ -131,7 +147,7 @@ export function noteItems(tasks: NoteTask[]): CalTask[] {
     node: '',
     title: t.fields.text,
     task: t.fields,
-    people: t.fields.people,
+    people: [...new Set(t.fields.people.map((n) => personName(n, people)))],
     tags: t.fields.tags,
     note: t,
   }))

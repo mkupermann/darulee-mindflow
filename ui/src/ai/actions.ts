@@ -4,11 +4,24 @@
 
 import { outlineToClip, type Clip } from '../clipboard'
 import type { Locale } from '../i18n'
+import type { TaskStatus } from '../generated/TaskStatus'
+import { blankTask } from '../knowledge/tasks'
+
+/** What an assistant may set on a task; a field left out stays as it is. */
+export interface TaskPatch {
+  status?: TaskStatus
+  priority?: number | null
+  start?: string | null
+  due?: string | null
+  project?: string
+  subject?: string
+}
 
 export interface ProposedTopic {
   text: string
   note?: string
-  task?: boolean
+  /** true: a plain open task; an object: with what it says. */
+  task?: boolean | TaskPatch
   children?: ProposedTopic[]
 }
 
@@ -16,6 +29,8 @@ export type AiAction =
   | { type: 'add_topics'; parent: string; topics: ProposedTopic[] }
   | { type: 'set_text'; topic: string; text: string }
   | { type: 'set_note'; topic: string; note: string; mode: 'append' | 'replace' }
+  /** `task`: a topic (`t3`) or a task written in a note (`n2`). */
+  | { type: 'set_task'; task: string; patch: TaskPatch }
   /** `name` null: the note that is open. */
   | { type: 'write_note'; name: string | null; content: string; mode: 'create' | 'append' | 'replace' }
 
@@ -33,6 +48,19 @@ export interface ParsedReply {
 
 const str = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
 
+const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
+const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v))
+
+/** The fields of a task an answer names, each only when it is well-formed. */
+function taskPatch(o: Record<string, unknown>): TaskPatch {
+  const patch: TaskPatch = {}
+  if (STATUSES.includes(o.status as TaskStatus)) patch.status = o.status as TaskStatus
+  for (const k of ['start', 'due'] as const) if (o[k] === null || isDay(o[k])) patch[k] = o[k] as string | null
+  if (o.priority === null || (Number.isInteger(o.priority) && (o.priority as number) >= 1 && (o.priority as number) <= 9)) patch.priority = o.priority as number | null
+  for (const k of ['project', 'subject'] as const) if (typeof o[k] === 'string') patch[k] = (o[k] as string).replace(/\s+/g, ' ').trim()
+  return patch
+}
+
 function topic(v: unknown, depth = 0): ProposedTopic | null {
   if (typeof v === 'string') return str(v) ? { text: v.trim() } : null
   if (!v || typeof v !== 'object') return null
@@ -41,6 +69,7 @@ function topic(v: unknown, depth = 0): ProposedTopic | null {
   const out: ProposedTopic = { text: o.text.trim() }
   if (str(o.note)) out.note = o.note
   if (o.task === true) out.task = true
+  else if (o.task && typeof o.task === 'object') out.task = taskPatch(o.task as Record<string, unknown>)
   if (Array.isArray(o.children) && depth < 8) {
     const children = o.children.map((c) => topic(c, depth + 1)).filter((c): c is ProposedTopic => !!c)
     if (children.length) out.children = children
@@ -61,6 +90,10 @@ function action(v: unknown): AiAction | string {
       return str(o.topic) && str(o.text) ? { type: 'set_text', topic: o.topic.trim(), text: o.text.trim() } : 'set_text needs topic and text'
     case 'set_note':
       return str(o.topic) && typeof o.note === 'string' ? { type: 'set_note', topic: o.topic.trim(), note: o.note, mode: o.mode === 'replace' ? 'replace' : 'append' } : 'set_note needs topic and note'
+    case 'set_task': {
+      const patch = taskPatch(o)
+      return str(o.task) && Object.keys(patch).length ? { type: 'set_task', task: o.task.trim().replace(/^\[|\]$/g, ''), patch } : 'set_task needs a task and something to set'
+    }
     case 'write_note': {
       if (typeof o.content !== 'string') return 'write_note needs content'
       const name = str(o.name) ? o.name.trim().replace(/\.md$/i, '') : null
@@ -129,6 +162,19 @@ export function describeAction(a: AiAction, names: Map<string, string>, locale: 
       return de ? `${of(a.topic)} umbenennen in ${q(a.text)}` : `Rename ${of(a.topic)} to ${q(a.text)}`
     case 'set_note':
       return de ? `Notiz von ${of(a.topic)} ${a.mode === 'replace' ? 'ersetzen' : 'ergänzen'}` : `${a.mode === 'replace' ? 'Replace' : 'Add to'} the note of ${of(a.topic)}`
+    case 'set_task': {
+      const status = { open: ['offen', 'open'], in_progress: ['in Arbeit', 'in progress'], blocked: ['blockiert', 'blocked'], done: ['erledigt', 'done'], cancelled: ['abgebrochen', 'cancelled'] }
+      const p = a.patch
+      const parts = [
+        p.status && (de ? `Status ${status[p.status][0]}` : `status ${status[p.status][1]}`),
+        p.start !== undefined && (p.start ? (de ? `Beginn ${p.start}` : `start ${p.start}`) : de ? 'ohne Beginn' : 'no start'),
+        p.due !== undefined && (p.due ? (de ? `fällig ${p.due}` : `due ${p.due}`) : de ? 'ohne Fälligkeit' : 'no due date'),
+        p.priority !== undefined && (p.priority ? (de ? `Priorität ${p.priority}` : `priority ${p.priority}`) : de ? 'ohne Priorität' : 'no priority'),
+        p.project !== undefined && (p.project ? (de ? `Projekt ${p.project}` : `project ${p.project}`) : de ? 'ohne Projekt' : 'no project'),
+        p.subject !== undefined && (p.subject ? (de ? `Thema ${p.subject}` : `subject ${p.subject}`) : de ? 'ohne Thema' : 'no subject'),
+      ].filter(Boolean)
+      return `${de ? 'Aufgabe' : 'Change the task'} ${q(names.get(a.task) ?? a.task)}${de ? ' ändern' : ''}: ${parts.join(', ')}`
+    }
     case 'write_note': {
       if (a.mode === 'create') return de ? `Notiz ${q(a.name ?? '')} anlegen` : `Create the note ${q(a.name ?? '')}`
       const which = a.name ? (de ? `der Notiz ${q(a.name)}` : `the note ${q(a.name)}`) : de ? 'der offenen Notiz' : 'the open note'
@@ -153,7 +199,7 @@ export function topicsToClip(topics: ProposedTopic[], newId: () => string): Clip
     const from = flat[i]?.from
     if (!from) return
     if (from.note) n.note = from.note
-    if (from.task) n.task = { status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], project: '', subject: '' }
+    if (from.task) n.task = { ...blankTask(), ...(from.task === true ? {} : from.task) }
   })
   return clip
 }

@@ -194,7 +194,9 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | Aufgaben-Kalender: Neue Aufgabe ließ sich nur auf der Map anlegen | 7 Flexibilität | 2 | behoben: Doppelklick auf den Tag oder Plus am Tag |
 | Checkboxen in Notizen waren keine Aufgaben: nicht im Kalender, nicht in der Aufgabenliste | 2 Übereinstimmung mit der realen Welt, 4 Konsistenz | 3 | behoben: Checkbox-Zeile ist Aufgabe, „Aufgabe erstellen“ im Notiz-Editor |
 | Aufgaben ließen sich keinem Projekt und Thema zuordnen | 7 Flexibilität | 2 | behoben: zwei Felder, Filter in Liste, Kalender, Board und Suche |
-| Die Schreibweise einer Aufgabenzeile (`+Projekt`, `~Thema`, 📅) steht nur im README | 10 Hilfe und Dokumentation | 2 | offen: gemildert durch das Formular (Klick auf die Aufgabe), das die Zeile schreibt |
+| Die Schreibweise einer Aufgabenzeile (`+Projekt`, `~Thema`, 📅) steht nur im README | 10 Hilfe und Dokumentation | 2 | behoben: Hinweis im Hilfe-Dialog, Tabelle in Tutorial 2 Abschnitt 10 |
+| `@anna` in einer Notiz und „Anna“ im Verzeichnis standen als zwei Personen im Filter | 4 Konsistenz | 2 | behoben: Namen werden dem Verzeichnis zugeordnet |
+| Hilfe und Tutorials nannten Kalender und Notiz-Aufgaben nicht | 10 Hilfe und Dokumentation | 2 | behoben |
 | Notiz-Aufgaben fehlen auf dem Kanban-Board | 4 Konsistenz | 2 | offen, bewusst: siehe DECISIONS |
 | Aufgaben-Kalender: Die Hinweiszeile unten zeigt die Tasten der Map | 1 Sichtbarkeit des Systemstatus | 1 | offen |
 | Aufgaben-Kalender: Filter und gezeigter Zeitraum gehen beim Verlassen der Ansicht verloren | 7 Flexibilität | 1 | offen |

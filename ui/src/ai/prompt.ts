@@ -20,13 +20,16 @@ You cannot change anything yourself. To change the map or a note, end your answe
   {"type":"add_topics","parent":"t3","topics":[{"text":"New topic","note":"optional note","task":true,"children":[{"text":"Subtopic"}]}]},
   {"type":"set_text","topic":"t3","text":"New wording of the topic"},
   {"type":"set_note","topic":"t3","note":"Text of the topic's note","mode":"append"},
+  {"type":"set_task","task":"t3","status":"in_progress","due":"2026-12-18","priority":2,"project":"Project name","subject":"Subject name"},
   {"type":"write_note","name":"Folder/Name","content":"Markdown text","mode":"create"}
 ]}
 \`\`\`
 
 Rules for the block:
 - Topics are named by the short names in square brackets from the context (t1, t2 …). "parent" may also be "selection" for the selected topic or "root" for the central topic.
-- "task": true makes the new topic a task. Leave out "note", "task" and "children" when not needed.
+- "task": true makes the new topic a task; "task": {"due":"2026-12-18","priority":2,"project":"…","subject":"…"} gives it those as well. Leave out "note", "task" and "children" when not needed.
+- set_task changes a task: a topic (t1 …; it becomes a task if it is none) or a task written in a note (n1 …, as named in the context). Give only the fields to change: "status" (open, in_progress, blocked, done, cancelled), "start" and "due" (YYYY-MM-DD or null), "priority" (1 highest to 9, or null), "project", "subject" ("" for none).
+- In a note, a check-box line is a task; write new tasks in notes like this: - [ ] Text @Person #tag !2 +Project ~Subject 📅 2026-12-18 (the box holds the status: space open, / in progress, ! blocked, x done, - cancelled; a name with spaces goes in brackets, +[House by the lake]).
 - "mode" of set_note is "append" or "replace". "mode" of write_note is "create" (a new note; "name" is required), "append" or "replace"; without "name" it means the note that is open.
 - Use it only when the user asks for a change or clearly wants content added, not for a mere question. Keep topic texts short, a few words each.
 - Valid JSON, one block, nothing after it. Say in a sentence before the block what you are changing.`

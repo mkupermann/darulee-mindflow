@@ -700,4 +700,5 @@ Vorgaben des Auftraggebers (auf Rückfrage entschieden): Die Checkbox-Zeile in d
 - **Projekt und Thema als Felder der Aufgabe**, nicht als Schlagworte mit Vorsilbe: So sind sie eigene Filter. Kein Bezug zum Projektordner der App und zu Knoten der Map (so entschieden).
 - **Kein Notiz-Eintrag auf dem Board:** Ein Board ist ein Blatt der Map, seine Karten sind Themen. Notiz-Aufgaben dort zu zeigen hieße, sie doch ins Dokument zu kopieren.
 - **„Aufgabe erstellen“ auf Wörtern mitten im Satz** legt die Aufgabe unter die Zeile, statt den Satz in eine Checkbox zu verwandeln.
-
+- **Nachtrag, Personen:** Ein Name in einer Notiz wird beim Anzeigen dem Personenverzeichnis zugeordnet (voller Name, sonst ein Vorname oder Namensteil, den genau eine Person trägt; Groß- und Kleinschreibung egal). Bei Mehrdeutigkeit bleibt der Name, wie er dasteht. Die Notiz wird dabei nicht umgeschrieben.
+- **Nachtrag, KI:** Die KI ändert Aufgaben nur über `set_task`, das die App ausführt, in „Ask“ nach Freigabe. Eine Notiz-Aufgabe wird wie von Hand gegen die gelesene Zeile geschrieben. Das MCP-Werkzeug `update_note_task` kennt kein Datum und bekommt den Tag der Erledigung als `today` mit.
