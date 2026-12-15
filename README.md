@@ -339,7 +339,10 @@ Click **+ ETVX** in the tab bar for a sheet with an empty step and a filled exam
 - What you see on the left goes along as context: the selected branch or the whole sheet, the open note, or a text file of the notes folder. The line above the input says what is sent; untick it and only the question goes out. The panel also says whether the question stays on the machine (local Ollama models) or goes to the service behind the assistant.
 - **Ask** (default): the assistant proposes changes (new topics, a new wording, a topic's note, text for a note) and you apply or discard each. **Auto**: changes are made at once. Replacing a whole note asks in both modes. Changes to the map are commands like any other, so ⌘Z takes them back.
 - **Ask the AI** in the right-click menu of a topic, a note or a file, and in ⌘K, with ready questions (summarise, suggest subtopics, find gaps and risks, derive tasks) or your own.
-- The assistants get no tools and no access to files: they answer with text, and the app carries out what they propose.
+- **Read files and the internet** (on unless you switch it off): the assistant may read files on your machine and fetch pages from the internet and the network. It still cannot write files or run commands; changes go through the proposals above. Claude Code follows the switch. OpenCode always reads (it runs as its read-only agent, which is the only way found to keep it from writing files and running commands), Codex always reads files, Ollama models have no tools. Text an assistant reads in a file or on a page can try to steer it; with *Auto* on, such an answer changes the map without asking.
+- **Effort**: default, low, medium or high, for Claude Code, Codex and Ollama (where it is how long the model thinks).
+- **Attach files** with the paper clip: text files go along with their text, other files by their place for the assistant to read.
+- **History**: earlier chats are kept on your machine, named after their first question; open one again or delete it.
 
 </details>
 
@@ -413,7 +416,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (257 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (272 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

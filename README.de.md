@@ -151,7 +151,11 @@ Der Reiter „KI“ rechts spricht mit einem Assistenten, der auf dem Rechner in
 - **Kontext:** Was links zu sehen ist, geht mit: der gewählte Zweig oder das ganze Blatt, die offene Notiz oder eine Textdatei. Die Zeile über dem Eingabefeld zeigt es; ohne Haken geht nur die Frage hinaus. Darunter steht, ob die Frage auf dem Rechner bleibt (lokale Ollama-Modelle) oder an den Dienst hinter dem Assistenten geht.
 - **Ask** (Standard): Die KI schlägt Änderungen vor, jede wird einzeln übernommen oder verworfen. **Auto**: Die KI schreibt sofort in Map und Notiz. Das Ersetzen einer ganzen Notiz fragt in beiden Fällen. Änderungen an der Map nimmt ⌘Z zurück.
 - **Frag die KI** im Rechtsklick auf ein Thema, eine Notiz oder eine Datei und über ⌘K, mit fertigen Fragen oder einer eigenen.
-- Die Assistenten bekommen keine Werkzeuge und keinen Dateizugriff. Sie antworten mit Text, und die App führt aus, was sie vorschlagen.
+- **Dateien und Internet lesen** (an, solange Du es nicht abschaltest): Der Assistent darf Dateien des Rechners lesen und Seiten aus Internet und Netzwerk abrufen. Schreiben und Befehle ausführen kann er weiterhin nicht, Änderungen laufen über die Vorschläge. Claude Code folgt dem Schalter. OpenCode liest immer (es läuft als sein Nur-Lese-Agent, sonst schreibt es von selbst Dateien und führt Befehle aus), Codex liest Dateien immer, Ollama-Modelle haben keine Werkzeuge. Text, den ein Assistent in einer Datei oder auf einer Seite liest, kann versuchen, ihn zu lenken; mit „Auto“ ändert eine solche Antwort die Map ohne Rückfrage.
+- **Aufwand (Effort):** Standard, niedrig, mittel oder hoch, für Claude Code, Codex und Ollama.
+- **Dateien anhängen** über die Büroklammer: Textdateien gehen mit ihrem Text mit, andere mit ihrem Pfad.
+- **Verlauf:** Frühere Chats bleiben auf dem Rechner, benannt nach der ersten Frage; öffnen oder löschen.
+- **Notizen:** Rechtsklick auf eine Notiz bietet Öffnen, Umbenennen, Duplizieren, Verschieben, Verweis kopieren, Text kopieren und Löschen.
 
 ## Assistenten (MCP)
 

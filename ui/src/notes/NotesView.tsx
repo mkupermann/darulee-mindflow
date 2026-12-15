@@ -361,6 +361,35 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
     onChanged()
     if (name === current) onOpen(to)
   }
+  /** What the menu of a note in the tree does. */
+  const noteAction = async (action: 'rename' | 'duplicate' | 'copyLink' | 'copyText' | 'delete', name: string) => {
+    try {
+      if (action === 'rename') {
+        openNote(name)
+        setRenaming(name)
+      } else if (action === 'duplicate') {
+        if (name === current) await flush()
+        const copy = freeName(`${name} ${t('notes.copySuffix')}`, notes.map((n) => n.name))
+        await vault.create(copy, (await vault.read(name)).content)
+        onChanged()
+        openNote(copy)
+        setRenaming(copy)
+      } else if (action === 'copyLink') {
+        await navigator.clipboard.writeText(`[[${name}]]`)
+      } else if (action === 'copyText') {
+        if (name === current) await flush()
+        await navigator.clipboard.writeText((await vault.read(name)).content)
+      } else {
+        if (!window.confirm(t('notes.deleteConfirm').replace('{name}', name))) return
+        if (name === current) draftRef.current.dirty = false
+        await vault.remove(name)
+        onChanged()
+        if (name === current) onOpen(null)
+      }
+    } catch (e) {
+      onError(e)
+    }
+  }
   /** Deletes a folder after saying what goes with it. */
   const removeFolder = async (folder: string) => {
     try {
@@ -463,6 +492,7 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
             onOpenNote={openNote}
             onOpenFile={(name) => setFile(name)}
             onNewNote={create}
+            onNoteAction={noteAction}
             onAskAi={
               onAskAi &&
               ((kind, path, question) => {

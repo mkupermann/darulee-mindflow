@@ -175,11 +175,39 @@ pub struct CommandLine {
     pub fallback_args: Option<Vec<String>>,
 }
 
-/// How an assistant is called for one question. None of them gets tools or
-/// may write files: Claude Code runs without tools and without the user's
-/// hooks and saved sessions, Codex in its read-only sandbox, OpenCode
-/// without approving anything.
-pub fn command_line(provider: &str, model: &str, system: &str) -> Result<CommandLine, String> {
+/// What the user allows and asks of an assistant for one question.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Options {
+    /// May read files of this machine and fetch from the web and the network.
+    pub access: bool,
+    /// How hard to think: empty for the usual, or `low`, `medium`, `high`.
+    pub effort: String,
+}
+
+/// The tools Claude Code gets with access: they read and fetch, none writes
+/// a file or runs a command.
+const CLAUDE_READ_TOOLS: &str = "Read,Glob,Grep,WebFetch,WebSearch";
+
+/// How an assistant is called for one question. None of them may write
+/// files or run commands; what an answer is to change, the app carries out.
+///
+/// - Claude Code runs without the user's hooks and saved sessions, and
+///   without tools unless access is allowed; then with tools that only read.
+/// - Codex runs in its read-only sandbox, which lets it read files either way.
+/// - OpenCode runs as its read-only agent `plan`. On its own it writes files
+///   and runs commands unasked, and no setting tried kept it from reading
+///   files and the web, so it does that either way.
+/// - Ollama models have no tools.
+pub fn command_line(
+    provider: &str,
+    model: &str,
+    system: &str,
+    options: &Options,
+) -> Result<CommandLine, String> {
+    let effort = options.effort.as_str();
+    if !["", "low", "medium", "high"].contains(&effort) {
+        return Err(format!("not an effort: {effort}"));
+    }
     let model = model.trim();
     if model.starts_with('-') || model.chars().any(char::is_control) {
         return Err(format!("not a model name: {model}"));
@@ -196,7 +224,11 @@ pub fn command_line(provider: &str, model: &str, system: &str) -> Result<Command
                 "--verbose",
                 "--include-partial-messages",
                 "--tools",
-                "",
+                if options.access {
+                    CLAUDE_READ_TOOLS
+                } else {
+                    ""
+                },
                 "--no-session-persistence",
                 "--setting-sources",
                 "",
@@ -206,6 +238,13 @@ pub fn command_line(provider: &str, model: &str, system: &str) -> Result<Command
             ]
             .map(s)
             .to_vec();
+            if options.access {
+                // Allowed up front: there is nobody to ask while it runs.
+                args.extend(["--allowedTools", CLAUDE_READ_TOOLS].map(s));
+            }
+            if !effort.is_empty() {
+                args.extend(["--effort", effort].map(s));
+            }
             if !model.is_empty() {
                 args.extend(["--model", model].map(s));
             }
@@ -222,6 +261,12 @@ pub fn command_line(provider: &str, model: &str, system: &str) -> Result<Command
             ]
             .map(s)
             .to_vec();
+            if !effort.is_empty() {
+                args.extend([
+                    "-c".to_string(),
+                    format!("model_reasoning_effort=\"{effort}\""),
+                ]);
+            }
             if !model.is_empty() {
                 args.extend(["-m", model].map(s));
             }
@@ -229,7 +274,9 @@ pub fn command_line(provider: &str, model: &str, system: &str) -> Result<Command
             (Kind::CodexJson, true)
         }
         "opencode" => {
-            args = ["run", "--format", "json", "--archived"].map(s).to_vec();
+            args = ["run", "--format", "json", "--archived", "--agent", "plan"]
+                .map(s)
+                .to_vec();
             if !model.is_empty() {
                 args.extend(["-m", model].map(s));
             }
@@ -239,10 +286,16 @@ pub fn command_line(provider: &str, model: &str, system: &str) -> Result<Command
             if model.is_empty() {
                 return Err("Ollama needs a model".to_string());
             }
+            // Without the thinking phase unless more effort is asked for: it
+            // takes minutes on a local model.
+            let think = format!(
+                "--think={}",
+                if effort.is_empty() { "false" } else { effort }
+            );
             args = [
                 "run",
                 model,
-                "--think=false",
+                think.as_str(),
                 "--hidethinking",
                 "--nowordwrap",
             ]
@@ -347,6 +400,12 @@ pub struct Provider {
     /// Whether questions stay on this machine (true only for Ollama, and
     /// there not for its cloud models).
     pub local: bool,
+    /// Reading files and the web: `switch` (as the user allows), `always`
+    /// (cannot be kept from it), `files` (reads files either way, no web),
+    /// `never` (has no tools).
+    pub access: String,
+    /// Whether an effort can be asked for.
+    pub effort: bool,
 }
 
 #[derive(Default)]
@@ -406,6 +465,14 @@ impl Jobs {
             name: name.to_string(),
             installed: find_binary(id, &[]).is_some(),
             local: *id == "ollama",
+            access: match *id {
+                "claude" => "switch",
+                "opencode" => "always",
+                "codex" => "files",
+                _ => "never",
+            }
+            .to_string(),
+            effort: *id != "opencode",
         })
         .collect();
         if self.mock.is_some() {
@@ -414,6 +481,8 @@ impl Jobs {
                 name: "Mock".into(),
                 installed: true,
                 local: true,
+                access: "switch".into(),
+                effort: true,
             });
         }
         out
@@ -469,14 +538,20 @@ impl Jobs {
         model: &str,
         system: &str,
         prompt: &str,
+        options: &Options,
     ) -> Result<String, String> {
         if provider == "mock" {
             let Some(file) = self.mock.clone() else {
                 return Err("unknown assistant: mock".to_string());
             };
-            return Ok(self.run_mock(file, system, prompt));
+            // What was allowed and asked for is written down with the question.
+            let system = format!(
+                "[access={} effort={}]\n{system}",
+                options.access, options.effort
+            );
+            return Ok(self.run_mock(file, &system, prompt));
         }
-        let mut line = command_line(provider, model, system)?;
+        let mut line = command_line(provider, model, system, options)?;
         let bin =
             find_binary(provider, &[]).ok_or_else(|| format!("{provider} is not installed"))?;
         line.program = bin.to_string_lossy().into_owned();
@@ -674,15 +749,43 @@ struct Params {
     model: String,
     system: String,
     prompt: String,
+    access: bool,
+    effort: String,
+    path: String,
+}
+
+/// Most of a text file that is put into a question.
+const MAX_ATTACHED_TEXT: u64 = 200_000;
+
+/// A file the user adds to a question: its name and size, and its text when
+/// it is text of a size that fits; otherwise the assistant can only be told
+/// where it lies.
+fn read_file(path: &str) -> Result<Value, String> {
+    let path = Path::new(path);
+    let meta = std::fs::metadata(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("{}: not a file", path.display()));
+    }
+    let text = (meta.len() <= MAX_ATTACHED_TEXT)
+        .then(|| std::fs::read(path).ok())
+        .flatten()
+        .and_then(|bytes| String::from_utf8(bytes).ok())
+        .filter(|t| !t.contains('\0'));
+    Ok(json!({
+        "name": path.file_name().map(|n| n.to_string_lossy().into_owned()),
+        "size": meta.len(),
+        "text": text,
+    }))
 }
 
 /// The calls of the interface:
 ///
 /// | Method | Answer |
 /// |---|---|
-/// | `ai_providers` | the assistants, each with `installed` and `local` |
+/// | `ai_providers` | the assistants, each with `installed`, `local`, `access` and `effort` |
 /// | `ai_models` `{ provider }` | model names; an empty one is the assistant's default |
-/// | `ai_start` `{ provider, model, system, prompt }` | `{ id }` |
+/// | `ai_start` `{ provider, model, system, prompt, access, effort }` | `{ id }` |
+/// | `ai_read_file` `{ path }` | `{ name, size, text }`; `text` is null for what is no text or too long |
 /// | `ai_poll` `{ id }` | `{ text, done, error, cancelled }`; a finished job is forgotten |
 /// | `ai_cancel` `{ id }` | stops the program |
 pub fn dispatch(jobs: &Jobs, method: &str, params: Value) -> Result<Value, String> {
@@ -695,8 +798,18 @@ pub fn dispatch(jobs: &Jobs, method: &str, params: Value) -> Result<Value, Strin
         "ai_providers" => Ok(json!(jobs.providers())),
         "ai_models" => Ok(json!(jobs.models(&p.provider))),
         "ai_start" => jobs
-            .start(&p.provider, &p.model, &p.system, &p.prompt)
+            .start(
+                &p.provider,
+                &p.model,
+                &p.system,
+                &p.prompt,
+                &Options {
+                    access: p.access,
+                    effort: p.effort.clone(),
+                },
+            )
             .map(|id| json!({ "id": id })),
+        "ai_read_file" => read_file(&p.path),
         "ai_poll" => jobs.poll(&p.id),
         "ai_cancel" => {
             jobs.cancel(&p.id);

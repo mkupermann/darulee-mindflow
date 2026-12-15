@@ -2318,6 +2318,17 @@ export default function App() {
     setAiRequest({ id: Date.now(), question: question ?? '', send: question !== null, target })
   }
 
+  /** Files to add to a question in the chat. */
+  const pickAiFiles = async (): Promise<string[]> => {
+    if (isTauri) {
+      const { open } = await import('@tauri-apps/plugin-dialog')
+      const picked = await open({ multiple: true, title: t('ai.attach') })
+      return Array.isArray(picked) ? picked : picked ? [picked] : []
+    }
+    const path = window.prompt(t('ai.attach.prompt'))
+    return path ? [path] : []
+  }
+
   /** What the chat would send along right now, for the line above its input. */
   const aiSummary: { kind: Gathered['kind']; title: string; count: number; unreadable?: boolean } = (() => {
     if (notesOpen) return notesShown ? { kind: notesShown.kind, title: notesShown.name, count: 0, unreadable: notesShown.kind === 'file' && notesShown.fileKind !== 'text' } : { kind: 'none', title: '', count: 0 }
@@ -3777,7 +3788,7 @@ export default function App() {
             </button>
           </div>
           <div className="side-body" role="tabpanel">
-            {sideTab === 'ai' && <AiPanel summary={aiSummary} gather={gatherAi} canChange={notesOpen ? !!vault.path : sheet.kind === 'mindmap' || !!vault.path} apply={applyAi} request={aiRequest} />}
+            {sideTab === 'ai' && <AiPanel summary={aiSummary} gather={gatherAi} canChange={notesOpen ? !!vault.path : sheet.kind === 'mindmap' || !!vault.path} apply={applyAi} request={aiRequest} places={{ notes: vault.path || null, document: doc.path ?? null }} pickFiles={pickAiFiles} />}
             {sideTab === 'format' && (
               <FormatPanel
                 doc={doc.document}

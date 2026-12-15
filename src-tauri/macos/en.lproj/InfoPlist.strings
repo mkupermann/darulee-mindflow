@@ -1,3 +1,9 @@
 /* Shown by macOS when the app first asks for the microphone or the camera. */
 "NSMicrophoneUsageDescription" = "To record audio and video that you attach to topics.";
 "NSCameraUsageDescription" = "To record videos that you attach to topics.";
+"NSLocalNetworkUsageDescription" = "So that an AI assistant you ask in the chat can reach addresses in your network.";
+"NSDocumentsFolderUsageDescription" = "For your notes folder and for files an AI assistant reads when you ask it.";
+"NSDesktopFolderUsageDescription" = "For files an AI assistant reads when you ask it.";
+"NSDownloadsFolderUsageDescription" = "For files an AI assistant reads when you ask it.";
+"NSNetworkVolumesUsageDescription" = "For files on network drives an AI assistant reads when you ask it.";
+"NSRemovableVolumesUsageDescription" = "For files on external drives an AI assistant reads when you ask it.";

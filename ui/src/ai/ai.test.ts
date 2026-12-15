@@ -175,3 +175,68 @@ describe('what the assistant wants changed', () => {
     expect(topicsToClip([], () => 'x')).toBeNull()
   })
 })
+
+import { chatTitle, withChat, withoutChat, parseChats, type StoredChat } from './history'
+
+describe('access, attached files and effort in what is sent', () => {
+  it('tells the assistant what it may read and where things lie', () => {
+    const open = systemPrompt('de', true, { access: 'full', notes: '/Users/x/Notizen', document: '/Users/x/Plan.mindmap' })
+    expect(open).toContain('read files on this machine')
+    expect(open).toContain('fetch pages from the web')
+    expect(open).toContain('/Users/x/Notizen')
+    expect(open).toContain('/Users/x/Plan.mindmap')
+    expect(open).toContain('cannot write files or run commands')
+    expect(open).not.toContain('You have no tools')
+    const files = systemPrompt('de', true, { access: 'files' })
+    expect(files).toContain('read files on this machine')
+    expect(files).not.toContain('fetch pages from the web')
+    const closed = systemPrompt('de', true, { access: 'none', notes: '/Users/x/Notizen' })
+    expect(closed).toContain('You have no tools')
+    // Without access the places are of no use and stay on the machine.
+    expect(closed).not.toContain('/Users/x/Notizen')
+    expect(systemPrompt('de', true)).toBe(systemPrompt('de', true, { access: 'none' }))
+  })
+
+  it('puts attached files in front of the question: text in full, others by their place', () => {
+    const p = buildPrompt({
+      context: null,
+      history: [],
+      question: 'Was steht drin?',
+      files: [
+        { path: '/a/Brief.txt', name: 'Brief.txt', text: 'Hallo' },
+        { path: '/a/Vertrag.pdf', name: 'Vertrag.pdf', text: null },
+      ],
+    })
+    expect(p).toBe('<attached_files>\nFile "Brief.txt" (/a/Brief.txt):\nHallo\n\nFile "Vertrag.pdf" at /a/Vertrag.pdf: content not included, read it from there if you can.\n</attached_files>\n\nUser: Was steht drin?')
+  })
+})
+
+describe('past chats', () => {
+  const chat = (id: string, updated: number, q = 'Frage'): StoredChat => ({ id, title: chatTitle(q), updated, messages: [{ role: 'user', raw: q }] })
+
+  it('names a chat after its first question', () => {
+    expect(chatTitle('  Was fehlt\nhier?  ')).toBe('Was fehlt hier?')
+    expect(chatTitle('x'.repeat(100))).toHaveLength(61)
+    expect(chatTitle('x'.repeat(100)).endsWith('…')).toBe(true)
+  })
+
+  it('keeps the newest first, replaces a chat that is saved again and drops the oldest beyond the limit', () => {
+    let list = withChat([], chat('a', 1))
+    list = withChat(list, chat('b', 2))
+    expect(list.map((c) => c.id)).toEqual(['b', 'a'])
+    list = withChat(list, { ...chat('a', 3), title: 'neu' })
+    expect(list.map((c) => [c.id, c.title])).toEqual([['a', 'neu'], ['b', 'Frage']])
+    for (let i = 0; i < 60; i++) list = withChat(list, chat(`n${i}`, 10 + i), 50)
+    expect(list).toHaveLength(50)
+    expect(list[0].id).toBe('n59')
+    expect(list.some((c) => c.id === 'b')).toBe(false)
+    expect(withoutChat(list, 'n59')[0].id).toBe('n58')
+  })
+
+  it('reads what was stored and survives nonsense', () => {
+    const stored = JSON.stringify([chat('a', 1), { id: 5 }, null, { id: 'c', title: 't', updated: 2, messages: 'x' }])
+    expect(parseChats(stored).map((c) => c.id)).toEqual(['a'])
+    expect(parseChats('{kaputt')).toEqual([])
+    expect(parseChats(null)).toEqual([])
+  })
+})

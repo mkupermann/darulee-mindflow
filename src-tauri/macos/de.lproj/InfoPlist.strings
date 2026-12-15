@@ -1,3 +1,9 @@
 /* Zeigt macOS, wenn die App zum ersten Mal Mikrofon oder Kamera anfragt. */
 "NSMicrophoneUsageDescription" = "Zum Aufnehmen von Ton und Videos, die an Themen angehängt werden.";
 "NSCameraUsageDescription" = "Zum Aufnehmen von Videos, die an Themen angehängt werden.";
+"NSLocalNetworkUsageDescription" = "Damit ein KI-Assistent, den du im Chat fragst, Adressen in deinem Netzwerk erreichen kann.";
+"NSDocumentsFolderUsageDescription" = "Für deinen Notizordner und für Dateien, die ein KI-Assistent auf deine Frage hin liest.";
+"NSDesktopFolderUsageDescription" = "Für Dateien, die ein KI-Assistent auf deine Frage hin liest.";
+"NSDownloadsFolderUsageDescription" = "Für Dateien, die ein KI-Assistent auf deine Frage hin liest.";
+"NSNetworkVolumesUsageDescription" = "Für Dateien auf Netzlaufwerken, die ein KI-Assistent auf deine Frage hin liest.";
+"NSRemovableVolumesUsageDescription" = "Für Dateien auf externen Laufwerken, die ein KI-Assistent auf deine Frage hin liest.";

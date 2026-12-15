@@ -1,6 +1,6 @@
 use std::time::{Duration, Instant};
 
-use mindmap_assist::{Decoder, Jobs, Kind, command_line, dispatch, find_binary};
+use mindmap_assist::{Decoder, Jobs, Kind, Options, command_line, dispatch, find_binary};
 use serde_json::{Value, json};
 
 fn feed(kind: Kind, chunks: &[&str]) -> (String, Option<String>) {
@@ -112,16 +112,18 @@ fn opencode_and_codex_events_give_text_and_errors() {
 }
 
 #[test]
-fn each_assistant_is_called_without_tools_and_reads_the_question_from_stdin() {
-    let args = |provider: &str, model: &str| {
-        let line = command_line(provider, model, "SYSTEM").unwrap();
+fn each_assistant_is_called_for_one_answer_and_reads_the_question_from_stdin() {
+    let plain = Options::default();
+    let args = |provider: &str, model: &str, o: &Options| {
+        let line = command_line(provider, model, "SYSTEM", o).unwrap();
         (line.program, line.args, line.kind, line.system_in_stdin)
     };
-    let (p, a, k, s) = args("claude", "sonnet");
+    let strs = |a: &[&str]| a.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+    let (p, a, k, s) = args("claude", "sonnet", &plain);
     assert_eq!((p.as_str(), k, s), ("claude", Kind::ClaudeStream, false));
     assert_eq!(
         a,
-        [
+        strs(&[
             "-p",
             "--output-format",
             "stream-json",
@@ -136,16 +138,20 @@ fn each_assistant_is_called_without_tools_and_reads_the_question_from_stdin() {
             "--system-prompt",
             "SYSTEM",
             "--model",
-            "sonnet"
-        ]
+            "sonnet",
+        ])
     );
-    assert!(!args("claude", "").1.contains(&"--model".to_string()));
+    assert!(
+        !args("claude", "", &plain)
+            .1
+            .contains(&"--model".to_string())
+    );
 
-    let (p, a, k, s) = args("codex", "");
+    let (p, a, k, s) = args("codex", "", &plain);
     assert_eq!((p.as_str(), k, s), ("codex", Kind::CodexJson, true));
     assert_eq!(
         a,
-        [
+        strs(&[
             "exec",
             "--json",
             "--skip-git-repo-check",
@@ -153,55 +159,217 @@ fn each_assistant_is_called_without_tools_and_reads_the_question_from_stdin() {
             "--sandbox",
             "read-only",
             "-"
-        ]
+        ])
     );
-    assert_eq!(args("codex", "gpt-x").1[6..], ["-m", "gpt-x", "-"]);
+    assert_eq!(
+        args("codex", "gpt-x", &plain).1[6..],
+        strs(&["-m", "gpt-x", "-"])
+    );
 
-    let (p, a, k, s) = args("opencode", "anthropic/claude-haiku-5-5");
+    // OpenCode would write files and run commands by itself; its read-only
+    // agent is the only thing found to keep it from that.
+    let (p, a, k, s) = args("opencode", "anthropic/claude-haiku-5-5", &plain);
     assert_eq!((p.as_str(), k, s), ("opencode", Kind::OpencodeJson, true));
     assert_eq!(
         a,
-        [
+        strs(&[
             "run",
             "--format",
             "json",
             "--archived",
+            "--agent",
+            "plan",
             "-m",
             "anthropic/claude-haiku-5-5"
-        ]
+        ])
     );
 
-    let (p, a, k, s) = args("ollama", "qwen3.6:27b");
+    let (p, a, k, s) = args("ollama", "qwen3.6:27b", &plain);
     assert_eq!((p.as_str(), k, s), ("ollama", Kind::Plain, true));
     // Without the thinking phase, which takes minutes on a local model; a
     // model that does not know the option is asked again without it.
     assert_eq!(
         a,
-        [
+        strs(&[
             "run",
             "qwen3.6:27b",
             "--think=false",
             "--hidethinking",
             "--nowordwrap"
-        ]
-    );
-    assert_eq!(
-        command_line("ollama", "qwen3.6:27b", "S")
-            .unwrap()
-            .fallback_args,
-        Some(vec![
-            "run".to_string(),
-            "qwen3.6:27b".to_string(),
-            "--nowordwrap".to_string()
         ])
     );
-    assert_eq!(command_line("claude", "", "S").unwrap().fallback_args, None);
+    assert_eq!(
+        command_line("ollama", "qwen3.6:27b", "S", &plain)
+            .unwrap()
+            .fallback_args,
+        Some(strs(&["run", "qwen3.6:27b", "--nowordwrap"]))
+    );
+    assert_eq!(
+        command_line("claude", "", "S", &plain)
+            .unwrap()
+            .fallback_args,
+        None
+    );
     // Ollama cannot run without a model; nothing else is known.
-    assert!(command_line("ollama", "", "S").is_err());
-    assert!(command_line("unbekannt", "", "S").is_err());
+    assert!(command_line("ollama", "", "S", &plain).is_err());
+    assert!(command_line("unbekannt", "", "S", &plain).is_err());
     // A model name cannot smuggle in an option.
-    assert!(command_line("claude", "--dangerously-skip-permissions", "S").is_err());
-    assert!(command_line("ollama", "-x", "S").is_err());
+    assert!(command_line("claude", "--dangerously-skip-permissions", "S", &plain).is_err());
+    assert!(command_line("ollama", "-x", "S", &plain).is_err());
+}
+
+#[test]
+fn access_to_files_and_the_web_is_reading_only_and_effort_is_passed_on() {
+    let open = Options {
+        access: true,
+        effort: "high".into(),
+    };
+    let args = |provider: &str, model: &str, o: &Options| {
+        command_line(provider, model, "S", o).unwrap().args
+    };
+    let has =
+        |a: &[String], pair: [&str; 2]| a.windows(2).any(|w| w[0] == pair[0] && w[1] == pair[1]);
+
+    // Claude Code: tools that read and fetch, none that write or run.
+    let a = args("claude", "", &open);
+    let tools = "Read,Glob,Grep,WebFetch,WebSearch";
+    assert!(
+        has(&a, ["--tools", tools]) && has(&a, ["--allowedTools", tools]),
+        "{a:?}"
+    );
+    assert!(has(&a, ["--effort", "high"]), "{a:?}");
+    for forbidden in [
+        "Write",
+        "Edit",
+        "Bash",
+        "bypassPermissions",
+        "--dangerously-skip-permissions",
+    ] {
+        assert!(
+            !a.iter().any(|x| x.contains(forbidden)),
+            "{forbidden} in {a:?}"
+        );
+    }
+    let closed = args("claude", "", &Options::default());
+    assert!(
+        has(&closed, ["--tools", ""])
+            && !closed.contains(&"--allowedTools".to_string())
+            && !closed.contains(&"--effort".to_string())
+    );
+
+    // Codex stays in its read-only sandbox; effort is a setting of its own.
+    let a = args("codex", "", &open);
+    assert!(
+        has(&a, ["--sandbox", "read-only"]) && has(&a, ["-c", "model_reasoning_effort=\"high\""]),
+        "{a:?}"
+    );
+    assert_eq!(a.last().map(String::as_str), Some("-"));
+
+    // OpenCode: the same read-only agent either way, never the automatic approval.
+    let a = args("opencode", "", &open);
+    assert!(
+        has(&a, ["--agent", "plan"]) && !a.contains(&"--auto".to_string()),
+        "{a:?}"
+    );
+
+    // Ollama: effort is how hard the model thinks; it has no tools to give access to.
+    let a = args("ollama", "m", &open);
+    assert!(
+        a.contains(&"--think=high".to_string()) && !a.contains(&"--think=false".to_string()),
+        "{a:?}"
+    );
+
+    // Effort is one of three words, nothing else gets through.
+    assert!(
+        command_line(
+            "claude",
+            "",
+            "S",
+            &Options {
+                access: false,
+                effort: "max; rm -rf".into()
+            }
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn providers_say_what_they_can_and_text_files_can_be_read_for_the_chat() {
+    let jobs = Jobs::with_mock(None);
+    let listed = dispatch(&jobs, "ai_providers", Value::Null).unwrap();
+    let by = |id: &str| {
+        listed
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|p| p["id"] == id)
+            .unwrap()
+            .clone()
+    };
+    assert_eq!(
+        (
+            by("claude")["access"].as_str(),
+            by("claude")["effort"].as_bool()
+        ),
+        (Some("switch"), Some(true))
+    );
+    assert_eq!(
+        (
+            by("opencode")["access"].as_str(),
+            by("opencode")["effort"].as_bool()
+        ),
+        (Some("always"), Some(false))
+    );
+    assert_eq!(
+        (
+            by("codex")["access"].as_str(),
+            by("codex")["effort"].as_bool()
+        ),
+        (Some("files"), Some(true))
+    );
+    assert_eq!(
+        (
+            by("ollama")["access"].as_str(),
+            by("ollama")["effort"].as_bool()
+        ),
+        (Some("never"), Some(true))
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let text = dir.path().join("Brief.txt");
+    std::fs::write(&text, "Grüße").unwrap();
+    let got = dispatch(&jobs, "ai_read_file", json!({ "path": text })).unwrap();
+    assert_eq!(
+        (
+            got["name"].as_str(),
+            got["text"].as_str(),
+            got["size"].as_u64()
+        ),
+        (Some("Brief.txt"), Some("Grüße"), Some(7))
+    );
+    // What is no text, or too long, is named but not read.
+    let binary = dir.path().join("Bild.png");
+    std::fs::write(&binary, [0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 0xff]).unwrap();
+    assert_eq!(
+        dispatch(&jobs, "ai_read_file", json!({ "path": binary })).unwrap()["text"],
+        Value::Null
+    );
+    let long = dir.path().join("Lang.txt");
+    std::fs::write(&long, "x".repeat(300_000)).unwrap();
+    assert_eq!(
+        dispatch(&jobs, "ai_read_file", json!({ "path": long })).unwrap()["text"],
+        Value::Null
+    );
+    assert!(
+        dispatch(
+            &jobs,
+            "ai_read_file",
+            json!({ "path": dir.path().join("fehlt.txt") })
+        )
+        .is_err()
+    );
+    assert!(dispatch(&jobs, "ai_read_file", json!({ "path": dir.path() })).is_err());
 }
 
 #[test]
@@ -270,7 +438,7 @@ fn a_question_runs_as_a_job_that_is_polled() {
     // What was sent can be looked at.
     assert_eq!(
         std::fs::read_to_string(dir.path().join("reply.txt.prompt")).unwrap(),
-        "SYS\n\nFrage?"
+        "[access=false effort=]\nSYS\n\nFrage?"
     );
     // A finished job is forgotten once its end was reported.
     assert!(dispatch(&jobs, "ai_poll", json!({ "id": id })).is_err());

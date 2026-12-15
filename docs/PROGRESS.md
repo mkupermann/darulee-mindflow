@@ -218,6 +218,12 @@
 - Bekannt: OpenCode streamt nicht, die Antwort kommt am Stück. Das Standardmodell von OpenCode war auf diesem Rechner abgekündigt; dann zeigt die Leiste dessen Fehlermeldung und man wählt ein Modell. Wird die App mitten in einer Antwort beendet, läuft das gestartete Programm zu Ende. Fragen an Claude Code laufen ohne gespeicherte Sitzung.
 - Offen: kein README-Bild der Leiste; Tutorial und Hilfe nennen sie noch nicht; die KI kann keine Themen löschen oder verschieben und keine Aufgabenfelder setzen; auf Diagrammblättern legt sie nichts an.
 
+## KI: Zugriff, Aufwand, Anhänge, Verlauf; Rechtsklick auf Notizen (2026-12-15, Vorgabe des Auftraggebers)
+- Fertig: Schalter „Dateien und Internet lesen“ (Standard an), Aufwand, Dateien anhängen, Verlauf früherer Chats, Menü an Notizen im Baum. OpenCode läuft jetzt als Nur-Lese-Agent; vorher konnte es schreiben und Befehle ausführen.
+- Geprüft: 9 Tests im Kern, 17 Unit-Tests in `ui/src/ai`, 45 Browser-Prüfungen im KI-Szenario. Von Hand über den Kern: Claude Code mit Zugriff liest Datei und Webseite und schreibt nicht, ohne Zugriff nichts davon; OpenCode liest beides und schreibt nicht.
+- Nicht geprüft: Codex. Das echte App-Fenster, darunter der Dateidialog für Anhänge und die Abfragen von macOS für Ordner und Netzwerk. Zugriff auf Adressen im lokalen Netzwerk (nur eine öffentliche Seite abgerufen). Aufwand „mittel“ und „hoch“ bei Claude Code, alle Stufen bei Ollama.
+- Offen: Anhänge per Ziehen in den Chat; eigene Namen für Chats; Dateien im Notizbaum umbenennen oder löschen.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

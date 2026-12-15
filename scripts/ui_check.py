@@ -1738,8 +1738,14 @@ def ai_scenario(page, errors):
         page.wait_for_function(f"document.querySelectorAll('.ai-msg.assistant').length > {before} && !document.querySelector('.ai-typing')")
         return page.locator(".ai-msg.assistant").last
 
+    # Dialogs: a path asked for gets the one set here, questions are confirmed.
+    asked = {"path": ""}
+    page.on("dialog", lambda d: d.accept(asked["path"]) if d.type == "prompt" else d.accept())
+    page.context.grant_permissions(["clipboard-read", "clipboard-write"])
+
     folder = Path(tempfile.mkdtemp(prefix="mindmap-ai-"))
     (folder / "Plan.md").write_text("# Plan\n\nErster Absatz.\n", encoding="utf-8")
+    (folder / "Bild.bin").write_bytes(bytes([0x89, 0x50, 0, 1, 2, 0xFF]))
     (folder / "Brief.txt").write_text("Sehr geehrte Frau Ümit", encoding="utf-8")
     page.add_init_script(f"localStorage.getItem('vault.path') || localStorage.setItem('vault.path', {json.dumps(str(folder))})")
     page.goto(URL)
@@ -1765,6 +1771,7 @@ def ai_scenario(page, errors):
     last = ask("Was fehlt hier?")
     sent = sent_file.read_text(encoding="utf-8")
     check("- [t1] Budget" in sent and "User: Was fehlt hier?" in sent and "```mindflow" in sent, "the selected branch, the question and how to propose changes are sent")
+    check(sent.startswith("[access=true effort=]") and "read files on this machine and fetch pages from the web" in sent and str(folder) in sent and "cannot write files or run commands" in sent, "unless switched off, the assistant may read files and the web and is told where the notes lie")
     check("Ich schlage drei Themen vor." in last.inner_text() and "mindflow" not in last.inner_text() and "add_topics" not in last.inner_text(), "the answer is shown without the block of changes")
     check(last.locator(".ai-proposal").inner_text().startswith("3 Themen unter „Budget“ anlegen"), f"the change is described in words: {last.locator('.ai-proposal').inner_text()!r}")
     check("Angebot einholen" not in texts(), "in Ask mode nothing changes before the user approves")
@@ -1792,6 +1799,26 @@ def ai_scenario(page, errors):
     sent = sent_file.read_text(encoding="utf-8")
     check("<context>" not in sent and "[t1]" not in sent and "User: Nur diese Frage" in sent, "without the tick the map is not sent")
     page.locator(".ai-context input").check()
+
+    # Access can be switched off; effort and attached files go along.
+    page.get_by_label("Dateien und Internet lesen").uncheck()
+    check("sieht nur, was mitgeschickt wird" in page.locator(".ai-accesshint").inner_text(), "the panel says what switching access off means")
+    page.get_by_label("Aufwand (Effort)").select_option("high")
+    asked["path"] = str(folder / "Brief.txt")
+    page.get_by_role("button", name="Datei anhängen").click()
+    page.wait_for_selector(".ai-files li")
+    asked["path"] = str(folder / "Bild.bin")
+    page.get_by_role("button", name="Datei anhängen").click()
+    page.wait_for_function("document.querySelectorAll('.ai-files li').length === 2")
+    check(page.locator(".ai-files li").all_inner_texts() == ["Brief.txt\n×", "Bild.bin · nur Pfad\n×"] or [t.replace("\n", "") for t in page.locator(".ai-files li").all_inner_texts()] == ["Brief.txt×", "Bild.bin · nur Pfad×"], f"attached files are listed, what is no text only by its place: {page.locator('.ai-files li').all_inner_texts()}")
+    answer("Gelesen.")
+    last_user = ask("Was steht im Brief?")
+    sent = sent_file.read_text(encoding="utf-8")
+    check(sent.startswith("[access=false effort=high]") and "You have no tools" in sent and str(folder) + "." not in sent, "without access the assistant gets no tools and is not told where things lie; the effort is passed on")
+    check('File "Brief.txt" (' in sent and "Sehr geehrte Frau Ümit" in sent and 'File "Bild.bin" at ' in sent, "an attached text file goes along with its text, another one with its place")
+    check(page.locator(".ai-files li").count() == 0 and "Brief.txt" in page.locator(".ai-msg.user").last.inner_text(), "the attachments are named under the question and cleared for the next one")
+    page.get_by_label("Dateien und Internet lesen").check()
+    page.get_by_label("Aufwand (Effort)").select_option("")
 
     # Auto: the change is made at once.
     page.locator(".ai-panel .segmented button", has_text="Auto").click()
@@ -1849,6 +1876,32 @@ def ai_scenario(page, errors):
     check(True, "the new note's folder appears in the tree")
     page.screenshot(path=str(OUT / "ai-03-note.png"))
 
+    # Right-click on a note: duplicate, rename, copy its link, delete.
+    def note_row(name):
+        return page.locator(".notes-tree [role=treeitem]").filter(has=page.locator(".tree-name", has_text=re.compile(f"^{re.escape(name)}$")))
+
+    note_row("Neu").click(button="right")
+    check([i for i in ["Öffnen", "Umbenennen", "Duplizieren", "Verschieben nach", "Verweis kopieren", "Text kopieren", "Frag die KI", "Löschen"] if page.get_by_role("menuitem", name=i).count() == 0] == [], "the menu of a note offers open, rename, duplicate, move, copy and delete")
+    page.get_by_role("menuitem", name="Duplizieren").click()
+    page.wait_for_function("[...document.querySelectorAll('.notes-tree .tree-name')].some(e => e.textContent === 'Neu Kopie')")
+    check((folder / "Ideen" / "Neu Kopie.md").read_text(encoding="utf-8") == "# Neu", "duplicating makes a copy with the same text beside the note")
+    page.keyboard.press("Escape")
+    note_row("Neu Kopie").click(button="right")
+    page.get_by_role("menuitem", name="Umbenennen").click()
+    page.wait_for_selector(".note-pane header input")
+    page.locator(".note-pane header input").fill("Ideen/Alt")
+    page.locator(".note-pane header input").press("Enter")
+    page.wait_for_function("[...document.querySelectorAll('.notes-tree .tree-name')].some(e => e.textContent === 'Alt')")
+    check((folder / "Ideen" / "Alt.md").exists() and not (folder / "Ideen" / "Neu Kopie.md").exists(), "renaming from the menu renames the file")
+    note_row("Alt").click(button="right")
+    page.get_by_role("menuitem", name="Verweis kopieren").click()
+    page.wait_for_timeout(150)
+    check(page.evaluate("navigator.clipboard.readText()") == "[[Ideen/Alt]]", "the link of a note can be copied")
+    note_row("Alt").click(button="right")
+    page.get_by_role("menuitem", name="Löschen").click()
+    page.wait_for_function("![...document.querySelectorAll('.notes-tree .tree-name')].some(e => e.textContent === 'Alt')")
+    check(not (folder / "Ideen" / "Alt.md").exists() and (folder / "Ideen" / "Neu.md").exists(), "deleting from the menu asks and removes only that note")
+
     # A text file goes along with its text; from the tree the question is about the file clicked.
     answer("Ein Brief.")
     before = page.locator(".ai-msg.assistant").count()
@@ -1866,6 +1919,23 @@ def ai_scenario(page, errors):
     check(page.locator(".ai-msg.user").count() >= 8, "the chat keeps its messages when the view changes")
     page.get_by_role("button", name="Neuer Chat").click()
     check(page.locator(".ai-msg").count() == 0, "“Neuer Chat” clears it")
+
+    # Earlier chats are kept and can be opened again or deleted.
+    answer("Zweiter Chat.")
+    ask("Eine andere Frage")
+    page.get_by_role("button", name="Verlauf").click()
+    titles = page.locator(".ai-history .ai-chat-title").all_inner_texts()
+    check(titles == ["Eine andere Frage", "Was fehlt hier?"], f"the history lists the chats by their first question, newest first: {titles}")
+    page.locator(".ai-history .ai-chat", has_text="Was fehlt hier?").click()
+    check(page.locator(".ai-msg.user").first.inner_text().startswith("Was fehlt hier?") and page.locator(".ai-msg.user").count() >= 8, "an earlier chat opens with its messages")
+    page.reload()
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("tab", name="KI", exact=True).click()
+    page.get_by_role("button", name="Verlauf").click()
+    check(page.locator(".ai-history .ai-chat-title").count() == 2, "the chats are still there after a restart")
+    page.screenshot(path=str(OUT / "ai-04-history.png"))
+    page.get_by_label("Chat löschen: Eine andere Frage").click()
+    check(page.locator(".ai-history .ai-chat-title").all_inner_texts() == ["Was fehlt hier?"], "a chat is deleted after a question")
 
 
 def learn_scenario(page, errors):

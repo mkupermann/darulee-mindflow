@@ -185,6 +185,9 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | KI-Chat: Ob die Frage den Rechner verlässt und was mitgeschickt wird, muss vor dem Senden sichtbar sein | 1 Sichtbarkeit des Systemstatus | 3 | umgesetzt: Zeile „Kontext: …“ mit Haken und „Bleibt auf diesem Rechner“ bzw. „Geht an den Dienst hinter …“ |
 | KI-Chat: OpenCode liefert die Antwort am Stück, bis dahin steht nur „Die KI antwortet …“ | 1 Sichtbarkeit des Systemstatus | 1 | offen |
 | KI-Chat: Hilfe und Tutorials nennen die Leiste nicht | 10 Hilfe | 1 | offen |
+| KI-Chat: Was der Assistent lesen darf, war nicht einstellbar und für OpenCode falsch beschrieben | 1 Sichtbarkeit des Systemstatus, 5 Fehlervermeidung | 4 | behoben: Schalter mit Erklärung je Assistent, OpenCode nur lesend |
+| KI-Chat: kein Weg, Dateien anzuhängen, den Aufwand zu wählen oder frühere Chats zu sehen | 7 Flexibilität | 2 | behoben: Büroklammer, Auswahl „Aufwand“, „Verlauf“ |
+| Notizen im Baum hatten im Rechtsklick nur „Verschieben nach“ | 7 Flexibilität, 4 Konsistenz | 2 | behoben: Öffnen, Umbenennen, Duplizieren, Kopieren, Löschen |
 
 ## Offen vor einer Veröffentlichung
 

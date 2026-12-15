@@ -23,6 +23,8 @@ interface Props {
   onOpenNote: (name: string) => void
   onOpenFile: (name: string) => void
   onNewNote: (folder: string, template: NoteTemplate) => void
+  /** What the menu of a note offers beside moving it. */
+  onNoteAction?: (action: 'rename' | 'duplicate' | 'copyLink' | 'copyText' | 'delete', path: string) => void
   /** Ask the AI about a note or file; null lets the user type the question. */
   onAskAi?: (kind: 'note' | 'file', path: string, question: string | null) => void
   edit: FolderEdit | null
@@ -36,7 +38,7 @@ interface Props {
 
 const INDENT = 14
 
-export function NoteTree({ tree, folders, closed, onToggle, active, onOpenNote, onOpenFile, onNewNote, onAskAi, edit, onEdit, onNamed, onMove, onDeleteFolder, empty }: Props) {
+export function NoteTree({ tree, folders, closed, onToggle, active, onOpenNote, onOpenFile, onNewNote, onNoteAction, onAskAi, edit, onEdit, onNamed, onMove, onDeleteFolder, empty }: Props) {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
   const [drag, setDrag] = useState<{ kind: 'note' | 'folder'; path: string } | null>(null)
   // The folder a drop would go to; '' is the note folder itself.
@@ -63,7 +65,21 @@ export function NoteTree({ tree, folders, closed, onToggle, active, onOpenNote, 
           { label: t('notes.delete'), run: () => onDeleteFolder(row.path) },
         ]
       : row.kind === 'note'
-        ? [moveItems('note', row.path), ...(onAskAi ? [askItems((q) => onAskAi('note', row.path, q), false)] : [])]
+        ? [
+            { label: t('notes.openNote'), run: () => onOpenNote(row.path) },
+            ...(onNoteAction
+              ? [
+                  { label: t('notes.rename'), shortcut: 'F2', run: () => onNoteAction('rename', row.path) },
+                  { label: t('notes.duplicate'), run: () => onNoteAction('duplicate', row.path) },
+                  moveItems('note', row.path),
+                  { label: '', separator: true, run: () => {} },
+                  { label: t('notes.copyLink'), run: () => onNoteAction('copyLink', row.path) },
+                  { label: t('notes.copyText'), run: () => onNoteAction('copyText', row.path) },
+                ]
+              : [moveItems('note', row.path)]),
+            ...(onAskAi ? [askItems((q) => onAskAi('note', row.path, q), false)] : []),
+            ...(onNoteAction ? [{ label: '', separator: true, run: () => {} }, { label: t('notes.delete'), icon: 'trash' as const, run: () => onNoteAction('delete', row.path) }] : []),
+          ]
         : onAskAi
           ? [askItems((q) => onAskAi('file', row.path, q), false)]
           : []
@@ -191,6 +207,9 @@ export function NoteTree({ tree, folders, closed, onToggle, active, onOpenNote, 
           title={row.path}
           onClick={() => (isNote ? onOpenNote(row.path) : onOpenFile(row.path))}
           onContextMenu={(e) => (e.preventDefault(), openMenu(row, e.clientX, e.clientY))}
+          onKeyDown={(e) => {
+            if (e.key === 'F2' && isNote) onNoteAction?.('rename', row.path)
+          }}
           {...(isNote ? dragProps('note', row.path) : {})}
         >
           <span className="tree-name">{row.name}</span>
