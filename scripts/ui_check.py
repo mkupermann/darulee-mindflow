@@ -1520,7 +1520,7 @@ def files_scenario(page, errors):
     (media / ".versteckt.txt").write_text("nein")
 
     # The folder is the one used last time.
-    page.add_init_script(f"localStorage.setItem('vault.path', {json.dumps(str(folder))})")
+    page.add_init_script(f"localStorage.getItem('vault.path') || localStorage.setItem('vault.path', {json.dumps(str(folder))})")
     page.goto(URL)
     page.wait_for_selector("[data-node]")
     page.get_by_role("button", name="Notizen (").click()
@@ -1639,6 +1639,31 @@ def files_scenario(page, errors):
     page.wait_for_timeout(1500)
     check(not (folder / "Kunden").exists() and (media / "Text.txt").exists() and page.locator(".note-pane.note-none").count() == 1, "the folder is gone with all in it, the rest is untouched, and its open note is closed")
     page.screenshot(path=str(OUT / "files-02-tree.png"))
+
+    # The note folder itself can be changed from the list, and the choice lasts.
+    other = Path(tempfile.mkdtemp(prefix="mindmap-other-"))
+    (other / "Woanders.md").write_text("x")
+    page.once("dialog", lambda d: d.accept(str(other)))
+    page.get_by_role("button", name="Ordner wechseln").click()
+    page.wait_for_function("document.querySelector('.notes-tree .tree-row[title=\"Woanders\"]')")
+    check(tree_rows() == ["Woanders"] and str(other) in page.locator(".notes-list footer").get_attribute("title"), f"the note folder is changed from the list: {tree_rows()}")
+    page.reload()
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-tree .tree-row")
+    check(tree_rows() == ["Woanders"], f"the chosen folder is still the note folder after a restart: {tree_rows()}")
+    # Also beside an open project: its folder is the note folder only until another one is chosen.
+    project = Path(tempfile.mkdtemp(prefix="mindmap-project-"))
+    (project / "Im Projekt.md").write_text("x")
+    page.evaluate("p => fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_open', params: { path: p } }) }).then(r => r.json())", str(project))
+    page.evaluate("p => localStorage.setItem('project.path', p)", str(project))
+    page.reload()
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-tree .tree-row")
+    check(tree_rows() == ["Woanders"], f"with a project open the chosen note folder is kept at the next start: {tree_rows()}")
+    page.evaluate("fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_close', params: null }) }).then(r => r.json())")
+    page.evaluate("localStorage.removeItem('project.path')")
 
 
 def learn_scenario(page, errors):

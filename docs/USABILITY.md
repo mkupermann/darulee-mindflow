@@ -179,6 +179,7 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | Die Dateivorschau hat keinen Reiter; der Reiter der zuletzt gezeigten Notiz bleibt hervorgehoben | 1 Sichtbarkeit des Zustands | 1 | offen; „Vorschau schließen“ führt zurück |
 | Ein kleines Video erscheint in Originalgröße mitten in der Fläche | 8 Ästhetik | 1 | offen |
 | Der Baum lässt sich mit Tab und Enter bedienen, nicht mit den Pfeiltasten | 7 Flexibilität | 1 | offen |
+| Der Notizordner ließ sich nach der ersten Wahl nur über ⌘K wechseln; neben einem Projekt hielt die Wahl nicht über den Neustart | 3 Kontrolle, 6 Erkennen statt Erinnern | 3 | behoben: „Ordner wechseln …“ am Fuß der Liste, die Wahl bleibt |
 
 ## Offen vor einer Veröffentlichung
 

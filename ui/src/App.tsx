@@ -471,7 +471,12 @@ export default function App() {
         if (lastProject) {
           projects
             .open(lastProject)
-            .then((st) => (setProject(st.project), vaultApi.list().then(setVault)))
+            .then((st) => {
+              setProject(st.project)
+              // A note folder chosen after the project was opened stays the note folder.
+              const own = lastVault && lastVault !== st.project?.path ? vaultApi.open(lastVault).catch(() => (localStorage.removeItem(VAULT_KEY), vaultApi.list())) : vaultApi.list()
+              return own.then(setVault)
+            })
             .catch(() => localStorage.removeItem(PROJECT_KEY))
         } else if (lastVault) vaultApi.open(lastVault).then(setVault).catch(() => localStorage.removeItem(VAULT_KEY))
       })
@@ -1766,7 +1771,13 @@ export default function App() {
     }
     if (!path) return false
     try {
-      setVault(await vaultApi.open(path))
+      const opened = await vaultApi.open(path)
+      // Another folder: the note shown belonged to the old one.
+      if (opened.path !== vault.path) {
+        setCurrentNote(null)
+        setNoteAnchor(null)
+      }
+      setVault(opened)
       localStorage.setItem(VAULT_KEY, path)
       return true
     } catch (error) {
@@ -3144,6 +3155,7 @@ export default function App() {
           notes={vault.notes}
           folders={vault.folders}
           files={vault.files}
+          onChangeFolder={() => chooseVault()}
           onRenameFolder={async (name, to) => {
             const ok = !!(await apply(() => api.call<DocState>('vault_folder_rename', { name, to })))
             if (ok) {

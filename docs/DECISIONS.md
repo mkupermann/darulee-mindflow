@@ -616,3 +616,9 @@ Anlass: Meldung des Auftraggebers, das Öffnen einer Notiz oder Datei dauere 30 
 - **Nicht durchsucht** werden `node_modules` und Ordner mit einer Datei `CACHEDIR.TAG` (so kennzeichnet cargo sein `target`, andere Werkzeuge ihre Zwischenablagen). Dort liegen keine Notizen des Nutzers, aber sehr viele Dateien. Ein fester Name wie `target` allein wäre zu grob gewesen.
 - **Ergebnis auf demselben Ordner:** Auflistung 0,02 s, Notiz öffnen 0,09 s. Auf `~/Documents` mit 1.383 Notizen (17 MB): 0,14 s je Notiz, beim allerersten Mal 2 s. Die Rückverweise lesen weiter jede Notiz; ein Verzeichnis der Verweise wäre der nächste Schritt, wenn das bei sehr großen Ordnern stört.
 
+## 2026-12-15 – Notizordner wechseln
+Anlass: Meldung des Auftraggebers, nach der ersten Wahl lasse sich der Hauptordner der Notizen nicht mehr wechseln.
+- **Befund:** Der Wechsel ging nur über ⌘K („Notizordner wählen …“); die Schaltfläche dafür gab es nur, solange noch kein Ordner gewählt war. Und mit offenem Projekt setzte der Start immer den Projektordner als Notizordner ein, eine andere Wahl hielt also nur bis zum Beenden.
+- **Schaltfläche „Ordner wechseln …“** am Fuß der Notizliste neben dem Pfad. Die offene Notiz wird vorher gesichert und danach geschlossen, weil sie zum alten Ordner gehört.
+- **Die eigene Wahl gilt.** Ein Projekt bringt seinen Ordner als Notizordner mit, wenn es geöffnet wird. Wählt der Nutzer danach einen anderen Notizordner, bleibt es dabei, auch nach einem Neustart; das Projekt mit seinen Maps bleibt offen. Erst das erneute Öffnen eines Projekts setzt den Notizordner wieder auf dessen Ordner.
+

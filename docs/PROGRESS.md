@@ -277,6 +277,10 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Gemessen mit dem Entwicklungsserver im optimierten Build; **nicht gemessen in der installierten App**.
 - Offen: Die Rückverweise lesen bei jedem Öffnen alle Notizen. Der Baum zeichnet alle Zeilen, auch bei sehr vielen Ordnern.
 
+## Notizordner wechseln (2026-12-15, Fehlermeldung des Auftraggebers)
+- Behoben: Der Notizordner ließ sich nach der ersten Wahl nur über ⌘K wechseln, und neben einem offenen Projekt hielt die Wahl nicht über den Neustart. Jetzt „Ordner wechseln …“ am Fuß der Notizliste; Begründung in `DECISIONS.md`.
+- Ende-zu-Ende +3 (221), im Browser gegen den echten Kern; die Ordnerwahl dort über `prompt`, **der Auswahldialog der App ist nicht geprüft**.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

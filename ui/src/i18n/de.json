@@ -1105,5 +1105,7 @@
   "notes.file.close": "Vorschau schließen",
   "notes.file.loading": "Wird geladen …",
   "notes.file.failed": "Die Datei lässt sich hier nicht anzeigen.",
-  "notes.file.tooLarge": "Die Textdatei ist größer als 2 MB und wird hier nicht angezeigt."
+  "notes.file.tooLarge": "Die Textdatei ist größer als 2 MB und wird hier nicht angezeigt.",
+  "notes.changeFolder": "Ordner wechseln …",
+  "notes.changeFolderHint": "Einen anderen Ordner als Notizordner wählen"
 }

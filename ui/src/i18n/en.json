@@ -1105,5 +1105,7 @@
   "notes.file.close": "Close preview",
   "notes.file.loading": "Loading …",
   "notes.file.failed": "This file cannot be shown here.",
-  "notes.file.tooLarge": "The text file is larger than 2 MB and is not shown here."
+  "notes.file.tooLarge": "The text file is larger than 2 MB and is not shown here.",
+  "notes.changeFolder": "Change folder …",
+  "notes.changeFolderHint": "Choose another folder as the notes folder"
 }

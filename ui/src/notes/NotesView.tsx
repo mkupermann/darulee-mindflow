@@ -21,6 +21,8 @@ interface Props {
   folders?: string[]
   /** Files of the folder that are no notes but can be shown. */
   files?: FileInfo[]
+  /** Lets the user pick another note folder. */
+  onChangeFolder: () => void
   /** Renames or moves a folder; links in the open document follow. */
   onRenameFolder: (name: string, to: string) => Promise<boolean>
   /** The note shown; null shows the hint to pick or create one. */
@@ -46,7 +48,7 @@ interface Props {
 type Suggestion = { key: string; label: string; sub: string; kind: 'note' | 'topic' | 'sheet'; note?: string; url?: string }
 
 /** The note folder: list on the left, Markdown editor and preview, links back to the note. */
-export function NotesView({ path, notes, folders, files, onRenameFolder, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection }: Props) {
+export function NotesView({ path, notes, folders, files, onChangeFolder, onRenameFolder, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection }: Props) {
   const [filter, setFilter] = useState('')
   const [foundHits, setHits] = useState<NoteHit[] | null>(null)
   // The list as folders with their notes, or flat; which folders are closed. Both are remembered.
@@ -430,7 +432,10 @@ export function NotesView({ path, notes, folders, files, onRenameFolder, current
         </ul>
         )}
         <footer className="muted small" title={path}>
-          {path}
+          <span className="notes-path">{path}</span>
+          <button className="mini" onClick={() => flush().then(onChangeFolder)} title={t('notes.changeFolderHint')}>
+            {t('notes.changeFolder')}
+          </button>
         </footer>
       </aside>
       <Splitter

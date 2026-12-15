@@ -2516,13 +2516,23 @@ summary:focus-visible,
   padding: 8px;
 }
 .notes-list footer {
-  overflow: hidden;
-  padding: 6px 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px 6px 10px;
   border-top: 1px solid var(--border);
+}
+.notes-list footer .notes-path {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
   direction: rtl;
   text-align: left;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.notes-list footer button {
+  flex: none;
 }
 .note-pane {
   display: flex;
