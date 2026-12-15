@@ -246,6 +246,14 @@ def main() -> int:
         note_tasks_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[format] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[format] {e}"))
+        format_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1727,6 +1735,110 @@ def files_scenario(page, errors):
     check(tree_rows() == ["Woanders"], f"with a project open the chosen note folder is kept at the next start: {tree_rows()}")
     page.evaluate("fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_close', params: null }) }).then(r => r.json())")
     page.evaluate("localStorage.removeItem('project.path')")
+
+
+def format_scenario(page, errors):
+    """The format bar of a note: it formats what is marked while writing on the right, and the preview shows it."""
+    import tempfile
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[format] {what}")
+
+    folder = Path(tempfile.mkdtemp(prefix="mindmap-format-"))
+    (folder / "Text.md").write_text("Erster Absatz mit wichtigem Wort.\n", encoding="utf-8")
+    page.add_init_script(f"localStorage.getItem('vault.path') || localStorage.setItem('vault.path', {json.dumps(str(folder))})")
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-tree")
+    page.locator(".notes-tree .tree-row[title='Text']").click()
+    left = page.locator(".note-edit textarea")
+    page.wait_for_function("document.querySelector('.note-edit textarea')?.value.includes('Absatz')")
+    right = page.locator(".note-read")
+    bar = right.get_by_role("toolbar", name="Text formatieren")
+    part = right.locator(".md-inline-edit")
+    text = lambda: left.input_value()
+    marked = lambda: part.evaluate("el => el.value.slice(el.selectionStart, el.selectionEnd)")
+    select = lambda words: part.evaluate("(el, w) => { const i = el.value.indexOf(w); el.focus(); el.setSelectionRange(i, i + w.length) }", words)
+    press = lambda name: bar.get_by_role("button", name=name, exact=True).click()
+
+    names = bar.get_by_role("button").evaluate_all("els => els.map(e => e.getAttribute('aria-label'))")
+    check(len(names) == 19 and names[:5] == ["Fett", "Kursiv", "Durchgestrichen", "Markiert", "Code im Text"] and "Tabelle" in names and "Checkbox (Aufgabe)" in names, f"the right side of a note has a format bar with every format: {len(names)}")
+    check(page.locator(".note-edit").get_by_role("toolbar", name="Text formatieren").get_by_role("button").count() == 19, "the text on the left has the same bar")
+
+    # Writing on the right: a click opens the paragraph, the bar formats what is marked.
+    right.locator(".md-block", has_text="Erster Absatz").click()
+    part.wait_for()
+    select("wichtigem")
+    press("Fett")
+    check(text() == "Erster Absatz mit **wichtigem** Wort.\n" and marked() == "wichtigem" and part.evaluate("el => el === document.activeElement"), f"“Fett” makes the marked word bold and the writing goes on: {text()!r}")
+    part.press("Meta+i")
+    check("***wichtigem***" in text(), "⌘I adds italic")
+    press("Fett")
+    press("Kursiv")
+    check(text() == "Erster Absatz mit wichtigem Wort.\n", f"the same buttons take the formats away again: {text()!r}")
+    press("Markiert")
+    select("Erster")
+    press("Durchgestrichen")
+    select("Absatz")
+    press("Code im Text")
+    select("Wort")
+    press("Link")
+    check(text() == "~~Erster~~ `Absatz` mit ==wichtigem== [Wort](https://).\n" and marked() == "https://", f"struck, code, marked and a link whose address waits to be typed: {text()!r}")
+    page.keyboard.type("https://example.org")
+    press("Überschrift 2")
+    check(text().startswith("## ~~Erster~~"), "a heading takes the whole line")
+    press("Normaler Text")
+    part.press("Escape")
+    shown = right.locator(".md-block").first.inner_html()
+    check(all(x in shown for x in ("<del>Erster</del>", "<code>Absatz</code>", "<mark>wichtigem</mark>", 'href="https://example.org"')), "the preview shows all of it")
+
+    # With nothing open, a button starts a new part at the end.
+    press("Tabelle")
+    part.wait_for()
+    check(marked() == "Spalte 1" and "| Spalte 1 | Spalte 2 |\n| --- | --- |\n|  |  |" in text(), "“Tabelle” adds a table at the end with its first head marked")
+    page.keyboard.type("Name")
+    part.press("Escape")
+    check(right.locator("table th").all_inner_texts() == ["Name", "Spalte 2"], "the table shows as a table")
+    for name, typed in (("Checkbox (Aufgabe)", "Anrufen"), ("Zitat", "Gesagt ist gesagt"), ("Nummerierte Liste", "Erstens"), ("Überschrift 1", "Titel")):
+        press(name)
+        part.wait_for()
+        page.keyboard.type(typed)
+        part.press("Escape")
+    press("Codeblock")
+    part.wait_for()
+    page.keyboard.type("let a = **1**")
+    part.press("Escape")
+    press("Trennlinie")
+    part.wait_for()
+    part.press("Escape")
+    check(all(x in text() for x in ("- [ ] Anrufen", "> Gesagt ist gesagt", "1. Erstens", "# Titel", "```\nlet a = **1**\n```", "\n---")), "check box, quote, numbered list, heading, code block and rule are written as Markdown")
+    check(
+        right.locator("li.check input[type=checkbox]").count() == 1 and right.locator("blockquote").inner_text().strip() == "Gesagt ist gesagt" and right.locator("ol li").inner_text() == "Erstens"
+        and right.locator("pre code").inner_text() == "let a = **1**" and right.locator("hr").count() == 1 and right.locator("h3", has_text="Titel").count() == 1,
+        "and shown as what they are",
+    )
+
+    # By keyboard: the bar takes the focus without ending the writing.
+    right.locator(".md-block", has_text="Gesagt ist gesagt").click()
+    part.wait_for()
+    bar.get_by_role("button", name="Zitat", exact=True).focus()
+    check(part.count() == 1, "the part stays open while the bar has the focus")
+    page.keyboard.press("Enter")
+    check("> Gesagt" not in text() and part.evaluate("el => el === document.activeElement"), "a button pressed by keyboard formats the part and gives the focus back")
+    part.press("Escape")
+
+    # The same on the left.
+    left.evaluate("el => { const i = el.value.indexOf('Erstens'); el.focus(); el.setSelectionRange(i, i + 7) }")
+    page.locator(".note-edit").get_by_role("button", name="Fett", exact=True).click()
+    check("1. **Erstens**" in text() and left.evaluate("el => el.value.slice(el.selectionStart, el.selectionEnd)") == "Erstens", "the bar on the left formats the text there")
+    page.screenshot(path=str(OUT / "format-01-note.png"))
+    page.get_by_role("button", name="Zur Map").click()
+    page.wait_for_selector("[data-node]")
+    page.wait_for_timeout(500)
+    check("1. **Erstens**" in (folder / "Text.md").read_text(encoding="utf-8"), "the note is saved as Markdown")
 
 
 def note_tasks_scenario(page, errors):

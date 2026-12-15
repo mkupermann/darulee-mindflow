@@ -192,6 +192,8 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | Aufgaben-Kalender: Verschieben nur mit Maus (Ziehen oder Rechtsklick) | 7 Flexibilität, Zugänglichkeit | 2 | behoben: ⌥←/⌥→ verschieben um einen Tag, ⇧F10 öffnet das Menü; steht im Hinweis der Spalte „Ohne Termin“ |
 | ArchiMate: Eigenschaften eines Elements waren nicht zu sehen und gingen beim Austausch verloren (Vorgang 1) | 1 Sichtbarkeit des Systemstatus, 5 Fehlervermeidung | 3 | behoben: Abschnitt „Eigenschaften“ im Reiter „Element“, Import und Export |
 | Aufgaben-Kalender: Neue Aufgabe ließ sich nur auf der Map anlegen | 7 Flexibilität | 2 | behoben: Doppelklick auf den Tag oder Plus am Tag |
+| Notizen ließen sich nur formatieren, wenn man die Markdown-Zeichen kannte | 6 Wiedererkennen statt Erinnern | 3 | behoben: Formatierungsleiste auf beiden Seiten der Notiz |
+| Die Knöpfe der Formatierungsleiste zeigen nicht, welches Format an der Schreibmarke gilt | 1 Sichtbarkeit des Systemstatus | 1 | offen |
 | Checkboxen in Notizen waren keine Aufgaben: nicht im Kalender, nicht in der Aufgabenliste | 2 Übereinstimmung mit der realen Welt, 4 Konsistenz | 3 | behoben: Checkbox-Zeile ist Aufgabe, „Aufgabe erstellen“ im Notiz-Editor |
 | Aufgaben ließen sich keinem Projekt und Thema zuordnen | 7 Flexibilität | 2 | behoben: zwei Felder, Filter in Liste, Kalender, Board und Suche |
 | Die Schreibweise einer Aufgabenzeile (`+Projekt`, `~Thema`, 📅) steht nur im README | 10 Hilfe und Dokumentation | 2 | behoben: Hinweis im Hilfe-Dialog, Tabelle in Tutorial 2 Abschnitt 10 |

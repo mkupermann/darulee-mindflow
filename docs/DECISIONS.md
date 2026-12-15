@@ -702,3 +702,11 @@ Vorgaben des Auftraggebers (auf Rückfrage entschieden): Die Checkbox-Zeile in d
 - **„Aufgabe erstellen“ auf Wörtern mitten im Satz** legt die Aufgabe unter die Zeile, statt den Satz in eine Checkbox zu verwandeln.
 - **Nachtrag, Personen:** Ein Name in einer Notiz wird beim Anzeigen dem Personenverzeichnis zugeordnet (voller Name, sonst ein Vorname oder Namensteil, den genau eine Person trägt; Groß- und Kleinschreibung egal). Bei Mehrdeutigkeit bleibt der Name, wie er dasteht. Die Notiz wird dabei nicht umgeschrieben.
 - **Nachtrag, KI:** Die KI ändert Aufgaben nur über `set_task`, das die App ausführt, in „Ask“ nach Freigabe. Eine Notiz-Aufgabe wird wie von Hand gegen die gelesene Zeile geschrieben. Das MCP-Werkzeug `update_note_task` kennt kein Datum und bekommt den Tag der Erledigung als `today` mit.
+
+## 2026-12-15 – Formatierungsleiste in Notizen
+
+Vorgabe des Auftraggebers: beim Schreiben rechts eine Leiste mit allen Formatierungsoptionen.
+- **Markdown bleibt die Quelle.** Die Leiste schreibt Markdown-Zeichen; es gibt keinen zweiten, formatierten Text. „Alle Optionen“ heißt deshalb: alles, was Markdown ausdrückt und die Vorschau zeigt. Unterstreichen, Schriftgröße und Farbe gehören nicht dazu.
+- **Erst die Vorschau, dann die Knöpfe:** Was die Leiste schreibt, zeigt die Vorschau auch; sie wurde dafür um sechs Elemente erweitert. `==markiert==` ist dieselbe Schreibweise wie die Lücken der Lernkarten.
+- **Knöpfe statt Auswahlliste für Überschriften,** weil eine Auswahlliste den Fokus nimmt und der Teil rechts beim Fokusverlust schließt.
+- **Dieselbe Leiste links,** damit beide Seiten gleich zu bedienen sind.

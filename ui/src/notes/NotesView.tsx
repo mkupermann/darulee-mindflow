@@ -7,6 +7,8 @@ import { t } from '../i18n'
 import { EditablePreview } from './EditablePreview'
 import { Splitter } from './Splitter'
 import { DEFAULT_LAYOUT, makeTasks, parseLayout, type NotesLayout } from './editing'
+import { applyFormat, formatOfKey, type FormatKind } from './format'
+import { FormatBar } from './FormatBar'
 import { dailyName, leafName, linkAtCaret, suggest, vault, type NoteContent } from './vault'
 import { ancestors, freeName, inMovedFolder, movedName, noteTree, parentOf, visibleRows } from './tree'
 import { NoteTree, type FolderEdit } from './NoteTree'
@@ -235,6 +237,16 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
       await flush()
     },
   }))
+
+  /** A button of the format bar, for the text on the left. */
+  const formatText = (kind: FormatKind) => {
+    const el = editor.current
+    if (!el) return
+    const made = applyFormat(draft, el.selectionStart, el.selectionEnd, kind, { column: t('noteFormat.column'), text: t('noteFormat.linkText') })
+    flushSync(() => edit(made.text, made.end))
+    el.focus()
+    el.setSelectionRange(made.start, made.end)
+  }
 
   const edit = (text: string, caret: number) => {
     setDraft(text)
@@ -631,6 +643,7 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
           </header>
           <div className={`note-body mode-${layout.mode}`} ref={bodyRef} style={{ ['--split' as string]: `${layout.split * 100}%` }}>
             <div className="note-edit" hidden={layout.mode === 'preview'}>
+              <FormatBar onFormat={formatText} t={t} />
               <textarea
                 ref={editor}
                 aria-label={t('notes.text')}
@@ -640,6 +653,13 @@ export function NotesView({ path, notes, folders, files, onChangeFolder, onRenam
                 onChange={(e) => edit(e.target.value, e.target.selectionStart)}
                 onBlur={() => setTimeout(() => setComplete(null), 150)}
                 onKeyDown={(e) => {
+                  const asked = formatOfKey(e)
+                  if (asked) {
+                    e.preventDefault()
+                    e.stopPropagation()
+                    formatText(asked)
+                    return
+                  }
                   if (!complete) return
                   if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                     e.preventDefault()

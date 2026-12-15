@@ -344,6 +344,15 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - **Hilfe und Tutorial:** zwei Hinweise im Hilfe-Dialog; Tutorial 2 hat die Abschnitte 9 (Kalender) und 10 (Aufgaben in Notizen, Projekt und Thema) mit zwei Bildern (`calendar_shots` in `scripts/tutorial_shots.py`, einzeln ausgeführt; das ganze Skript lief nicht).
 - Geprüft: 1 Rust-Test der Schnittstelle, 6 Unit-Tests, 7 Browser-Prüfungen (KI gegen den Mock-Assistenten). Nicht geprüft: ein echter Assistent mit `set_task`; die Werkzeuge über einen echten MCP-Client; die englische Hilfe im Bild.
 
+## Formatierungsleiste in Notizen (2026-12-15, Wunsch des Auftraggebers)
+
+- **Leiste:** `ui/src/notes/FormatBar.tsx`, 19 Formate in vier Gruppen, über der Vorschau rechts (bleibt beim Rollen stehen) und über dem Text links. Die Logik steht als reine Funktion in `ui/src/notes/format.ts` (`applyFormat`): Zeichenformate umschließen die Markierung und nehmen sich wieder weg, Zeilenformate (Überschrift, Listen, Checkbox, Zitat) gelten für alle berührten Zeilen, Tabelle und Trennlinie kommen auf eigene Zeilen.
+- **Rechts schreiben:** Die Leiste wirkt auf den Teil, der gerade offen ist. Ist keiner offen, beginnt ein Knopf einen neuen Teil am Ende. Per Maus bleibt die Markierung erhalten; per Tastatur darf die Leiste den Fokus nehmen, ohne dass der Teil schließt. ⌘B und ⌘I auf beiden Seiten.
+- **Vorschau** (`markdownRender.tsx`, auch im KI-Chat): neu `~~…~~`, `==…==`, Zitat, Codeblock mit Zäunen, Tabelle mit Ausrichtung, Trennlinie.
+- Nebenbei: Die Schreibmarke wird beim Öffnen eines Teils sofort ans Ende gesetzt, nicht mehr einen Moment später (das überschrieb eine gleich danach gesetzte Markierung).
+- Geprüft: 9 Unit-Tests für die Formate, 5 für die Vorschau, 16 Browser-Prüfungen (`format_scenario`), Bild angesehen. Nicht geprüft: das echte App-Fenster; die englische Leiste im Bild; sehr schmale Fenster (die Leiste bricht in zwei Zeilen um).
+- Offen: keine Tabellenbearbeitung über Knöpfe (Zeile/Spalte einfügen); Überschriften nur bis Stufe 3; verschachtelte Listen werden in der Vorschau flach gezeigt; kein Unterstreichen und keine Textfarbe, weil Markdown das nicht kennt; die Knöpfe zeigen nicht an, welches Format an der Schreibmarke gilt; ein `---` als erste Zeile (Kopfdaten anderer Programme) erscheint jetzt als Linie; der HTML-Export einer Map nutzt einen eigenen Weg für Notizen und kennt die neuen Elemente nicht.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

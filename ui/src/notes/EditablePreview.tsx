@@ -7,6 +7,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { parseLocated, renderBlock } from '../knowledge/markdownRender'
 import type { MessageKey } from '../i18n'
 import { replaceLines, toggleCheck } from './editing'
+import { applyFormat, formatOfKey, type FormatKind } from './format'
+import { FormatBar } from './FormatBar'
 import { newId } from '../api'
 import { HandPad } from '../draw/HandPad'
 import { inkNoteOf, inkSvg, parseInkSvg } from '../draw/inkfile'
@@ -27,6 +29,9 @@ export function EditablePreview({ source, onChange, onLink, t, note }: Props) {
   /** The part being edited: its first line and how many lines it has now. */
   const [editing, setEditing] = useState<{ from: number; count: number } | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
+  const bar = useRef<HTMLDivElement>(null)
+  /** What to mark in the edited part once it shows its new text. */
+  const pending = useRef<{ start: number; end: number } | null>(null)
   const located = useMemo(() => parseLocated(source), [source])
   const lines = useMemo(() => source.replace(/\r\n?/g, '\n').split('\n'), [source])
 
@@ -36,17 +41,20 @@ export function EditablePreview({ source, onChange, onLink, t, note }: Props) {
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${el.scrollHeight + 2}px`
+    if (pending.current) {
+      el.focus()
+      el.setSelectionRange(Math.min(pending.current.start, el.value.length), Math.min(pending.current.end, el.value.length))
+      pending.current = null
+    }
   })
   useEffect(() => {
     if (editing) area.current?.focus()
   }, [editing?.from]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const open = (from: number, to: number, caretAtEnd = true) => {
+    // Set with the first drawing of the part, so nothing marked right after is undone.
+    if (caretAtEnd) pending.current = { start: Number.MAX_SAFE_INTEGER, end: Number.MAX_SAFE_INTEGER }
     setEditing({ from, count: to - from })
-    requestAnimationFrame(() => {
-      const el = area.current
-      if (el && caretAtEnd) el.setSelectionRange(el.value.length, el.value.length)
-    })
   }
   const edit = (text: string) => {
     if (!editing) return
@@ -63,6 +71,24 @@ export function EditablePreview({ source, onChange, onLink, t, note }: Props) {
     setEditing({ from, count: 1 })
   }
 
+  /** A button of the format bar: on the part being written, or on a new one at the end. */
+  const format = (kind: FormatKind) => {
+    const words = { column: t('noteFormat.column'), text: t('noteFormat.linkText') }
+    const el = area.current
+    if (editing && el) {
+      const made = applyFormat(el.value, el.selectionStart, el.selectionEnd, kind, words)
+      pending.current = made
+      edit(made.text)
+      return
+    }
+    const trimmed = source.replace(/\s+$/, '')
+    const head = trimmed ? `${trimmed}\n\n` : ''
+    const made = applyFormat('', 0, 0, kind, words)
+    pending.current = made
+    onChange(head + made.text)
+    setEditing({ from: head.split('\n').length - 1, count: made.text.split('\n').length })
+  }
+
   const editor = editing && (
     <textarea
       key={`edit-${editing.from}`}
@@ -71,9 +97,16 @@ export function EditablePreview({ source, onChange, onLink, t, note }: Props) {
       aria-label={t('notes.editPart')}
       value={lines.slice(editing.from, editing.from + editing.count).join('\n')}
       onChange={(e) => edit(e.target.value)}
-      onBlur={() => setEditing(null)}
+      // The format bar may take the focus (by keyboard) without ending the writing.
+      onBlur={(e) => !bar.current?.contains(e.relatedTarget as Node | null) && setEditing(null)}
       onKeyDown={(e) => {
         e.stopPropagation()
+        const asked = formatOfKey(e)
+        if (asked) {
+          e.preventDefault()
+          format(asked)
+          return
+        }
         if (e.key === 'Escape' || (e.key === 'Enter' && (e.metaKey || e.ctrlKey))) {
           e.preventDefault()
           setEditing(null)
@@ -125,6 +158,9 @@ export function EditablePreview({ source, onChange, onLink, t, note }: Props) {
 
   return (
     <div className="markdown editable">
+      <div ref={bar} className="format-holder" onBlur={(e) => e.relatedTarget !== area.current && !e.currentTarget.contains(e.relatedTarget as Node | null) && setEditing(null)}>
+        <FormatBar onFormat={format} t={t} />
+      </div>
       {out}
       <button type="button" className="md-append" onClick={append}>
         {located.length ? t('notes.continue') : t('notes.startWriting')}
