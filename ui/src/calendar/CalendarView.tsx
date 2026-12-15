@@ -16,7 +16,8 @@ import { locale, t } from '../i18n'
 import { initials, personColor } from '../knowledge/context'
 import { isClosed } from '../knowledge/tasks'
 import { NoteTaskEditor } from './NoteTaskEditor'
-import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView } from './calendar'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView, newSubtask } from './calendar'
+import { loadKeys, progressOf, saveKeys, toggled } from '../knowledge/subtasks'
 
 interface Props {
   doc: Document
@@ -37,6 +38,8 @@ interface Props {
   /** Writes a task back into its note. */
   onNoteTask: (task: NoteTask, fields: NoteTaskFields) => void
   onOpenNote: (note: string) => void
+  /** Adds a subtask below a task in a note. */
+  onNoteSubtask: (task: NoteTask, text: string) => void
 }
 
 const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
@@ -57,7 +60,7 @@ const remembered = (): CalView => {
   }
 }
 
-export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, sheet, onRefused, noteTasks, onNoteTask, onOpenNote }: Props) {
+export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, sheet, onRefused, noteTasks, onNoteTask, onOpenNote, onNoteSubtask }: Props) {
   const [view, setViewState] = useState<CalView>(remembered)
   const [anchor, setAnchor] = useState(today)
   const [filter, setFilter] = useState<CalFilter>(NO_FILTER)
@@ -68,6 +71,20 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
   const [editing, setEditing] = useState<NoteTask | null>(null)
   /** The day a new task is being typed for. */
   const [adding, setAdding] = useState<string | null>(null)
+  /** Tasks whose subtasks are folded away; kept between visits. */
+  const [closed, setClosedState] = useState(() => loadKeys('calendar.folded'))
+  const setClosed = (next: Set<string>) => (saveKeys('calendar.folded', next), setClosedState(next))
+  /** The tasks of one day (or of none) without those that stand below their task in the same list. */
+  const tops = (list: CalTask[]) => list.filter((x) => !x.parent || !list.some((y) => y.key === x.parent))
+  /** The task a new subtask is being typed for. */
+  const [subFor, setSubFor] = useState<string | null>(null)
+  const addSub = (task: CalTask, text: string) => {
+    setSubFor(null)
+    if (!text.trim()) return
+    if (task.note) return onNoteSubtask(task.note, text)
+    const command = newSubtask(doc, task.sheet, task.node, text, crypto.randomUUID())
+    if (command) exec(command)
+  }
 
   /** Makes a task due on the day and shows its details. */
   const create = (day: string, text: string) => {
@@ -151,6 +168,13 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
           { label: task.task.status === 'done' ? t('noteTask.reopen') : t('noteTask.done'), icon: 'check', run: () => onNoteTask(task.note!, noteWithStatus(task.note!.fields, task.task.status === 'done' ? 'open' : 'done', today)) },
         ] satisfies MenuItem[])
       : ([{ label: t('calendar.menu.open'), icon: 'map', run: () => onOpen(task.sheet, task.node) }] satisfies MenuItem[])),
+    {
+      label: t('subtasks.add'),
+      run: () => {
+        if (closed.has(task.key)) setClosed(toggled(closed, task.key))
+        setSubFor(task.key)
+      },
+    },
     { label: '', separator: true, run: () => {} },
     { label: t('calendar.menu.today'), run: () => move(task, today) },
     { label: t('calendar.menu.tomorrow'), run: () => move(task, addDays(today, 1)) },
@@ -159,12 +183,17 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
     { label: t('calendar.menu.noDate'), disabled: !task.task.due, run: () => move(task, null) },
   ]
 
-  const chip = (task: CalTask, detailed: boolean) => {
+  const chip = (task: CalTask, detailed: boolean, above: string[] = []): React.ReactNode => {
+    // Its subtasks, wherever they are due; a circle in the data is cut.
+    const kids = above.includes(task.key) ? [] : all.filter((x) => x.parent === task.key)
+    const progress = progressOf(all, task.key, (x) => x.task.status)
+    const open = !closed.has(task.key)
     const overdue = !!task.task.due && task.task.due < today && !isClosed(task.task.status)
     const isSelected = !task.note && selected?.sheet === task.sheet && selected.node === task.node
     const where = task.note ? `${t('noteTask.note')} ${task.note.note}` : task.sheetName
     return (
-      <li key={key(task)}>
+      <li key={key(task)} className="cal-item">
+        <div className="cal-row">
         <button
           className={`cal-task st-${task.task.status} ${overdue ? 'overdue' : ''} ${isSelected ? 'selected' : ''} ${dragging === key(task) ? 'dragging' : ''} ${task.note ? 'from-note' : ''}`}
           data-task={task.key}
@@ -199,6 +228,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
             </span>
           )}
           <span className="cal-text">{task.title}</span>
+          {above.length > 0 && task.task.due && <span className="cal-when muted">{fmt(task.task.due, { day: 'numeric', month: 'numeric' })}</span>}
           {task.task.priority !== null && <span className="cal-prio">P{task.task.priority}</span>}
           {task.people.map((name) => (
             <span key={name} className="cal-person" style={{ background: colors.get(name) ?? personColor(name, '') }} title={name}>
@@ -214,6 +244,39 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
             </span>
           )}
         </button>
+        {kids.length > 0 && (
+          <button
+            className="cal-fold"
+            aria-expanded={open}
+            aria-label={`${open ? t('subtasks.hide') : t('subtasks.show')}: ${task.title}`}
+            title={`${open ? t('subtasks.hide') : t('subtasks.show')}${progress ? ` (${progress.done}/${progress.total})` : ''}`}
+            onClick={() => setClosed(toggled(closed, task.key))}
+          >
+            {open ? '▾' : '▸'}
+            {progress ? ` ${progress.done}/${progress.total}` : ` ${kids.length}`}
+          </button>
+        )}
+        </div>
+        {((open && kids.length > 0) || subFor === task.key) && (
+          <ul className="cal-subs" aria-label={`${t('tasks.subtasks')}: ${task.title}`}>
+            {open && kids.map((k) => chip(k, false, [...above, task.key]))}
+            {subFor === task.key && (
+              <li>
+                <input
+                  className="cal-new"
+                  autoFocus
+                  aria-label={t('subtasks.new')}
+                  placeholder={t('subtasks.new')}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') e.currentTarget.value = ''
+                    if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+                  }}
+                  onBlur={(e) => addSub(task, e.target.value)}
+                />
+              </li>
+            )}
+          </ul>
+        )}
       </li>
     )
   }
@@ -246,7 +309,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
           {list.length > 0 && <span className="cal-count">{list.length}</span>}
         </button>
         <ul>
-          {list.slice(0, limit).map((x) => chip(x, view === 'day'))}
+          {tops(list).slice(0, limit).map((x) => chip(x, view === 'day'))}
           {list.length > limit && (
             <li>
               <button
@@ -361,7 +424,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
               {t('calendar.unscheduled')} <span className="cal-count">{unscheduled.length}</span>
             </h3>
             <p className="muted small">{t('calendar.unscheduled.hint')}</p>
-            <ul>{unscheduled.map((x) => chip(x, false))}</ul>
+            <ul>{tops(unscheduled).map((x) => chip(x, false))}</ul>
           </aside>
         </div>
       )}

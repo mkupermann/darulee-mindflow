@@ -7,6 +7,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { parseLocated, renderBlock } from '../knowledge/markdownRender'
 import type { MessageKey } from '../i18n'
 import { replaceLines, toggleCheck } from './editing'
+import { toggled } from '../knowledge/subtasks'
 import { applyFormat, formatOfKey, type FormatKind } from './format'
 import { FormatBar } from './FormatBar'
 import { newId } from '../api'
@@ -29,6 +30,9 @@ export function EditablePreview({ source, onChange, onLink, t, note }: Props) {
   /** The part being edited: its first line and how many lines it has now. */
   const [editing, setEditing] = useState<{ from: number; count: number } | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
+  /** Lines of list items whose items below are folded away; a matter of this view, not of the note. */
+  const [folded, setFolded] = useState<{ note: string | undefined; lines: Set<number> }>({ note, lines: new Set() })
+  const foldedLines = folded.note === note ? folded.lines : new Set<number>()
   const bar = useRef<HTMLDivElement>(null)
   /** What to mark in the edited part once it shows its new text. */
   const pending = useRef<{ start: number; end: number } | null>(null)
@@ -145,12 +149,17 @@ export function EditablePreview({ source, onChange, onLink, t, note }: Props) {
         title={t('notes.clickToEdit')}
         onClick={(e) => {
           // Links and boxes do their own thing.
-          if ((e.target as HTMLElement).closest('a, input')) return
+          if ((e.target as HTMLElement).closest('a, input, button')) return
           if (window.getSelection()?.toString()) return
           open(b.from, b.to)
         }}
       >
-        {renderBlock(b.block, i, onLink, b.block.kind === 'ul' ? (item) => onChange(toggleCheck(source, b.itemLines[item])) : undefined)}
+        {renderBlock(b.block, i, onLink, b.block.kind === 'ul' ? (item) => onChange(toggleCheck(source, b.itemLines[item])) : undefined, {
+          folded: new Set(b.itemLines.flatMap((line, item) => (foldedLines.has(line) ? [item] : []))),
+          toggle: (item) => setFolded({ note, lines: toggled(foldedLines, b.itemLines[item]) }),
+          show: t('subtasks.show'),
+          hide: t('subtasks.hide'),
+        })}
       </div>,
     )
   }

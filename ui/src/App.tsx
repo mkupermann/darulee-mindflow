@@ -1693,6 +1693,14 @@ export default function App() {
     }
     await loadNoteTasks()
   }
+  const addNoteSubtask = async (task: NoteTask, text: string) => {
+    try {
+      await vaultApi.addSubtask(task, text)
+    } catch {
+      warn(t('noteTask.changed'))
+    }
+    await loadNoteTasks()
+  }
 
   // ----- projects: a folder with maps and notes, and its packed form -----
 
@@ -3402,6 +3410,7 @@ export default function App() {
             onRefused={warn}
             noteTasks={noteTasks}
             onNoteTask={setNoteTask}
+            onNoteSubtask={addNoteSubtask}
             onOpenNote={(name) => {
               setView('map')
               void openNotes(name)
@@ -3900,7 +3909,7 @@ export default function App() {
               />
             )}
             {sideTab === 'tasks' && (
-              <TasksPanel ctx={knowledge} query={taskQuery} onQuery={setTaskQuery} scope={taskScope} onScope={setTaskScope} branch={focused} noteTasks={noteTasks} onNoteTask={setNoteTask} onOpenNote={(name) => void openNotes(name)} />
+              <TasksPanel ctx={knowledge} query={taskQuery} onQuery={setTaskQuery} scope={taskScope} onScope={setTaskScope} branch={focused} noteTasks={noteTasks} onNoteTask={setNoteTask} onNoteSubtask={addNoteSubtask} onOpenNote={(name) => void openNotes(name)} />
             )}
             {sideTab === 'learn' && (
               <LearnPanel

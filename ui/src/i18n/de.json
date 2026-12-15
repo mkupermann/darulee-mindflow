@@ -1293,5 +1293,9 @@
   "noteFormat.table": "Tabelle",
   "noteFormat.rule": "Trennlinie",
   "noteFormat.column": "Spalte",
-  "noteFormat.linkText": "Text"
+  "noteFormat.linkText": "Text",
+  "subtasks.show": "Unteraufgaben zeigen",
+  "subtasks.hide": "Unteraufgaben verbergen",
+  "subtasks.add": "Unteraufgabe hinzufügen",
+  "subtasks.new": "Neue Unteraufgabe"
 }

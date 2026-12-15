@@ -3,7 +3,7 @@ import type { Document } from '../generated/Document'
 import type { Node } from '../generated/Node'
 import type { Task } from '../generated/Task'
 import type { NoteTask } from '../generated/NoteTask'
-import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, optionsOf, shift, weekStart, type CalFilter, personName } from './calendar'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, optionsOf, shift, weekStart, type CalFilter, personName, newSubtask } from './calendar'
 
 const task = (extra: Partial<Task> = {}): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], project: '', subject: '', ...extra })
 const node = (id: string, extra: Partial<Node> = {}): Node => ({
@@ -164,6 +164,7 @@ describe('tasks written in notes', () => {
     note,
     line: n,
     raw: '- [ ] x',
+    parent: null,
     fields: { text: 'x', status: 'open', priority: null, start: null, due: null, completed: null, people: [], tags: [], project: '', subject: '', ...fields },
   })
   const notes = [line('Kunden/Nord', 3, { text: 'Besuch planen', due: '2026-12-16', people: ['Anna'], tags: ['vertrieb'], project: 'Hausbau' }), line('Plan', 0, { text: 'Ohne Termin', priority: 2 })]
@@ -197,10 +198,50 @@ describe('people named in notes', () => {
   })
 
   it('so a task in a note stands with the same person as a task of the map', () => {
-    const one = { note: 'Plan', line: 0, raw: '- [ ] a @Anna', fields: { text: 'a', status: 'open' as const, priority: null, start: null, due: null, completed: null, people: ['Anna', 'Dora'], tags: [], project: '', subject: '' } }
+    const one = { note: 'Plan', line: 0, raw: '- [ ] a @Anna', parent: null, fields: { text: 'a', status: 'open' as const, priority: null, start: null, due: null, completed: null, people: ['Anna', 'Dora'], tags: [], project: '', subject: '' } }
     const item = noteItems([one], directory)[0]
     expect(item.people).toEqual(['Anna Schmidt', 'Dora'])
     // What is written in the note stays as it is.
     expect(item.note?.fields.people).toEqual(['Anna', 'Dora'])
+  })
+})
+
+describe('subtasks', () => {
+  it('a task of the map belongs to the nearest task above it, a task in a note to the line it is indented under', () => {
+    const tree = {
+      sheets: [
+        {
+          id: 's', name: 'S', roots: ['r'],
+          nodes: {
+            r: { id: 'r', text: 'Plan', children: ['a'], parent: null, tags: [], task: null },
+            a: { id: 'a', text: 'Umzug', children: ['n', 'a2'], parent: 'r', tags: [], task: { status: 'open', due: null, assignees: [] } },
+            n: { id: 'n', text: 'Hinweis', children: ['a1'], parent: 'a', tags: [], task: null },
+            a1: { id: 'a1', text: 'Kartons', children: [], parent: 'n', tags: [], task: { status: 'done', due: null, assignees: [] } },
+            a2: { id: 'a2', text: 'Wagen', children: [], parent: 'a', tags: [], task: { status: 'open', due: null, assignees: [] } },
+          },
+        },
+      ],
+      people: {},
+    } as never
+    expect(collectTasks(tree).map((t) => [t.key, t.parent])).toEqual([['s/a', null], ['s/a1', 's/a'], ['s/a2', 's/a']])
+    const fields = { text: 'x', status: 'open' as const, priority: null, start: null, due: null, completed: null, people: [], tags: [], project: '', subject: '' }
+    const inNotes = [
+      { note: 'Ablage/Plan', line: 2, raw: '', fields, parent: null },
+      { note: 'Ablage/Plan', line: 3, raw: '', fields, parent: 2 },
+    ]
+    expect(noteItems(inNotes).map((t) => [t.key, t.parent])).toEqual([['note:Ablage/Plan#2', null], ['note:Ablage/Plan#3', 'note:Ablage/Plan#2']])
+  })
+
+  it('a new subtask of a task of the map is a topic below it, itself a task', () => {
+    const made = newSubtask(doc, 'a', 'angebot', '  Schlüssel abgeben ', 'neu')
+    expect(made).toEqual({
+      type: 'batch',
+      commands: [
+        { type: 'add_node', sheet: 'a', node: 'neu', parent: 'angebot', index: 0, text: 'Schlüssel abgeben', position: { x: 180, y: 0 } },
+        { type: 'set_task', sheet: 'a', node: 'neu', task: task() },
+      ],
+    })
+    expect(newSubtask(doc, 'a', 'angebot', '  ', 'neu')).toBeNull()
+    expect(newSubtask(doc, 'a', 'fehlt', 'x', 'neu')).toBeNull()
   })
 })

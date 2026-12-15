@@ -78,7 +78,7 @@ describe('markdown', () => {
     const blocks = parseBlocks('# Titel\nZeile eins\nZeile zwei\n\n- [x] fertig\n- [ ] offen\n- normal\n\n1. eins\n2. zwei')
     expect(blocks.map((b) => b.kind)).toEqual(['h', 'p', 'ul', 'ol'])
     expect(blocks[1]).toEqual({ kind: 'p', text: 'Zeile eins Zeile zwei' })
-    expect(blocks[2]).toEqual({ kind: 'ul', items: [{ text: 'fertig', checked: true }, { text: 'offen', checked: false }, { text: 'normal', checked: null }] })
+    expect(blocks[2]).toEqual({ kind: 'ul', items: [{ text: 'fertig', checked: true, depth: 0 }, { text: 'offen', checked: false, depth: 0 }, { text: 'normal', checked: null, depth: 0 }] })
   })
 })
 

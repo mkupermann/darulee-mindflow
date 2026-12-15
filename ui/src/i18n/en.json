@@ -1293,5 +1293,9 @@
   "noteFormat.table": "Table",
   "noteFormat.rule": "Rule",
   "noteFormat.column": "Column",
-  "noteFormat.linkText": "Text"
+  "noteFormat.linkText": "Text",
+  "subtasks.show": "Show subtasks",
+  "subtasks.hide": "Hide subtasks",
+  "subtasks.add": "Add a subtask",
+  "subtasks.new": "New subtask"
 }

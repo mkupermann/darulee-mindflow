@@ -16,4 +16,9 @@ line: number,
 /**
  * The line as it stands, to tell whether the note changed since.
  */
-raw: string, fields: NoteTaskFields, };
+raw: string, fields: NoteTaskFields, 
+/**
+ * The line of the task this one is a subtask of: the nearest task
+ * above it in the list with less indent.
+ */
+parent: number | null, };

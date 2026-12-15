@@ -194,6 +194,8 @@ The filter bar above a board shows the people and tags found on it as chips. Cli
 
 **Task calendar.** *Calendar* in the toolbar (or ⌘K) shows the tasks of the whole document on the days they are due, as a day, a week or a month. Chips filter by responsible person, status, priority and tag: several of one kind mean any of them, different kinds narrow further. Drag a task onto another day and its due date changes (a start date moves along); tasks without a due date wait in a column beside the calendar, and dropping a task there takes its date away. A double click on a day, or the plus that appears there, makes a new task due that day. The same moves are in the right-click menu of a task. A click opens the task's details beside the calendar, a double click shows its topic on the map. Every move is one undo step.
 
+**Subtasks.** A task has subtasks: on a map a task below a task, in a note an indented check box below a check box. The task list, the calendar and the note preview show them under their task with a handle that folds them away and a count of how many are done; on a board the subtask is a card below its card. “+” in the task list and “Add a subtask” in the calendar's menu add one, to a topic or to the note. A subtask that alone passes a filter shows on its own.
+
 **Format bar in notes.** Both sides of a note carry a format bar: bold, italic, struck through, highlighted, inline code, headings 1–3, plain text, list, numbered list, check box, quote, code block, link, link to a note, table, rule and formula. It formats what is marked, also while writing in the preview on the right; a format given twice is taken away again, and ⌘B and ⌘I work from the keyboard. The text stays Markdown. The preview now also shows `~~struck~~`, `==highlighted==`, quotes, fenced code, tables and rules.
 
 **Tasks in notes.** A Markdown check box in a note is a task: `- [ ] Get the offer @Anna #purchasing !2 +Housebuilding ~Finance 📅 2026-12-18`. The mark in the box is the status (` ` open, `/` in progress, `!` blocked, `x` done, `-` cancelled), `@` a responsible person, `#` a tag, `!1`–`!9` the priority, `+` the project, `~` the subject, 🛫 the start, 📅 the due day, ✅ the day it was done; a name with spaces stands in brackets (`+[House by the lake]`). Such tasks show on the calendar and in the task list beside the tasks of the map, and moving, editing or ticking them off there rewrites the line in the note. In the note editor, *Make a task* turns marked lines into check boxes, and marked words into a task of their own below the sentence.
@@ -427,7 +429,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (364 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (377 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

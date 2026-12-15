@@ -710,3 +710,11 @@ Vorgabe des Auftraggebers: beim Schreiben rechts eine Leiste mit allen Formatier
 - **Erst die Vorschau, dann die Knöpfe:** Was die Leiste schreibt, zeigt die Vorschau auch; sie wurde dafür um sechs Elemente erweitert. `==markiert==` ist dieselbe Schreibweise wie die Lücken der Lernkarten.
 - **Knöpfe statt Auswahlliste für Überschriften,** weil eine Auswahlliste den Fokus nimmt und der Teil rechts beim Fokusverlust schließt.
 - **Dieselbe Leiste links,** damit beide Seiten gleich zu bedienen sind.
+
+## 2026-12-15 – Unteraufgaben
+
+Vorgabe des Auftraggebers: Aufgaben haben Unteraufgaben, überall aufklappbar.
+- **Kein neues Feld im Dokument.** Auf der Map ist die Unteraufgabe wie bisher ein Aufgaben-Thema unter einem Aufgaben-Thema (nächste Aufgabe darüber); die Regel „die Aufgabe folgt ihren Unteraufgaben“ gab es schon. In Notizen ergibt sich die Zugehörigkeit aus der Einrückung der Checkbox-Zeilen. Das Dateiformat bleibt unverändert.
+- **Eine Baumlogik für alle Sichten** (`ui/src/knowledge/subtasks.ts`): Aufgabenliste und Kalender ordnen dieselben Schlüssel. Fehlt die Aufgabe darüber in der Sicht (Filter, anderer Tag), steht die Unteraufgabe am Rand.
+- **Kalender:** Eine Unteraufgabe steht unter ihrer Aufgabe, auch wenn sie an einem anderen Tag fällig ist (dann mit Datum), und nicht ein zweites Mal daneben, wenn beide in derselben Spalte stünden. An ihrem eigenen Tag steht sie weiterhin.
+- **Was eingeklappt ist, merkt sich die Oberfläche** (lokal, je Sicht), nicht das Dokument; in der Notiz gilt es, solange sie offen ist. Auf dem Board klappt der Ast wie jeder Ast der Map.

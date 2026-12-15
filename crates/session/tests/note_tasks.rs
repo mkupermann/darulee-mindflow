@@ -204,3 +204,89 @@ fn the_folder_lists_its_tasks_and_changes_one_in_its_note() {
         .is_err()
     );
 }
+
+#[test]
+fn an_indented_check_box_is_a_subtask_and_one_can_be_added() {
+    let dir = tempfile::tempdir().unwrap();
+    let text = "# Plan\n\n- [ ] Umzug\n  - [x] Kartons\n  - Hinweis\n    - [ ] Etiketten\n  - [ ] Wagen\n- [ ] Feier\n\nText\n  - [ ] Für sich\n";
+    std::fs::write(dir.path().join("Plan.md"), text).unwrap();
+    let mut s = Session::new_document("", "Blatt", "Thema");
+    dispatch(&mut s, "vault_open", json!({ "path": dir.path() })).unwrap();
+    let tasks = dispatch(&mut s, "vault_tasks", json!(null)).unwrap();
+    let parents: Vec<(String, Option<u64>)> = tasks
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| {
+            (
+                t["fields"]["text"].as_str().unwrap().to_string(),
+                t["parent"].as_u64(),
+            )
+        })
+        .collect();
+    // The nearest task above with less indent; a plain item in between does not break the chain,
+    // a paragraph does.
+    assert_eq!(
+        parents,
+        [
+            ("Umzug".to_string(), None),
+            ("Kartons".to_string(), Some(2)),
+            ("Etiketten".to_string(), Some(2)),
+            ("Wagen".to_string(), Some(2)),
+            ("Feier".to_string(), None),
+            ("Für sich".to_string(), None),
+        ]
+    );
+
+    // A new subtask goes below the task and what belongs to it, one step further in.
+    let added = dispatch(
+        &mut s,
+        "vault_task_add",
+        json!({ "name": "Plan", "line": 2, "raw": "- [ ] Umzug", "text": "  Schlüssel  abgeben " }),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            added["line"].as_u64(),
+            added["parent"].as_u64(),
+            added["raw"].as_str()
+        ),
+        (Some(7), Some(2), Some("  - [ ] Schlüssel abgeben"))
+    );
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("Plan.md")).unwrap(),
+        text.replace("- [ ] Feier", "  - [ ] Schlüssel abgeben\n- [ ] Feier")
+    );
+    // Below a subtask it goes one step further.
+    let deeper = dispatch(
+        &mut s,
+        "vault_task_add",
+        json!({ "name": "Plan", "line": 3, "raw": "  - [x] Kartons", "text": "Zählen" }),
+    )
+    .unwrap();
+    assert_eq!(
+        (
+            deeper["line"].as_u64(),
+            deeper["parent"].as_u64(),
+            deeper["raw"].as_str()
+        ),
+        (Some(4), Some(3), Some("    - [ ] Zählen"))
+    );
+    // A note that changed meanwhile, or an empty text, is refused.
+    assert!(
+        dispatch(
+            &mut s,
+            "vault_task_add",
+            json!({ "name": "Plan", "line": 2, "raw": "- [ ] Anders", "text": "x" })
+        )
+        .is_err()
+    );
+    assert!(
+        dispatch(
+            &mut s,
+            "vault_task_add",
+            json!({ "name": "Plan", "line": 2, "raw": "- [ ] Umzug", "text": "  " })
+        )
+        .is_err()
+    );
+}

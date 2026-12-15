@@ -1,14 +1,16 @@
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import type { Node } from '../generated/Node'
 import type { NoteTask } from '../generated/NoteTask'
 import type { NoteTaskFields } from '../generated/NoteTaskFields'
-import { collectTasks, noteItems, noteWithStatus, optionsOf, personName } from '../calendar/calendar'
+import { collectTasks, newSubtask, noteItems, noteWithStatus, optionsOf, personName } from '../calendar/calendar'
+import { newId } from '../api'
+import { loadKeys, nest, saveKeys, shownRows, toggled } from './subtasks'
 import { NoteTaskEditor } from '../calendar/NoteTaskEditor'
 import { toggleChip } from '../board/filter'
 import { t } from '../i18n'
 import { initials, nodeIn, personColor, type KnowledgeCtx } from './context'
 import { matchesNoteTask, normalize, parseQuery, search, today } from './query'
-import { isClosed, setStatus, subtasks } from './tasks'
+import { isClosed, setStatus, subtasks, taskAbove } from './tasks'
 
 export type TaskScope = 'document' | 'sheet' | 'branch'
 
@@ -25,12 +27,14 @@ interface Props {
   /** Writes a task back into its note. */
   onNoteTask: (task: NoteTask, fields: NoteTaskFields) => void
   onOpenNote: (note: string) => void
+  /** Adds a subtask below a task in a note. */
+  onNoteSubtask: (task: NoteTask, text: string) => void
 }
 
 const RANK: Record<string, number> = { blocked: 0, in_progress: 1, open: 2, done: 3, cancelled: 4 }
 
 /** All tasks of the document, sheet or branch, filtered with the query language. */
-export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTasks, onNoteTask, onOpenNote }: Props) {
+export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTasks, onNoteTask, onOpenNote, onNoteSubtask }: Props) {
   const { doc, sheet } = ctx
   const now = today()
 
@@ -79,6 +83,63 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
       .sort((a, b) => RANK[a.fields.status] - RANK[b.fields.status] || (a.fields.due ?? '9999').localeCompare(b.fields.due ?? '9999') || (a.fields.priority ?? 10) - (b.fields.priority ?? 10))
   }, [noteTasks, query, scope, now])
   const [editing, setEditing] = useState<NoteTask | null>(null)
+  // Subtasks stand under their task; a task folds away what is below it.
+  const [folded, setFoldedState] = useState(() => loadKeys('tasks.folded'))
+  const fold = (key: string) => {
+    const next = toggled(folded, key)
+    saveKeys('tasks.folded', next)
+    setFoldedState(next)
+  }
+  /** The task a new subtask is being typed for. */
+  const [subFor, setSubFor] = useState<string | null>(null)
+  const mapTree = useMemo(() => {
+    const kept = rows.filter((r) => !(hideClosed && isClosed(r.node.task.status)))
+    return nest(kept.map((r) => ({ ...r, key: `${r.sheet.id}/${r.node.id}`, parent: taskAbove(r.sheet, r.node.id) })))
+  }, [rows, hideClosed])
+  const noteTree = useMemo(() => {
+    const kept = fromNotes.filter((n) => !(hideClosed && isClosed(n.fields.status)))
+    return nest(kept.map((n) => ({ task: n, key: `note:${n.note}#${n.line}`, parent: n.parent == null ? null : `note:${n.note}#${n.parent}` })))
+  }, [fromNotes, hideClosed])
+  /** The handle that folds a task's subtasks, or the room it would take, so the rows line up. */
+  const handle = (key: string, kids: number, title: string, inTree: boolean) =>
+    kids > 0 ? (
+      <button className="task-fold" aria-expanded={!folded.has(key)} aria-label={`${folded.has(key) ? t('subtasks.show') : t('subtasks.hide')}: ${title}`} title={folded.has(key) ? t('subtasks.show') : t('subtasks.hide')} onClick={() => fold(key)}>
+        {folded.has(key) ? '▸' : '▾'}
+      </button>
+    ) : inTree ? (
+      <span className="task-fold" aria-hidden />
+    ) : null
+  const subInput = (depth: number, add: (text: string) => void) => (
+    <li className="task-row task-sub-new" style={{ paddingLeft: 14 + (depth + 1) * 18 }}>
+      <input
+        autoFocus
+        aria-label={t('subtasks.new')}
+        placeholder={t('subtasks.new')}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') e.currentTarget.value = ''
+          if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+        }}
+        onBlur={(e) => {
+          const text = e.target.value
+          setSubFor(null)
+          if (text.trim()) add(text)
+        }}
+      />
+    </li>
+  )
+  const addButton = (key: string, title: string) => (
+    <button
+      className="task-sub-add"
+      aria-label={`${t('subtasks.add')}: ${title}`}
+      title={t('subtasks.add')}
+      onClick={() => {
+        if (folded.has(key)) fold(key)
+        setSubFor(key)
+      }}
+    >
+      +
+    </button>
+  )
   const directory = useMemo(() => Object.values(doc.people), [doc])
   // What the pickers and the form offer: everything used on a task anywhere.
   const options = useMemo(() => optionsOf([...collectTasks(doc), ...noteItems(noteTasks, Object.values(doc.people))]), [doc, noteTasks])
@@ -167,14 +228,15 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
         </p>
       </div>
       <ul className="task-list">
-        {rows.map(({ sheet: sh, node }) => {
+        {shownRows(mapTree, folded).map(({ row: { sheet: sh, node, key: rowKey }, depth, kids }) => {
           const task = node.task
           const done = task.status === 'done'
           const overdue = !!task.due && task.due < now && !done && task.status !== 'cancelled'
           const subs = subtasks(sh, node.id)
-          if (hideClosed && isClosed(task.status)) return null
           return (
-            <li key={node.id} className={`task-row ${task.status}`}>
+            <Fragment key={rowKey}>
+            <li className={`task-row ${task.status} ${depth ? 'sub' : ''}`} data-depth={depth} style={depth ? { paddingLeft: 14 + depth * 18 } : undefined}>
+              {handle(rowKey, kids, node.text, mapTree.some((r) => r.kids > 0))}
               <input
                 type="checkbox"
                 aria-label={`${t('tasks.done')}: ${node.text}`}
@@ -215,21 +277,25 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
                   ) : null
                 })}
               </span>
+              {addButton(rowKey, node.text)}
             </li>
+            {subFor === rowKey && subInput(depth, (text) => ctx.update((d) => newSubtask(d, sh.id, node.id, text, newId())))}
+            </Fragment>
           )
         })}
       </ul>
-      {fromNotes.some((n) => !(hideClosed && isClosed(n.fields.status))) && (
+      {noteTree.length > 0 && (
         <>
           <h3 className="tasks-section">{t('noteTask.section')}</h3>
           <ul className="task-list from-notes">
-            {fromNotes.map((n) => {
+            {shownRows(noteTree, folded).map(({ row: { task: n, key: rowKey }, depth, kids }) => {
               const f = n.fields
               const done = f.status === 'done'
               const overdue = !!f.due && f.due < now && !isClosed(f.status)
-              if (hideClosed && isClosed(f.status)) return null
               return (
-                <li key={`${n.note}#${n.line}`} className={`task-row ${f.status}`}>
+                <Fragment key={rowKey}>
+                <li className={`task-row ${f.status} ${depth ? 'sub' : ''}`} data-depth={depth} style={depth ? { paddingLeft: 14 + depth * 18 } : undefined}>
+                  {handle(rowKey, kids, f.text, noteTree.some((r) => r.kids > 0))}
                   <input type="checkbox" aria-label={`${t('tasks.done')}: ${f.text}`} checked={done} onChange={() => onNoteTask(n, noteWithStatus(f, done ? 'open' : 'done', now))} />
                   <button className="task-text" title={t('noteTask.edit')} onClick={() => setEditing(n)}>
                     {f.priority != null && <b className={`prio p${Math.min(f.priority, 5)}`}>{f.priority}</b>}
@@ -255,7 +321,10 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
                       )
                     })}
                   </span>
+                  {addButton(rowKey, f.text)}
                 </li>
+                {subFor === rowKey && subInput(depth, (text) => onNoteSubtask(n, text))}
+                </Fragment>
               )
             })}
           </ul>

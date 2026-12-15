@@ -47,6 +47,9 @@ pub struct NoteTask {
     /// The line as it stands, to tell whether the note changed since.
     pub raw: String,
     pub fields: Fields,
+    /// The line of the task this one is a subtask of: the nearest task
+    /// above it in the list with less indent.
+    pub parent: Option<usize>,
 }
 
 fn mark_of(status: TaskStatus) -> char {
@@ -301,6 +304,61 @@ pub fn problem(f: &Fields) -> Option<&'static str> {
     } else {
         None
     }
+}
+
+/// How far a line is indented; a tab counts as four.
+pub fn indent_of(line: &str) -> usize {
+    line.chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .map(|c| if c == '\t' { 4 } else { 1 })
+        .sum()
+}
+
+fn is_list_item(trimmed: &str) -> bool {
+    let after_number = trimmed.trim_start_matches(|c: char| c.is_ascii_digit());
+    ["- ", "* ", "+ "].iter().any(|b| trimmed.starts_with(b))
+        || (after_number.len() < trimmed.len()
+            && (after_number.starts_with(". ") || after_number.starts_with(") ")))
+}
+
+/// The tasks of a note's text with the line of the task each belongs to.
+/// A task is a subtask of the nearest task above it in the same list with
+/// less indent; a paragraph or heading ends the list.
+pub fn tasks_with_parents(text: &str) -> Vec<(usize, Fields, Option<usize>)> {
+    let mut out = Vec::new();
+    let mut fenced = false;
+    // The list items the current line lies under: indent and, for a task, its line.
+    let mut above: Vec<(usize, Option<usize>)> = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let t = line.trim_start();
+        if t.starts_with("```") || t.starts_with("~~~") {
+            fenced = !fenced;
+            continue;
+        }
+        if fenced || t.is_empty() {
+            continue;
+        }
+        let indent = indent_of(line);
+        if !is_list_item(t) {
+            // Text continuing an item stays inside the list; text at the margin ends it.
+            if indent == 0 {
+                above.clear();
+            }
+            continue;
+        }
+        while above.last().is_some_and(|(d, _)| *d >= indent) {
+            above.pop();
+        }
+        let task = parse_line(line);
+        if let Some(f) = task {
+            let parent = above.iter().rev().find_map(|(_, l)| *l);
+            out.push((i, f, parent));
+            above.push((indent, Some(i)));
+        } else {
+            above.push((indent, None));
+        }
+    }
+    out
 }
 
 /// The tasks of a note's text with their line numbers; lines in fenced code

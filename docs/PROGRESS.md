@@ -344,6 +344,16 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - **Hilfe und Tutorial:** zwei Hinweise im Hilfe-Dialog; Tutorial 2 hat die Abschnitte 9 (Kalender) und 10 (Aufgaben in Notizen, Projekt und Thema) mit zwei Bildern (`calendar_shots` in `scripts/tutorial_shots.py`, einzeln ausgeführt; das ganze Skript lief nicht).
 - Geprüft: 1 Rust-Test der Schnittstelle, 6 Unit-Tests, 7 Browser-Prüfungen (KI gegen den Mock-Assistenten). Nicht geprüft: ein echter Assistent mit `set_task`; die Werkzeuge über einen echten MCP-Client; die englische Hilfe im Bild.
 
+## Unteraufgaben (2026-12-15, Wunsch des Auftraggebers)
+
+Fertig: Unteraufgaben in Notizen (eingerückte Checkbox, `NoteTask.parent`, `vault_task_add`), Baum mit Griff und Zähler in der Aufgabenliste (Map und „Aus Notizen“), im Kalender und in der Notiz-Vorschau, „+“ in der Liste und „Unteraufgabe hinzufügen“ im Kalendermenü. `list_tasks` der Assistenten-Schnittstelle nennt die Zeile der Aufgabe darüber.
+
+Geprüft: 1 Rust-Test, 13 Unit-Tests, Browser-Szenario `subtasks` mit 18 Prüfungen; `ui_check.py` gesamt 377.
+
+Nebenbefund: In `ui_check.py` hieß das Szenario der Notiz-Formatleiste wie das ältere Format-Szenario und hat es verdeckt; das ältere (11 Prüfungen) lief seit `af0dc37` nicht, das neue doppelt. Umbenannt in `note_format_scenario`; beide laufen wieder.
+
+Nicht geprüft: echtes App-Fenster. Offen: Die KI-Leiste kann keine Unteraufgabe in einer Notiz anlegen; im Kalender lässt sich eine Unteraufgabe nicht per Ziehen einer anderen Aufgabe zuordnen; die Gliederung zeigt keinen Zähler.
+
 ## Formatierungsleiste in Notizen (2026-12-15, Wunsch des Auftraggebers)
 
 - **Leiste:** `ui/src/notes/FormatBar.tsx`, 19 Formate in vier Gruppen, über der Vorschau rechts (bleibt beim Rollen stehen) und über dem Text links. Die Logik steht als reine Funktion in `ui/src/notes/format.ts` (`applyFormat`): Zeichenformate umschließen die Markierung und nehmen sich wieder weg, Zeilenformate (Überschrift, Listen, Checkbox, Zitat) gelten für alle berührten Zeilen, Tabelle und Trennlinie kommen auf eigene Zeilen.

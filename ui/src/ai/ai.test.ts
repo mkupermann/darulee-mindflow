@@ -247,7 +247,7 @@ describe('tasks, their project and subject, and tasks in notes', () => {
   const planned: Sheet = structuredClone(sheet)
   planned.nodes.agentur.task = { ...planned.nodes.agentur.task!, priority: 2, project: 'Haus am See', subject: 'Finanzen' }
   const doc = { sheets: [planned, { ...structuredClone(sheet), id: 's2', name: 'Zweites' }], people } as unknown as Document
-  const inNote = { note: 'Ablage/Plan', line: 3, raw: '- [ ] Besuch planen', fields: { text: 'Besuch planen', status: 'open' as const, priority: null, start: null, due: '2027-02-01', completed: null, people: ['Ben'], tags: ['vertrieb'], project: 'Umzug', subject: '' } }
+  const inNote = { note: 'Ablage/Plan', line: 3, raw: '- [ ] Besuch planen', parent: null, fields: { text: 'Besuch planen', status: 'open' as const, priority: null, start: null, due: '2027-02-01', completed: null, people: ['Ben'], tags: ['vertrieb'], project: 'Umzug', subject: '' } }
 
   it('the outline of the map names priority, project and subject of a task', () => {
     expect(mapContext(planned, [], people).text).toContain('[t3] Agentur / zweite Zeile {task: in_progress, due 2027-01-31, priority 2, project Haus am See, subject Finanzen, by Anna}')

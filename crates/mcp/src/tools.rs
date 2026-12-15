@@ -733,6 +733,7 @@ fn list_tasks(session: &mut Session, args: &Value) -> Result<String, String> {
             add("completed", f.completed.clone());
             add("assignees", Some(f.people.join(", ")));
             add("tags", Some(f.tags.join(", ")));
+            add("subtask of line", t.parent.map(|p| (p + 1).to_string()));
             let _ = writeln!(
                 out,
                 "- {} [note: {}, line: {}]: {}",

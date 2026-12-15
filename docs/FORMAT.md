@@ -191,4 +191,6 @@ Aufgaben in Notizen stehen nicht im Dokument, sondern als Checkbox-Zeile in der 
 | `~Name`, `~[Name mit Leerzeichen]` | Thema |
 | `🛫`, `📅`, `✅` + `JJJJ-MM-TT` | Beginn, Fälligkeit, erledigt am (wie im Obsidian-Tasks-Plugin) |
 
+**Unteraufgaben:** Eine Checkbox-Zeile, die tiefer eingerückt unter einer anderen Checkbox-Zeile derselben Liste steht, ist deren Unteraufgabe (ein Tabulator zählt als vier Leerzeichen). Zeilen ohne Checkbox dazwischen ändern daran nichts; Text am Zeilenanfang beendet die Liste. Eine neue Unteraufgabe wird hinter die tieferen Zeilen der Aufgabe geschrieben, so eingerückt wie die erste vorhandene, sonst zwei Leerzeichen tiefer.
+
 Ein Name beginnt mit einem Buchstaben, damit „+49“ oder ein einzelnes Zeichen Text bleiben. Zeilen in Code-Blöcken sind keine Aufgaben. Beim Zurückschreiben bleiben Einrückung und Aufzählungszeichen; die Marken stehen in fester Reihenfolge hinter dem Text.

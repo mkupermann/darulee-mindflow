@@ -41,6 +41,8 @@ export const vault = {
   /** The checkbox lines of all notes, as tasks. */
   tasks: () => call<NoteTask[]>('vault_tasks'),
   /** Rewrites the line of a task; fails when the note changed since the task was read. */
+  /** Adds an open subtask below a task in a note. */
+  addSubtask: (task: NoteTask, text: string) => call<NoteTask>('vault_task_add', { name: task.note, line: task.line, raw: task.raw, text }),
   setTask: (task: NoteTask, fields: NoteTaskFields) => call<NoteTask>('vault_task_set', { name: task.note, line: task.line, raw: task.raw, task: fields }),
   createFolder: (name: string) => call<VaultListing>('vault_folder_create', { name }),
   /** What deleting a folder would remove: notes and other files, hidden ones included. */

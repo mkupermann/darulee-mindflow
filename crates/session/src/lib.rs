@@ -1126,6 +1126,9 @@ struct VaultParams {
     raw: String,
     #[serde(default)]
     task: Option<note_tasks::Fields>,
+    /// The text of a new subtask.
+    #[serde(default)]
+    text: String,
 }
 
 /// Project calls: a folder with maps and notes, and its packed form.
@@ -1291,6 +1294,13 @@ fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Val
                 .set_task(&p.name, p.line, &p.raw, &task)
                 .map_err(fail)?;
             Ok(serde_json::to_value(set).expect("serializes"))
+        }
+        "vault_task_add" => {
+            let added = session
+                .need_vault()?
+                .add_subtask(&p.name, p.line, &p.raw, &p.text)
+                .map_err(fail)?;
+            Ok(serde_json::to_value(added).expect("serializes"))
         }
         "vault_search" => {
             Ok(serde_json::to_value(session.need_vault()?.search(&p.query)).expect("serializes"))
@@ -1487,6 +1497,7 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
         | "vault_search"
         | "vault_tasks"
         | "vault_task_set"
+        | "vault_task_add"
         | "vault_ink_read"
         | "vault_ink_write"
         | "vault_folder_create"

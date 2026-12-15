@@ -249,9 +249,17 @@ def main() -> int:
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
         page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
-        page.on("console", lambda m: m.type == "error" and errors.append(f"[format] {m.text}"))
-        page.on("pageerror", lambda e: errors.append(f"[format] {e}"))
-        format_scenario(page, errors)
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[note format] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[note format] {e}"))
+        note_format_scenario(page, errors)
+        browser.close()
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[subtasks] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[subtasks] {e}"))
+        subtasks_scenario(page, errors)
         browser.close()
 
     for e in errors:
@@ -1737,14 +1745,144 @@ def files_scenario(page, errors):
     page.evaluate("localStorage.removeItem('project.path')")
 
 
-def format_scenario(page, errors):
+def subtasks_scenario(page, errors):
+    """Tasks have subtasks, on the map and in notes; task list, calendar and note preview fold them."""
+    import tempfile
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[subtasks] {what}")
+
+    folder = Path(tempfile.mkdtemp(prefix="mindmap-subtasks-"))
+    plan = folder / "Plan.md"
+    plan.write_text("# Plan\n\n- [ ] Umzug\n  - [x] Kartons\n    - [ ] Etiketten\n  - [ ] Wagen\n- [ ] Feier\n", encoding="utf-8")
+    nodes = lambda: core_state(page)["document"]["sheets"][0]["nodes"]
+    node = lambda text: next(n for n in nodes().values() if n["text"] == text)
+
+    page.add_init_script(f"localStorage.getItem('vault.path') || localStorage.setItem('vault.path', {json.dumps(str(folder))})")
+    page.on("dialog", lambda d: d.accept())
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Kanban-Board").click()
+    page.wait_for_timeout(500)
+
+    # The task list: subtasks stand under their task and fold away.
+    page.get_by_role("tab", name="Aufgaben", exact=True).click()
+    page.wait_for_selector(".task-list.from-notes")
+    tasks = page.locator(".tasks")
+    rows = lambda sel: page.locator(f"{sel} > li.task-row:not(.task-sub-new)").evaluate_all(
+        "els => els.map(e => '  '.repeat(Number(e.dataset.depth)) + [...e.querySelector('.task-text').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim())"
+    )
+    check(rows(".task-list.from-notes") == ["Umzug", "  Wagen", "  Kartons", "    Etiketten", "Feier"], f"tasks from a note stand as a tree, by the indent of their lines: {rows('.task-list.from-notes')}")
+    tasks.get_by_role("button", name="Unteraufgaben verbergen: Umzug").click()
+    check(rows(".task-list.from-notes") == ["Umzug", "Feier"], "a task folds away everything below it")
+    tasks.get_by_role("button", name="Unteraufgaben zeigen: Umzug").click()
+    tasks.get_by_role("button", name="Unteraufgaben verbergen: Kartons").click()
+    check(rows(".task-list.from-notes") == ["Umzug", "  Wagen", "  Kartons", "Feier"], "a subtask folds only what is below itself")
+    tasks.get_by_role("button", name="Unteraufgaben zeigen: Kartons").click()
+
+    # A subtask is added from the list: to a task of the map and to a task in a note.
+    first = ".task-list:not(.from-notes)"
+    tasks.get_by_role("button", name="Unteraufgabe hinzufügen: Entwurf schreiben").click()
+    page.get_by_label("Neue Unteraufgabe").fill("Gliederung")
+    page.get_by_label("Neue Unteraufgabe").press("Enter")
+    page.wait_for_function("[...document.querySelectorAll('.task-row.sub .task-text')].some(e => e.textContent.includes('Gliederung'))")
+    made = node("Gliederung")
+    check(made["parent"] == node("Entwurf schreiben")["id"] and made["task"]["status"] == "open", "“+” on a task of the map adds a topic below it that is an open task")
+    listed = rows(first)
+    check(listed[listed.index("Entwurf schreiben") + 1] == "  Gliederung" and tasks.get_by_role("button", name="Unteraufgaben verbergen: Entwurf schreiben").count() == 1, f"it stands under its task, which now folds: {listed}")
+    tasks.get_by_role("button", name="Unteraufgabe hinzufügen: Feier").click()
+    page.get_by_label("Neue Unteraufgabe").fill("Gäste einladen")
+    page.get_by_label("Neue Unteraufgabe").press("Enter")
+    page.wait_for_function("[...document.querySelectorAll('.from-notes .task-row.sub .task-text')].some(e => e.textContent.includes('Gäste einladen'))")
+    check(plan.read_text(encoding="utf-8").endswith("- [ ] Feier\n  - [ ] Gäste einladen\n"), "“+” on a task in a note writes an indented check box below it")
+    page.screenshot(path=str(OUT / "subtasks-01-list.png"))
+
+    # A filter that only a subtask passes shows it on its own.
+    page.get_by_label("Aufgaben filtern").fill("etiketten")
+    page.wait_for_timeout(300)
+    check(rows(".task-list.from-notes") == ["Etiketten"], f"a subtask alone in the list stands at the margin: {rows('.task-list.from-notes')}")
+    page.get_by_label("Aufgaben filtern").fill("")
+
+    # The calendar: a task shows how many subtasks are done and unfolds them.
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector(".cal-unscheduled .cal-task")
+    side = page.locator(".cal-unscheduled")
+    top = side.locator(":scope > ul > .cal-item > .cal-row .cal-text").all_inner_texts()
+    check("Umzug" in top and "Feier" in top and not {"Kartons", "Wagen", "Etiketten"} & set(top), f"a subtask stands below its task, not a second time beside it: {top}")
+    fold = side.get_by_role("button", name="Unteraufgaben verbergen: Umzug")
+    subs = side.locator(".cal-item", has=page.get_by_role("button", name="Unteraufgaben verbergen: Umzug")).first.locator(".cal-subs").first
+    check(fold.inner_text().strip() == "▾ 1/2" and subs.locator(":scope > .cal-item > .cal-row .cal-text").all_inner_texts() == ["Kartons", "Wagen"], f"a task shows its subtasks and how many are done: {fold.inner_text().strip()}")
+    check(subs.locator(".cal-subs .cal-text").all_inner_texts() == ["Etiketten"], "and a subtask shows its own")
+    fold.click()
+    check(side.get_by_role("button", name="Unteraufgaben zeigen: Umzug").inner_text().strip() == "▸ 1/2" and side.locator('.cal-task[data-task="note:Plan#3"]').count() == 0, "the handle folds them away")
+    side.locator('.cal-task[data-task="note:Plan#2"]').first.click(button="right")
+    page.get_by_role("menuitem", name="Unteraufgabe hinzufügen").click()
+    page.get_by_label("Neue Unteraufgabe").fill("Schlüssel abgeben")
+    page.get_by_label("Neue Unteraufgabe").press("Enter")
+    page.wait_for_function("[...document.querySelectorAll('.cal-subs .cal-text')].some(e => e.textContent === 'Schlüssel abgeben')")
+    check("  - [ ] Wagen\n  - [ ] Schlüssel abgeben\n- [ ] Feier" in plan.read_text(encoding="utf-8"), "the menu of a task adds a subtask, which shows at once")
+    page.screenshot(path=str(OUT / "subtasks-02-calendar.png"))
+    page.reload()
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector(".cal-unscheduled .cal-task")
+    page.locator(".cal-unscheduled").get_by_role("button", name="Unteraufgaben verbergen: Kartons").click()
+    page.reload()
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector(".cal-unscheduled .cal-task")
+    check(page.locator(".cal-unscheduled").get_by_role("button", name="Unteraufgaben zeigen: Kartons").count() == 1 and page.locator(".cal-unscheduled").get_by_role("button", name="Unteraufgaben verbergen: Umzug").count() == 1, "what was folded stays folded on the next visit")
+
+    # The note itself: nested check boxes keep their steps and fold.
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-tree")
+    page.locator(".notes-tree .tree-row[title='Plan']").click()
+    read = page.locator(".note-read")
+    read.locator("li.check").first.wait_for()
+    items = lambda: read.locator("li.check").evaluate_all("els => els.map(e => (parseInt(e.style.marginLeft) || 0) / 22 + ':' + e.textContent.replace(/[▸▾]/g, '').trim())")
+    check(items()[:4] == ["0:Umzug", "1:Kartons", "2:Etiketten", "1:Wagen"], f"the preview shows subtasks stepped in: {items()}")
+    read.get_by_role("button", name="Unteraufgaben verbergen: Umzug").click()
+    check(items()[:2] == ["0:Umzug", "0:Feier"] and read.locator(".md-inline-edit").count() == 0, f"a click on the handle folds them and does not start editing: {items()}")
+    read.get_by_role("button", name="Unteraufgaben zeigen: Umzug").click()
+    check(len(items()) == 7, "and shows them again")
+    page.screenshot(path=str(OUT / "subtasks-03-note.png"))
+
+    # On a board a subtask is a card below its card.
+    page.get_by_role("button", name="Zur Map").click()
+    # The calendar was in front before the notes; its button leads back to the board.
+    page.wait_for_selector(".cal-unscheduled")
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector("[data-node]")
+    # The reload above began a new document.
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Kanban-Board").click()
+    page.wait_for_timeout(500)
+    card = node("Entwurf schreiben")
+    page.get_by_role("tab", name="Aufgaben", exact=True).click()
+    page.locator(".tasks").get_by_role("button", name="Unteraufgabe hinzufügen: Entwurf schreiben").click()
+    page.get_by_label("Neue Unteraufgabe").fill("Quellen sammeln")
+    page.get_by_label("Neue Unteraufgabe").press("Enter")
+    page.wait_for_function("[...document.querySelectorAll('.task-row.sub .task-text')].some(e => e.textContent.includes('Quellen sammeln'))")
+    sub = node("Quellen sammeln")
+    check(sub["parent"] == card["id"] and page.locator(f'[data-node="{sub["id"]}"]').count() == 1, "on a board the subtask is a card below its card")
+    page.keyboard.press("Escape")
+    page.locator(f'[data-node="{card["id"]}"]').click()
+    page.keyboard.press("Meta+z")
+    page.wait_for_timeout(400)
+    check(not any(n["text"] == "Quellen sammeln" for n in nodes().values()), "and ⌘Z takes it back")
+
+
+def note_format_scenario(page, errors):
     """The format bar of a note: it formats what is marked while writing on the right, and the preview shows it."""
     import tempfile
 
     def check(cond, what):
         print(("ok   " if cond else "FAIL ") + what)
         if not cond:
-            errors.append(f"[format] {what}")
+            errors.append(f"[note format] {what}")
 
     folder = Path(tempfile.mkdtemp(prefix="mindmap-format-"))
     (folder / "Text.md").write_text("Erster Absatz mit wichtigem Wort.\n", encoding="utf-8")

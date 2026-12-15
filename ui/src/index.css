@@ -5665,3 +5665,119 @@ button.layer-name {
   border: 0;
   border-top: 1px solid var(--border);
 }
+
+/* ---------- Subtasks: fold handles in task list, calendar and notes ---------- */
+
+.task-fold {
+  flex: none;
+  width: 16px;
+  height: 20px;
+  margin: 0 -4px 0 -6px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+span.task-fold {
+  cursor: default;
+}
+
+button.task-fold:hover,
+.task-sub-add:hover,
+.cal-fold:hover,
+.md-fold:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.task-sub-add {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.task-row:hover .task-sub-add,
+.task-sub-add:focus-visible {
+  opacity: 1;
+}
+
+.task-sub-new input {
+  flex: 1;
+  min-width: 0;
+  padding: 3px 6px;
+  border: 1px solid var(--selection);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+}
+
+.cal-row {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+}
+
+.cal-row .cal-task {
+  flex: 1;
+  min-width: 0;
+}
+
+.cal-fold {
+  flex: none;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cal-when {
+  flex: none;
+  font-size: 11px;
+}
+
+.cal-subs {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 3px 0 2px 10px;
+  padding: 0 0 0 6px;
+  border-left: 2px solid var(--border);
+  list-style: none;
+}
+
+.markdown li.sub {
+  list-style-position: outside;
+}
+
+.md-fold {
+  width: 16px;
+  height: 18px;
+  margin: 0 2px 0 -18px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+}

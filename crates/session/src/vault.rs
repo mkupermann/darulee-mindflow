@@ -617,16 +617,68 @@ impl Vault {
         for n in self.list() {
             let text = self.read(&n.name).unwrap_or_default();
             let lines: Vec<&str> = text.lines().collect();
-            for (line, fields) in crate::note_tasks::tasks_in(&text) {
+            for (line, fields, parent) in crate::note_tasks::tasks_with_parents(&text) {
                 out.push(crate::note_tasks::NoteTask {
                     note: n.name.clone(),
                     line,
                     raw: lines[line].to_string(),
                     fields,
+                    parent,
                 });
             }
         }
         out
+    }
+
+    /// Adds a subtask to the task in line `line` of a note: an open check box
+    /// below the task and everything that belongs to it, one step further in.
+    /// `raw` is the task's line as the caller read it.
+    pub fn add_subtask(
+        &self,
+        name: &str,
+        line: usize,
+        raw: &str,
+        text: &str,
+    ) -> Result<crate::note_tasks::NoteTask, VaultError> {
+        use crate::note_tasks::{Fields, format_line, indent_of, problem};
+        let fields = Fields {
+            text: text.split_whitespace().collect::<Vec<_>>().join(" "),
+            ..Fields::default()
+        };
+        if let Some(why) = problem(&fields) {
+            return Err(VaultError::BadTask(why));
+        }
+        let content = self.read(name)?;
+        let mut lines: Vec<String> = content.lines().map(str::to_string).collect();
+        if lines.get(line).is_none_or(|l| l != raw) || crate::note_tasks::parse_line(raw).is_none()
+        {
+            return Err(VaultError::Changed(name.to_string()));
+        }
+        let own = indent_of(raw);
+        let mut end = line + 1;
+        while end < lines.len() && !lines[end].trim().is_empty() && indent_of(&lines[end]) > own {
+            end += 1;
+        }
+        // As far in as the lines already below it, or two spaces further than the task.
+        let inner = if end > line + 1 {
+            indent_of(&lines[line + 1])
+        } else {
+            own + 2
+        };
+        let made = format_line(&format!("{}- [ ] ", " ".repeat(inner)), &fields);
+        lines.insert(end, made.clone());
+        let mut out = lines.join("\n");
+        if content.ends_with('\n') || content.is_empty() {
+            out.push('\n');
+        }
+        self.write(name, &out)?;
+        Ok(crate::note_tasks::NoteTask {
+            note: name.trim().trim_end_matches(".md").to_string(),
+            line: end,
+            raw: made,
+            fields,
+            parent: Some(line),
+        })
     }
 
     /// Rewrites the task in line `line` of a note. `raw` is the line as the
@@ -658,6 +710,10 @@ impl Vault {
             line,
             raw: lines[line].clone(),
             fields: crate::note_tasks::parse_line(&lines[line]).unwrap_or_else(|| fields.clone()),
+            parent: crate::note_tasks::tasks_with_parents(&out)
+                .into_iter()
+                .find(|(l, _, _)| *l == line)
+                .and_then(|(_, _, p)| p),
         })
     }
 

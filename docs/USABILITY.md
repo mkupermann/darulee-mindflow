@@ -203,6 +203,13 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | Aufgaben-Kalender: Die Hinweiszeile unten zeigt die Tasten der Map | 1 Sichtbarkeit des Systemstatus | 1 | offen |
 | Aufgaben-Kalender: Filter und gezeigter Zeitraum gehen beim Verlassen der Ansicht verloren | 7 Flexibilität | 1 | offen |
 
+## Unteraufgaben (2026-12-15)
+
+- Behoben (Schwere 3, Sichtbarkeit des Systemzustands): Im Kalender stand eine Unteraufgabe zugleich unter ihrer Aufgabe und daneben; sie steht in derselben Spalte nur noch darunter.
+- Behoben (Schwere 2): Die Griffe waren mit 11 px kaum zu sehen; jetzt 14 px.
+- Offen (Schwere 1): „+“ in der Aufgabenliste erscheint erst beim Überfahren der Zeile; mit der Tastatur ist es erreichbar.
+- Offen (Schwere 1): Eingeklapptes in der Notiz-Vorschau gilt nur, solange die Notiz offen ist.
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

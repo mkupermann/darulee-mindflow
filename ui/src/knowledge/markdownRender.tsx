@@ -6,7 +6,8 @@ import { INLINE_MATH } from './math'
 export type Block =
   | { kind: 'h'; level: number; text: string }
   | { kind: 'p'; text: string }
-  | { kind: 'ul' | 'ol'; items: { text: string; checked: boolean | null }[] }
+  /** `depth`: how many items of the list an item lies under (0 at the margin). */
+  | { kind: 'ul' | 'ol'; items: { text: string; checked: boolean | null; depth: number }[] }
   /** A displayed formula: `$$…$$` on one line, or the lines between two `$$` lines. */
   | { kind: 'math'; tex: string }
   /** Lines beginning with `>`. */
@@ -24,6 +25,8 @@ export function parseLocated(source: string): LocatedBlock[] {
   const out: LocatedBlock[] = []
   let para: string[] = []
   let paraFrom = 0
+  /** Per list: the indents of the items the current one lies under, itself last. */
+  const indents = new Map<LocatedBlock, number[]>()
   const flush = (at: number) => {
     if (para.length) out.push({ block: { kind: 'p', text: para.join(' ') }, from: paraFrom, to: at, itemLines: [] })
     para = []
@@ -113,13 +116,23 @@ export function parseLocated(source: string): LocatedBlock[] {
     } else if (ul || ol) {
       flush(i)
       const kind = ul ? 'ul' : 'ol'
-      const item = ul ? { text: ul[2], checked: ul[1] === undefined ? null : ul[1].toLowerCase() === 'x' } : { text: ol![1], checked: null }
+      const indent = [...(/^\s*/.exec(raw)?.[0] ?? '')].reduce((n, c) => n + (c === '\t' ? 4 : 1), 0)
+      const item = ul ? { text: ul[2], checked: ul[1] === undefined ? null : ul[1].toLowerCase() === 'x', depth: 0 } : { text: ol![1], checked: null, depth: 0 }
       const last = out[out.length - 1]
       if (last && last.block.kind === kind && last.to === i) {
+        // Deeper than the item above: one step in. Otherwise as deep as the last item not further in.
+        const steps = indents.get(last) ?? []
+        while (steps.length && steps[steps.length - 1] > indent) steps.pop()
+        if (!steps.length || steps[steps.length - 1] < indent) steps.push(indent)
+        item.depth = steps.length - 1
         last.block.items.push(item)
         last.itemLines.push(i)
         last.to = i + 1
-      } else out.push({ block: { kind, items: [item] }, from: i, to: i + 1, itemLines: [i] })
+      } else {
+        const made: LocatedBlock = { block: { kind, items: [item] }, from: i, to: i + 1, itemLines: [i] }
+        indents.set(made, [indent])
+        out.push(made)
+      }
     } else {
       if (!para.length) paraFrom = i
       para.push(line.trim())
@@ -213,8 +226,17 @@ export function renderBlocks(source: string, onLink?: (url: string) => void): Re
   return parseBlocks(source).map((b, i) => renderBlock(b, i, onLink))
 }
 
-/** One block; `onCheck` makes the boxes of a check list clickable (item index). */
-export function renderBlock(b: Block, i: number, onLink?: (url: string) => void, onCheck?: (item: number) => void): ReactNode {
+/** Folding the items of a list: which items (by index) hide what is below them. */
+export interface Fold {
+  folded: ReadonlySet<number>
+  toggle: (item: number) => void
+  /** Words for the handle: "show" and "hide" what is below. */
+  show: string
+  hide: string
+}
+
+/** One block; `onCheck` makes the boxes of a check list clickable (item index), `fold` gives items with items below them a handle. */
+export function renderBlock(b: Block, i: number, onLink?: (url: string) => void, onCheck?: (item: number) => void, fold?: Fold): ReactNode {
   {
     if (b.kind === 'h') {
       const Tag = (['h3', 'h4', 'h5'] as const)[b.level - 1]
@@ -268,19 +290,34 @@ export function renderBlock(b: Block, i: number, onLink?: (url: string) => void,
       )
     }
     const List = b.kind
+    /** The depth of a folded item: everything deeper that follows is hidden. Infinity when nothing is. */
+    let hiddenBelow = Infinity
     return (
       <List key={i}>
-        {b.items.map((item, j) => (
-          <li key={j} className={item.checked === null ? undefined : 'check'}>
-            {item.checked !== null &&
-              (onCheck ? (
-                <input type="checkbox" checked={item.checked} onChange={() => onCheck(j)} onClick={(e) => e.stopPropagation()} aria-label={item.text} />
-              ) : (
-                <input type="checkbox" checked={item.checked} readOnly tabIndex={-1} />
-              ))}
-            {renderInline(item.text, onLink, `b${i}l${j}`)}
-          </li>
-        ))}
+        {b.items.map((item, j) => {
+          if (item.depth > hiddenBelow) return null
+          hiddenBelow = Infinity
+          const parent = !!fold && (b.items[j + 1]?.depth ?? 0) > item.depth
+          const closed = parent && fold!.folded.has(j)
+          if (closed) hiddenBelow = item.depth
+          const classes = [item.checked === null ? '' : 'check', item.depth ? 'sub' : ''].filter(Boolean).join(' ')
+          return (
+            <li key={j} className={classes || undefined} style={item.depth ? { marginLeft: item.depth * 22 } : undefined}>
+              {parent && (
+                <button type="button" className="md-fold" aria-expanded={!closed} aria-label={`${closed ? fold!.show : fold!.hide}: ${item.text}`} onClick={(e) => (e.stopPropagation(), fold!.toggle(j))}>
+                  {closed ? '▸' : '▾'}
+                </button>
+              )}
+              {item.checked !== null &&
+                (onCheck ? (
+                  <input type="checkbox" checked={item.checked} onChange={() => onCheck(j)} onClick={(e) => e.stopPropagation()} aria-label={item.text} />
+                ) : (
+                  <input type="checkbox" checked={item.checked} readOnly tabIndex={-1} />
+                ))}
+              {renderInline(item.text, onLink, `b${i}l${j}`)}
+            </li>
+          )
+        })}
       </List>
     )
   }

@@ -40,6 +40,8 @@ export interface CalTask {
   tags: string[]
   /** Present when the task is a line in a note. */
   note?: NoteTask
+  /** Key of the task this one is a subtask of: on the map the nearest task above it, in a note the task it is indented under. */
+  parent: string | null
 }
 
 export interface CalFilter {
@@ -101,11 +103,12 @@ export function shift(view: CalView, anchor: string, by: number): string {
 export function collectTasks(doc: Document): CalTask[] {
   const out: CalTask[] = []
   for (const sheet of doc.sheets) {
-    const walk = (id: string) => {
+    const walk = (id: string, above: string | null) => {
       const n = sheet.nodes[id]
       if (!n) return
       if (n.task)
         out.push({
+          parent: above,
           key: `${sheet.id}/${n.id}`,
           sheet: sheet.id,
           sheetName: sheet.name,
@@ -115,9 +118,10 @@ export function collectTasks(doc: Document): CalTask[] {
           people: n.task.assignees.map((id) => doc.people[id]?.name).filter((name): name is string => !!name),
           tags: n.tags,
         })
-      n.children.forEach(walk)
+      const next = n.task ? `${sheet.id}/${n.id}` : above
+      n.children.forEach((c) => walk(c, next))
     }
-    sheet.roots.forEach(walk)
+    sheet.roots.forEach((r) => walk(r, null))
   }
   return out
 }
@@ -150,6 +154,7 @@ export function noteItems(tasks: NoteTask[], people: { name: string }[] = []): C
     people: [...new Set(t.fields.people.map((n) => personName(n, people)))],
     tags: t.fields.tags,
     note: t,
+    parent: t.parent == null ? null : `note:${t.note}#${t.parent}`,
   }))
 }
 
@@ -219,6 +224,21 @@ export function noteWithStatus(fields: NoteTaskFields, status: TaskStatus, today
  * open tasks, otherwise below the sheet's first central topic. Null without a
  * text or without a mind map to put it on.
  */
+/** The command that adds a subtask to a task of the map: a topic below it that is an open task. Null without a text or a task to add to. */
+export function newSubtask(doc: Document, sheetId: string, parentId: string, text: string, id: string): Command | null {
+  const title = text.split(/\s+/).filter(Boolean).join(' ')
+  const parent = doc.sheets.find((s) => s.id === sheetId)?.nodes[parentId]
+  if (!title || !parent) return null
+  const task: Task = { status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], project: '', subject: '' }
+  return {
+    type: 'batch',
+    commands: [
+      { type: 'add_node', sheet: sheetId, node: id, parent: parent.id, index: parent.children.length, text: title, position: { x: parent.position.x + 180, y: parent.position.y + parent.children.length * 60 } },
+      { type: 'set_task', sheet: sheetId, node: id, task },
+    ],
+  }
+}
+
 export function newTask(doc: Document, shown: string, day: string, text: string, id: string): { sheet: string; node: string; command: Command } | null {
   const title = text.trim()
   if (!title) return null
