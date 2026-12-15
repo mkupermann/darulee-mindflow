@@ -55,7 +55,7 @@ Unbekannte Einträge werden beim Lesen ignoriert. Asset-Namen, die dem Muster ni
 }
 ```
 
-Knoten haben zusätzlich `kind` (Notationstyp), `size` (feste Größe), `note_ref` (Name der Notizdatei im Notizordner), `study` (Lernstoff samt Unterthemen), `cards` (eigene Lernkarten), `reviews` (Wiederholungsstand je Karte), `pinned` (von Hand platziert; automatische Layouts lassen sie stehen), `note` (Markdown) und `tags` (getrimmt, eindeutig, nicht leer). Blätter haben `frames` (`{ id: { id, title, members: [node ids], style } }`; gelöschte Mitglieder werden ignoriert).
+Knoten haben zusätzlich `kind` (Notationstyp), `size` (feste Größe), `note_ref` (Name der Notizdatei im Notizordner), `study` (Lernstoff samt Unterthemen), `cards` (eigene Lernkarten), `reviews` (Wiederholungsstand je Karte), `pinned` (von Hand platziert; automatische Layouts lassen sie stehen), `column_status` (Spalte eines Aufgaben-Boards: ein Aufgabenstatus oder `null`; darf in älteren Dateien fehlen und gilt dann als `null`, eine neue Formatversion war nicht nötig), `note` (Markdown) und `tags` (getrimmt, eindeutig, nicht leer). Blätter haben `frames` (`{ id: { id, title, members: [node ids], style } }`; gelöschte Mitglieder werden ignoriert).
 
 Kanten haben `source_anchor`/`target_anchor`: `top`, `right`, `bottom`, `left`, `center` oder `null` (automatisch).
 

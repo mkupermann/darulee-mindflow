@@ -1635,6 +1635,9 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
                     },
                     de,
                 ),
+                "kanban" => templates::strip_people(
+                    templates::kanban_sheet(if de { "Kanban-Board" } else { "Kanban board" }, de).0,
+                ),
                 _ => return Err(ApiError::new("bad_request", "unknown sheet template")),
             };
             session

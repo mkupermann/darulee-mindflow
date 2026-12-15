@@ -1064,5 +1064,16 @@
   "etvx.sheetLong": "Sheet from template: process template SIPOC-R / ETVX",
   "etvx.stepLong": "Insert ETVX process step (SIPOC-R with entry and exit gate)",
   "etvx.next": "Next process step (chained, exit → entry)",
-  "etvx.here": "Insert ETVX process step here"
+  "etvx.here": "Insert ETVX process step here",
+  "kanban.sheetLong": "Sheet from template: Kanban board",
+  "kanban.column": "Board column for status",
+  "kanban.noColumn": "not a column",
+  "kanban.columnHint": "As a board column the topic sets the status of the topics directly below it. When a card's status changes, it moves to the matching column.",
+  "filter.label": "Filter the board",
+  "filter.people": "People",
+  "filter.tags": "Tags",
+  "filter.clear": "Clear filter",
+  "filter.showBar": "Show filter bar (people and tags)",
+  "filter.hideBar": "Hide filter bar",
+  "search.example.any": "#purchasing,concept — either will do (also @anna,ben)"
 }

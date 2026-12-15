@@ -247,6 +247,13 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Tests: `ui/src/knowledge/math.test.ts` (6 Fälle: Satz im Text, Beträge und `\$`, Code und Hervorhebung, Block-Formeln mit Zeilenangaben, offenes `$$`, Fehler und Sicherheit).
 - Geprüft unter Windows 11: Darstellung einer echten Lernnotiz und einer Themennotiz in der Oberfläche gegen den echten Kern (Chromium, Bildschirmfotos), `./scripts/check.sh` grün, MSI gebaut. `scripts/ui_check.py` 157/157 ok; unter Windows nur mit einer Seite, die sich als macOS ausgibt, weil die Prüfung Mac-Kürzel (⌘N) sucht. Zwei Konsolenfehler im Medientest (HTTP 400) treten unter Windows auch ohne diese Änderung auf (Gegenprobe auf `main`). Nicht geprüft: WebKit (macOS-App). Nicht umgesetzt: Formeln im Thementext auf der Fläche und in den Exporten.
 
+## Kanban-Board und Filterleiste (2026-12-15, Wunsch des Auftraggebers)
+- Vorlage „Kanban-Board“ (neues Dokument und „+ Kanban“ als Blatt): `crates/session/src/templates.rs`. Spalten sind Themen mit `Node.column_status` (Befehl `SetColumnStatus`), Regel in `crates/core/src/kanban.rs` und `ui/src/board/kanban.ts`. Filterleiste: `ui/src/board/FilterBar.tsx`, `filter.ts`; Alternativen in der Suche (`#a,b`, `@anna,ben`) in `ui/src/knowledge/query.ts`. Begründung und Grenzen in `DECISIONS.md`.
+- Tests: Kern +3 (Befehl, Board-Regel), Sitzung +1 und ein erweiterter, MCP +1, Vitest +9 (insgesamt 236), Ende-zu-Ende +26 (insgesamt 183).
+- Geprüft unter macOS (Chromium gegen den echten Kern): `./scripts/check.sh` grün, `scripts/ui_check.py` 183/183 ohne Konsolenfehler, PNG- und SVG-Export des Boards angesehen, App gebaut und gestartet.
+- Nicht geprüft: das Board in der echten App per Hand (WKWebView), Windows und Linux, Boards mit sehr vielen Karten, ein Board mit zwei Spalten für denselben Status (die erste gewinnt).
+- Offen: Tutorials und Hilfe-Dialog nennen das Board noch nicht. Ein Chip trifft wie die Suche auf den Wortanfang, `#test` nimmt also `#testplan` mit.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

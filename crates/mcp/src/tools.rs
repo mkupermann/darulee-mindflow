@@ -1227,24 +1227,28 @@ fn move_topic(session: &mut Session, args: &Value) -> Result<String, String> {
         .map(|i| (i as usize).min(len))
         .unwrap_or(len);
     let position = place(sheet, parent, &[], index);
-    run(
-        session,
-        Command::Batch {
-            commands: vec![
-                Command::ReparentNode {
-                    sheet: sid,
-                    node,
-                    parent: Some(parent),
-                    index,
-                },
-                Command::MoveNodes {
-                    sheet: sid,
-                    moves: vec![mindmap_core::NodeMove { node, position }],
-                },
-            ],
+    let mut commands = vec![
+        Command::ReparentNode {
+            sheet: sid,
+            node,
+            parent: Some(parent),
+            index,
         },
-    )?;
-    Ok("Moved.".into())
+        Command::MoveNodes {
+            sheet: sid,
+            moves: vec![mindmap_core::NodeMove { node, position }],
+        },
+    ];
+    // Into a column of a task board: the card takes the column's status.
+    let status = crate::more::column_status_command(sheet, node, parent, &crate::more::today());
+    let followed = status.is_some();
+    commands.extend(status);
+    run(session, Command::Batch { commands })?;
+    Ok(if followed {
+        "Moved; the column set the task status.".into()
+    } else {
+        "Moved.".into()
+    })
 }
 
 fn delete_topics(session: &mut Session, args: &Value) -> Result<String, String> {

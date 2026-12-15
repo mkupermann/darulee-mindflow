@@ -76,6 +76,9 @@ import { NativeMenu } from './NativeMenu'
 import { newTable, writeCells } from './knowledge/table'
 import { blankTask, setStatus } from './knowledge/tasks'
 import { today } from './knowledge/query'
+import { withBoardRule } from './board/kanban'
+import { FilterBar } from './board/FilterBar'
+import { activeChips, boardChips, clearChips, isBoard, toggleChip } from './board/filter'
 import { ProjectDialog } from './project/ProjectDialog'
 import { inFolder, PACKED_EXT, PROJECT_KEY, projects } from './project/project'
 import type { ProjectInfo } from './generated/ProjectInfo'
@@ -268,6 +271,8 @@ export default function App() {
   const [sideTab, setSideTab] = useState<'format' | 'details' | 'tasks' | 'people' | 'learn'>('format')
   const [query, setQuery] = useState('')
   const [filterMode, setFilterMode] = useState<FilterMode>('dim')
+  /** Filter bar shown: null leaves it to the sheet (task boards show it). */
+  const [filterBar, setFilterBar] = useState<boolean | null>(null)
   const [taskQuery, setTaskQuery] = useState('')
   const [taskScope, setTaskScope] = useState<TaskScope>('document')
   const [editingFrame, setEditingFrame] = useState<string | null>(null)
@@ -378,9 +383,15 @@ export default function App() {
     [apply, pendingAdds],
   )
 
+  /** The command plus what keeps the cards and columns of a task board in step. */
+  const ruled = useCallback((command: Command): Command => (latestDoc.current ? withBoardRule(latestDoc.current.document, command, today()) : command), [])
+
   const exec = useCallback(
-    async (command: Command, mergeKey?: string) => relayout(await apply(() => api.execute(command, mergeKey)), sheetId, touchedNodes(command)),
-    [apply, relayout, sheetId],
+    async (asked: Command, mergeKey?: string) => {
+      const command = ruled(asked)
+      return relayout(await apply(() => api.execute(command, mergeKey)), sheetId, touchedNodes(command))
+    },
+    [apply, relayout, sheetId, ruled],
   )
 
   // Changes by assistants (MCP): reload, then re-arrange every automatic sheet
@@ -427,7 +438,8 @@ export default function App() {
       let built: Command | null = null
       const next = await apply(() =>
         api.update((state) => {
-          built = build(state.document)
+          const asked = build(state.document)
+          built = asked && withBoardRule(state.document, asked, today())
           return built
         }, mergeKey),
       )
@@ -918,7 +930,7 @@ export default function App() {
       setDoc((d) => d && previewAddNode(d, command))
       setSelection({ nodes: [id], edges: [], frames: [] })
       setEditing({ kind: 'node', id, draft: text, original: text, selectAll: true, mergeKey })
-      const confirmed = api.execute(command, mergeKey).finally(() => pendingAdds.delete(id))
+      const confirmed = api.execute(ruled(command), mergeKey).finally(() => pendingAdds.delete(id))
       const next = await apply(() => confirmed)
       if (next) await relayout(next, sheet.id)
       if (!next) {
@@ -926,7 +938,7 @@ export default function App() {
         apply(api.state)
       }
     },
-    [sheet, apply, relayout, setEditing, pendingAdds],
+    [sheet, apply, relayout, setEditing, pendingAdds, ruled],
   )
 
   /** Places a notation element; with `from`, right of that element and connected to it. */
@@ -1141,7 +1153,11 @@ export default function App() {
   const newDocument = async (template = 'blank') => {
     setNewMenu(false)
     if (!(await confirmDiscard())) return
-    showDocument(await apply(() => api.newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), template, locale)))
+    const made = await apply(() => api.newDocument('', `${t('sheet.default')} 1`, t('node.centralTopic'), template, locale))
+    // A board is arranged with the measured card sizes right away, so the
+    // first edit does not shift it.
+    const first = made?.document.sheets[0]
+    showDocument(first && isBoard(first) ? await relayout(made, first.id) : made)
   }
 
   // ----- clipboard: copy, cut, paste and duplicate topics -----
@@ -1490,14 +1506,15 @@ export default function App() {
     }
   }
 
-  /** A sheet made from a template (SIPOC-R / ETVX), right after the current one. */
-  const addTemplateSheet = async (kind: 'sipoc_etvx') => {
+  /** A sheet made from a template (SIPOC-R / ETVX, Kanban board), right after the current one. */
+  const addTemplateSheet = async (kind: 'sipoc_etvx' | 'kanban') => {
     if (!doc || !sheet) return
     const before = doc.document.sheets.length
     const next = await apply(() => api.call<DocState>('add_template_sheet', { sheet: sheet.id, kind, locale: language ?? (navigator.language || 'de') }))
     if (!next || next.document.sheets.length !== before + 1) return
     const made = next.document.sheets[next.document.sheets.findIndex((s) => s.id === sheet.id) + 1]
     if (!made) return
+    if (isBoard(made)) await relayout(next, made.id)
     setFitPending(true)
     setSheetId(made.id)
     setSelection(EMPTY_SELECTION)
@@ -1549,6 +1566,10 @@ export default function App() {
   // ----- knowledge: search, navigation, frames, sheets -----
 
   const parsedQuery = useMemo(() => parseQuery(query), [query])
+  // The filter bar: on task boards by itself, elsewhere when switched on.
+  const chips = useMemo(() => (doc && sheet ? boardChips(doc.document, sheet) : { tags: [], people: [] }), [doc, sheet])
+  const chosenChips = useMemo(() => activeChips(query), [query])
+  const filterBarShown = !!sheet && sheet.kind === 'mindmap' && (filterBar ?? isBoard(sheet))
   const hits: Hit[] = useMemo(() => (doc && !isEmpty(parsedQuery) ? search(doc.document, parsedQuery) : []), [doc, parsedQuery])
   // Presentation: first the central topic, then one main branch after the other,
   // each first by itself and then with what lies below it.
@@ -2867,6 +2888,22 @@ export default function App() {
     ...doc.document.sheets.filter((x) => x.id !== sheet.id).map((x) => ({ id: `sheet-go-${x.id}`, label: `${t('sheet.goTo')}: ${x.name}`, keywords: 'blatt wechseln sheet', run: () => showSheet(x.id) })),
     { id: 'sheet-bpmn', label: t('sheet.addBpmn'), keywords: 'bpmn prozess process diagramm', run: () => addSheet('bpmn') },
     { id: 'etvx-sheet', label: t('etvx.sheetLong'), keywords: 'etvx sipoc sipoc-r prozess process template vorlage schnittstelle interface entry exit gate qualität iso 9001 blatt sheet', run: () => void addTemplateSheet('sipoc_etvx') },
+    { id: 'filter-bar', label: t(filterBarShown ? 'filter.hideBar' : 'filter.showBar'), keywords: 'filter filterleiste schlagwort tag person name board kanban chips', disabled: sheet.kind !== 'mindmap', run: () => setFilterBar(!filterBarShown) },
+    ...(['open', 'in_progress', 'blocked', 'done', 'cancelled'] as const).map((status) => ({
+      id: `kanban-column-${status}`,
+      label: `${t('kanban.column')}: ${t(`status.${status}`)}`,
+      keywords: 'kanban board spalte column status aufgabe task',
+      disabled: sheet.kind !== 'mindmap' || !focused,
+      run: () => void (focused && exec({ type: 'set_column_status', sheet: sheet.id, node: focused, status })),
+    })),
+    {
+      id: 'kanban-column-none',
+      label: `${t('kanban.column')}: ${t('kanban.noColumn')}`,
+      keywords: 'kanban board spalte column status entfernen remove',
+      disabled: !focused || !sheet.nodes[focused]?.column_status,
+      run: () => void (focused && exec({ type: 'set_column_status', sheet: sheet.id, node: focused, status: null })),
+    },
+    { id: 'kanban-sheet', label: t('kanban.sheetLong'), keywords: 'kanban board tafel aufgaben tasks spalten columns backlog status template vorlage blatt sheet', run: () => void addTemplateSheet('kanban') },
     { id: 'etvx-step', label: t('etvx.stepLong'), keywords: 'etvx sipoc prozessschritt process step template form entry exit gate einfügen insert', run: () => void insertEtvxStep() },
     { id: 'sheet-archimate', label: t('sheet.addArchimate'), keywords: 'archimate architektur architecture diagramm', run: () => addSheet('archimate') },
     {
@@ -3334,6 +3371,23 @@ export default function App() {
             <Icon name="map" />
           </button>
         </div>
+        {view === 'map' && present === null && !time && filterBarShown && (
+          <FilterBar
+            tags={chips.tags}
+            people={chips.people}
+            active={chosenChips}
+            onToggle={(kind, value) => {
+              setQuery((q) => toggleChip(q, kind, value))
+              // A chip is meant to be seen on the board.
+              if (filterMode === 'off') setFilterMode('dim')
+            }}
+            hide={filterMode === 'hide'}
+            onHide={(hide) => setFilterMode(hide ? 'hide' : 'dim')}
+            onClear={() => setQuery((q) => clearChips(q))}
+            left={paletteWidth}
+            t={t}
+          />
+        )}
         {view === 'map' && present === null && !time && (
           <BoardBar
             tool={boardTool}
@@ -3759,6 +3813,9 @@ export default function App() {
         </button>
         <button className="sheet-tab add" title={t('etvx.sheetLong')} onClick={() => void addTemplateSheet('sipoc_etvx')}>
           + ETVX
+        </button>
+        <button className="sheet-tab add" title={t('kanban.sheetLong')} onClick={() => void addTemplateSheet('kanban')}>
+          + Kanban
         </button>
         {mcp?.enabled && (
           <button

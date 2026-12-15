@@ -277,6 +277,13 @@ pub enum Command {
         node: NodeId,
         note_ref: Option<String>,
     },
+    /// Marks a topic as a board column that stands for a task status, or
+    /// takes the mark away.
+    SetColumnStatus {
+        sheet: SheetId,
+        node: NodeId,
+        status: Option<crate::model::TaskStatus>,
+    },
     /// Marks a topic (with its subtree) as learning material, or not.
     SetStudy {
         sheet: SheetId,
@@ -573,6 +580,7 @@ impl Command {
             | SetNodeKind { sheet, .. }
             | SetNoteRef { sheet, .. }
             | SetStudy { sheet, .. }
+            | SetColumnStatus { sheet, .. }
             | SetCards { sheet, .. }
             | SetReview { sheet, .. }
             | SetEdgeKind { sheet, .. }
@@ -1175,6 +1183,14 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                     &mut n.note_ref,
                     note_ref.filter(|r| !r.trim().is_empty()),
                 ),
+            })
+        }
+        SetColumnStatus { node, status, .. } => {
+            let n = node_mut(sheet, node)?;
+            Ok(SetColumnStatus {
+                sheet: sheet_id,
+                node,
+                status: std::mem::replace(&mut n.column_status, status),
             })
         }
         SetStudy { node, study, .. } => {

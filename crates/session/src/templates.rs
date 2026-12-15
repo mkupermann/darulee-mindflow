@@ -1,8 +1,8 @@
 //! Document templates offered when creating a new document.
 
 use mindmap_core::{
-    Document, Edge, EdgeId, Node, NodeId, Point, Sheet, SheetId, SheetKind, Style, Task,
-    TaskStatus, validate_document,
+    Document, Edge, EdgeId, Node, NodeId, Person, PersonId, Point, Sheet, SheetId, SheetKind,
+    Style, Task, TaskStatus, validate_document,
 };
 use serde::Serialize;
 use ts_rs::TS;
@@ -15,12 +15,13 @@ pub struct DocumentTemplateInfo {
     pub name_en: String,
 }
 
-pub const KINDS: [(&str, &str, &str); 8] = [
+pub const KINDS: [(&str, &str, &str); 9] = [
     ("blank", "Leere Mindmap", "Blank mind map"),
     ("brainstorming", "Brainstorming", "Brainstorming"),
     ("project_plan", "Projektplan", "Project plan"),
     ("meeting_notes", "Besprechungsnotiz", "Meeting notes"),
     ("swot", "SWOT-Analyse", "SWOT analysis"),
+    ("kanban", "Kanban-Board", "Kanban board"),
     ("bpmn_process", "BPMN-Prozess", "BPMN process"),
     (
         "archimate_layers",
@@ -476,6 +477,132 @@ pub fn etvx_sheet(name: &str, de: bool) -> Sheet {
     sheet
 }
 
+/// A task board: the columns are the main topics of a top-down tree, each
+/// standing for a task status; the cards below a column are tasks with that
+/// status. Returns the people the example cards are assigned to as well,
+/// which belong to the document, not the sheet.
+pub fn kanban_sheet(name: &str, de: bool) -> (Sheet, Vec<Person>) {
+    const COLUMN_W: f64 = 220.0;
+    const BAND: f64 = COLUMN_W + 24.0;
+    let mut b = Builder::new(name, de);
+    let person = |name: &str, role: &str, color: &str| Person {
+        id: PersonId::new(),
+        name: name.into(),
+        email: String::new(),
+        role: role.into(),
+        color: color.into(),
+    };
+    let people = vec![
+        person("Anna", b.t("Fachbereich", "Business"), "#1c7ed6"),
+        person("Ben", b.t("Entwicklung", "Engineering"), "#f08c00"),
+    ];
+    let (anna, ben) = (people[0].id, people[1].id);
+    let root = b.add(None, b.t("Kanban-Board", "Kanban board"), 0.0, 0.0);
+    // (title, status, colour, cards as (text, tag, assignee))
+    type Card<'a> = (&'a str, &'a str, Option<PersonId>);
+    let columns: [(&str, TaskStatus, &str, Vec<Card>); 4] = [
+        (
+            b.t("Backlog", "Backlog"),
+            TaskStatus::Open,
+            "#868e96",
+            vec![
+                (
+                    b.t("Anforderungen sammeln", "Collect requirements"),
+                    b.t("konzept", "concept"),
+                    Some(anna),
+                ),
+                (
+                    b.t("Angebote einholen", "Get quotes"),
+                    b.t("einkauf", "purchasing"),
+                    None,
+                ),
+            ],
+        ),
+        (
+            b.t("In Arbeit", "In progress"),
+            TaskStatus::InProgress,
+            "#1c7ed6",
+            vec![(
+                b.t("Entwurf schreiben", "Write the draft"),
+                b.t("konzept", "concept"),
+                Some(ben),
+            )],
+        ),
+        (
+            b.t("Blockiert", "Blocked"),
+            TaskStatus::Blocked,
+            "#e03131",
+            vec![(
+                b.t("Budget freigeben", "Approve the budget"),
+                b.t("einkauf", "purchasing"),
+                Some(anna),
+            )],
+        ),
+        (
+            b.t("Erledigt", "Done"),
+            TaskStatus::Done,
+            "#2f9e44",
+            vec![(
+                b.t("Auftakt abhalten", "Hold the kick-off"),
+                b.t("termin", "meeting"),
+                Some(ben),
+            )],
+        ),
+    ];
+    let left = -(columns.len() as f64) * BAND / 2.0;
+    for (i, (title, status, color, cards)) in columns.into_iter().enumerate() {
+        let x = left + i as f64 * BAND + 12.0 + COLUMN_W / 2.0;
+        let column = b.add(Some(root), title, x, 90.0);
+        let node = b.sheet.nodes.get_mut(&column).expect("just added");
+        node.column_status = Some(status);
+        node.style = Style {
+            shape: Some(mindmap_core::ShapeKind::RoundedRectangle),
+            min_width: Some(COLUMN_W),
+            font_weight: Some(600),
+            border_color: Some(mindmap_core::Color::hex(color)),
+            line_color: Some(mindmap_core::Color::hex(color)),
+            fill: Some(mindmap_core::Fill::Solid {
+                color: mindmap_core::Color(format!("{color}22")),
+            }),
+            ..Style::default()
+        };
+        for (j, (text, tag, assignee)) in cards.into_iter().enumerate() {
+            let card = b.add(Some(column), text, x + 11.0, 160.0 + j as f64 * 70.0);
+            let node = b.sheet.nodes.get_mut(&card).expect("just added");
+            node.tags = vec![tag.into()];
+            node.task = Some(Task {
+                status,
+                progress: (status == TaskStatus::Done).then_some(100),
+                assignees: assignee.into_iter().collect(),
+                ..Task::default()
+            });
+            node.style = Style {
+                shape: Some(mindmap_core::ShapeKind::RoundedRectangle),
+                min_width: Some(COLUMN_W - 22.0),
+                // No colour of its own: a card takes the colour of the
+                // branch it is in, also after it moves to another column.
+                ..Style::default()
+            };
+        }
+    }
+    let mut sheet = b.sheet;
+    sheet.layout = mindmap_core::LayoutKind::TreeDown;
+    (sheet, people)
+}
+
+/// The sheet without references to people, for a document that does not
+/// have them.
+pub fn strip_people(mut sheet: Sheet) -> Sheet {
+    for node in sheet.nodes.values_mut() {
+        node.people.clear();
+        node.owners.clear();
+        if let Some(task) = &mut node.task {
+            task.assignees.clear();
+        }
+    }
+    sheet
+}
+
 pub fn build(
     kind: &str,
     title: &str,
@@ -502,6 +629,13 @@ pub fn build(
     };
     if let Some(sheet) = diagram {
         let doc = Document::new(title, sheet);
+        debug_assert!(validate_document(&doc).is_ok());
+        return Some(doc);
+    }
+    if kind == "kanban" {
+        let (sheet, people) = kanban_sheet(if de { "Kanban-Board" } else { "Kanban board" }, de);
+        let mut doc = Document::new(title, sheet);
+        doc.people = people.into_iter().map(|p| (p.id, p)).collect();
         debug_assert!(validate_document(&doc).is_ok());
         return Some(doc);
     }
@@ -627,6 +761,60 @@ mod tests {
             assert_eq!(sheet.frames.len(), 3);
             let problems = mindmap_notation::check(sheet, &Default::default());
             assert!(problems.is_empty(), "{problems:?}");
+        }
+    }
+
+    #[test]
+    fn the_kanban_template_is_a_board_whose_columns_set_the_status() {
+        for de in [true, false] {
+            let doc = build("kanban", "T", "B", "R", de).unwrap();
+            let sheet = &doc.sheets[0];
+            assert_eq!(sheet.layout, mindmap_core::LayoutKind::TreeDown);
+            assert_eq!(sheet.roots.len(), 1);
+            let columns = &sheet.nodes[&sheet.roots[0]].children;
+            let statuses: Vec<_> = columns
+                .iter()
+                .map(|c| sheet.nodes[c].column_status.expect("a column"))
+                .collect();
+            assert_eq!(
+                statuses,
+                [
+                    TaskStatus::Open,
+                    TaskStatus::InProgress,
+                    TaskStatus::Blocked,
+                    TaskStatus::Done
+                ]
+            );
+            let mut cards = 0;
+            for column in columns {
+                let column = &sheet.nodes[column];
+                for card in &column.children {
+                    let card = &sheet.nodes[card];
+                    let task = card.task.as_ref().expect("every card is a task");
+                    assert_eq!(Some(task.status), column.column_status, "{}", card.text);
+                    assert!(
+                        !card.tags.is_empty(),
+                        "{} has a tag to filter by",
+                        card.text
+                    );
+                    cards += 1;
+                }
+            }
+            assert!(cards >= 5);
+            // People to filter by, each on at least one card.
+            assert_eq!(doc.people.len(), 2);
+            for person in doc.people.keys() {
+                assert!(sheet.nodes.values().any(|n| {
+                    n.task
+                        .as_ref()
+                        .is_some_and(|t| t.assignees.contains(person))
+                }));
+            }
+            // As a sheet in an existing document it brings no people along.
+            let (sheet, people) = kanban_sheet("B", de);
+            assert_eq!(people.len(), 2);
+            let alone = Document::new("T", strip_people(sheet));
+            validate_document(&alone).unwrap();
         }
     }
 

@@ -843,3 +843,65 @@ fn tables_frames_links_formatting_and_sheets() {
     assert!(call(&ro, &mut s, "set_table", json!({ "id": table_id })).0);
     assert!(!call(&ro, &mut s, "list_people", json!({})).0);
 }
+
+#[test]
+fn cards_and_columns_of_a_task_board_stay_in_step() {
+    let doc = mindmap_session::templates::build("kanban", "", "", "", true).unwrap();
+    let mut s = Session::from_document(doc);
+    let server = Server::default();
+    let find = |s: &Session, text: &str| {
+        s.document().sheets[0]
+            .nodes
+            .values()
+            .find(|n| n.text == text)
+            .unwrap()
+            .clone()
+    };
+    let card = find(&s, "Anforderungen sammeln");
+    let (backlog, done, blocked) = (
+        find(&s, "Backlog").id,
+        find(&s, "Erledigt").id,
+        find(&s, "Blockiert").id,
+    );
+    assert_eq!(card.parent, Some(backlog));
+
+    // A new status moves the card to the end of the column for it.
+    let (err, said) = call(
+        &server,
+        &mut s,
+        "set_task_status",
+        json!({ "id": card.id.0.to_string(), "status": "done" }),
+    );
+    assert!(!err, "{said}");
+    let moved = find(&s, "Anforderungen sammeln");
+    assert_eq!(moved.parent, Some(done));
+    assert_eq!(find(&s, "Erledigt").children.last(), Some(&card.id));
+    assert!(moved.task.unwrap().completed.is_some());
+    // Status and move are one undo step.
+    call(&server, &mut s, "undo", json!({}));
+    assert_eq!(find(&s, "Anforderungen sammeln"), card);
+
+    // Moved into a column, the card takes the column's status.
+    let (err, said) = call(
+        &server,
+        &mut s,
+        "move_topic",
+        json!({ "id": card.id.0.to_string(), "parent": blocked.0.to_string() }),
+    );
+    assert!(!err, "{said}");
+    assert!(said.contains("status"), "{said}");
+    let moved = find(&s, "Anforderungen sammeln");
+    assert_eq!(moved.parent, Some(blocked));
+    assert_eq!(
+        serde_json::to_value(moved.task.unwrap().status).unwrap(),
+        "blocked"
+    );
+    // A status without a column leaves the card where it is.
+    call(
+        &server,
+        &mut s,
+        "set_task_status",
+        json!({ "id": card.id.0.to_string(), "status": "cancelled" }),
+    );
+    assert_eq!(find(&s, "Anforderungen sammeln").parent, Some(blocked));
+}

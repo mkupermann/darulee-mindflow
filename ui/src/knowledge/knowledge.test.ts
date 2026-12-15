@@ -8,7 +8,7 @@ import { matches, normalize, parseQuery, search, withAncestors } from './query'
 import { responsibleFor } from './context'
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
-  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, people: [], owners: [], links: [],
+  id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, column_status: null, people: [], owners: [], links: [],
   attachments: [], spans: [], note: '', table: null, tags: [], template: null, style: {}, ...extra,
 })
 
@@ -41,8 +41,8 @@ describe('query language', () => {
   })
   it('parses all term kinds, also in German', () => {
     const q = parseQuery('#wich @anna ist:aufgabe fällig:überfällig "neue märkte" foo')
-    expect(q.tags).toEqual(['wich'])
-    expect(q.people).toEqual(['anna'])
+    expect(q.tags).toEqual([['wich']])
+    expect(q.people).toEqual([['anna']])
     expect([...q.is]).toEqual(['task'])
     expect(q.due).toBe('overdue')
     expect(q.words).toEqual(['neue markte', 'foo'])

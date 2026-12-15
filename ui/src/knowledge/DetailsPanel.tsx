@@ -361,6 +361,21 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
             {t('details.isTask')}
           </label>
         </header>
+        <label className="field" title={t('kanban.columnHint')}>
+          <span>{t('kanban.column')}</span>
+          <select
+            aria-label={t('kanban.column')}
+            value={node.column_status ?? ''}
+            onChange={(e) => exec({ type: 'set_column_status', sheet: s, node: node.id, status: (e.target.value || null) as TaskStatus | null })}
+          >
+            <option value="">{t('kanban.noColumn')}</option>
+            {STATUSES.map((st) => (
+              <option key={st} value={st}>
+                {t(`status.${st}`)}
+              </option>
+            ))}
+          </select>
+        </label>
         {node.task && (
           <div className="grid2">
             <label className="field">

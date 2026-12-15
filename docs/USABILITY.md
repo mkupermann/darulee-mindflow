@@ -153,6 +153,19 @@ Ein Gutachter-Agent hat die App selbst bedient und 35 weitere Befunde gemeldet (
 | Die Regel Exit A ≥ Entry B ist abstrakt | 2 Übereinstimmung, 10 Hilfe | 2 | entschärft: Spalte „Deckt Entry“, Hinweis nennt die fehlenden Kriterien, Beispiel zeigt den vollständigen Fall |
 | Tabellenhöhen werden im Kern geschätzt; große Abstände möglich | 8 Ästhetik | 1 | offen |
 
+## Kanban-Board und Filterleiste (15.12.2026)
+
+Eigene Durchsicht nach den Heuristiken von Nielsen an Bildschirmfotos (Chromium, hell); der UX-Experte (`scripts/ux_audit.py`) lief dafür nicht.
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Die Filterleiste lag über dem Knopf „Elemente“ oben links | 8 Ästhetik, 3 Kontrolle | 3 | behoben: die Leiste beginnt rechts daneben |
+| Eine neue Karte in einer Spalte sah aus wie ein gewöhnliches Unterthema, nicht wie die anderen Karten | 4 Konsistenz | 2 | behoben: sie übernimmt die Formatierung einer Karte des Boards |
+| Die Vorlage war beim ersten Öffnen mit geschätzten Kartenbreiten angeordnet, eine breite Karte ragte über ihre Linie | 8 Ästhetik | 2 | behoben: ein neues Board wird sofort mit gemessenen Größen angeordnet |
+| Dass ein Thema Spalte werden kann, stand nur in den Details („Board-Spalte für Status“) | 6 Erkennen statt Erinnern | 2 | entschärft: auch über ⌘K („Board-Spalte für Status: …“); im Kontextmenü fehlt es weiter |
+| Spalten zeigen nicht, wie viele Karten sie enthalten; ein Limit je Spalte gibt es nicht | 1 Sichtbarkeit des Zustands | 1 | offen |
+| Karten haben die Astfarbe des Farbschemas, die Spaltenköpfe feste Statusfarben; im Schema „Klassisch“ passt das bei „Backlog“ nicht zusammen | 4 Konsistenz | 1 | offen |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

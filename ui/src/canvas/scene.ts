@@ -357,7 +357,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     text,
     position: { x: 0, y: 0 },
     collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {},
-    task: null,
+    task: null, column_status: null,
     people: [], owners: [],
     links: [],
     attachments: [],

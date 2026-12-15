@@ -183,6 +183,14 @@ def main() -> int:
         browser = getattr(p, ENGINE).launch()
         page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
         page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[kanban] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[kanban] {e}"))
+        kanban_scenario(page, errors)
+        browser.close()
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
         page.on("console", lambda m: m.type == "error" and errors.append(f"[notes] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[notes] {e}"))
         notes_scenario(page, errors)
@@ -550,6 +558,145 @@ def layout_scenario(page, errors):
     page.screenshot(path=str(OUT / "layout-route.png"))
 
 
+def kanban_scenario(page, errors):
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[kanban] {what}")
+
+    def doc():
+        return core_state(page)["document"]
+
+    def nodes(sheet=0):
+        return {n["text"]: n for n in doc()["sheets"][sheet]["nodes"].values()}
+
+    def column_of(text):
+        ns = nodes()
+        return next(n["text"] for n in ns.values() if n["id"] == ns[text]["parent"])
+
+    def at(text):
+        # By id: a card's status mark carries the status name as well.
+        return page.locator(f'[data-node="{nodes()[text]["id"]}"]')
+
+    def faded():
+        return page.locator("[data-node][opacity]").count()
+
+    shot = lambda name: page.screenshot(path=str(OUT / f"kanban-{name}.png"))
+    search = page.get_by_label("Suchen", exact=True)
+
+    page.on("dialog", lambda d: d.accept())
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Kanban-Board").click()
+    page.wait_for_timeout(500)
+    ns = nodes()
+    columns = [n["text"] for n in sorted((n for n in ns.values() if n["column_status"]), key=lambda n: n["position"]["x"])]
+    check(columns == ["Backlog", "In Arbeit", "Blockiert", "Erledigt"], f"template has the four columns left to right ({columns})")
+    check(not overlaps(node_boxes(page)), "no card lies on another")
+    shot("01-template")
+
+    # Dragging a card into a column sets its status; one undo takes both back.
+    drag(page, at("Angebote einholen"), at("In Arbeit"))
+    page.wait_for_timeout(500)
+    card = nodes()["Angebote einholen"]
+    check(column_of("Angebote einholen") == "In Arbeit" and card["task"]["status"] == "in_progress", "a card dropped on a column takes its status")
+    check(not overlaps(node_boxes(page)), "the board is tidy after the drop")
+    page.locator(".canvas").click(position={"x": 900, "y": 600})
+    page.keyboard.press(f"{MOD}+z")
+    page.wait_for_timeout(400)
+    card = nodes()["Angebote einholen"]
+    check(column_of("Angebote einholen") == "Backlog" and card["task"]["status"] == "open", "one undo puts the card and its status back")
+
+    drag(page, at("Angebote einholen"), at("Erledigt"))
+    page.wait_for_timeout(500)
+    task = nodes()["Angebote einholen"]["task"]
+    check(task["status"] == "done" and task["progress"] == 100 and bool(task["completed"]), f"dropping on the done column completes the task ({column_of('Angebote einholen')}, {task})")
+
+    # A new status moves the card to its column.
+    at("Entwurf schreiben").click()
+    page.get_by_role("tab", name="Thema").click()
+    page.get_by_label("Status", exact=True).select_option("blocked")
+    page.wait_for_timeout(500)
+    check(column_of("Entwurf schreiben") == "Blockiert", "a card whose status changes moves to the column for it")
+    page.get_by_label("Status", exact=True).select_option("cancelled")
+    page.wait_for_timeout(400)
+    check(column_of("Entwurf schreiben") == "Blockiert", "without a column for the status the card stays")
+
+    # A card added in a column starts with the column's status.
+    at("In Arbeit").click()
+    page.keyboard.press("Tab")
+    page.keyboard.type("Neue Karte")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(500)
+    new = nodes()["Neue Karte"]
+    check(column_of("Neue Karte") == "In Arbeit" and new["task"] and new["task"]["status"] == "in_progress", "a new card gets the status of its column")
+
+    # Any topic can become a column.
+    page.keyboard.press("ArrowUp")
+    at("Kanban-Board").click()
+    page.keyboard.press("Tab")
+    page.keyboard.type("Verworfen")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(400)
+    page.get_by_label("Board-Spalte für Status").select_option("cancelled")
+    page.wait_for_timeout(400)
+    check(nodes()["Verworfen"]["column_status"] == "cancelled", "a topic is marked as a column in the details")
+    at("Entwurf schreiben").click()
+    page.get_by_label("Status", exact=True).select_option("open")
+    page.wait_for_timeout(300)
+    page.get_by_label("Status", exact=True).select_option("cancelled")
+    page.wait_for_timeout(500)
+    check(column_of("Entwurf schreiben") == "Verworfen", "the new column takes the cards with its status")
+    page.keyboard.press("Shift+1")
+    page.wait_for_timeout(300)
+    shot("02-moved")
+
+    # The filter bar: people and tags of the board as chips.
+    bar = page.get_by_role("toolbar", name="Board filtern")
+    chips = bar.get_by_role("button").all_inner_texts()
+    check(chips == ["Anna", "Ben", "#einkauf", "#konzept", "#termin"], f"filter bar offers the people and tags of the board ({chips})")
+    check(faded() == 0, "nothing is faded without a filter")
+    bar.get_by_role("button", name="Anna", exact=True).click()
+    page.wait_for_timeout(300)
+    check(search.input_value() == "@anna", "a chip writes its term into the search")
+    ns = nodes()
+    people = {p["id"]: p["name"] for p in doc()["people"].values()}
+    annas = {t for t, n in ns.items() if n["task"] and any(people[a] == "Anna" for a in n["task"]["assignees"])}
+    check(annas == {"Anforderungen sammeln", "Budget freigeben"}, f"Anna has two cards ({annas})")
+    check(faded() == len(ns) - len(annas), f"everything but Anna's cards is faded ({faded()} of {len(ns)})")
+    shot("03-filter-person")
+    bar.get_by_role("button", name="Ben", exact=True).click()
+    page.wait_for_timeout(300)
+    check(search.input_value() == "@anna,ben", "a second person is an alternative")
+    check(faded() == len(ns) - 4, f"cards of Anna or Ben stay ({faded()} faded)")
+    bar.get_by_role("button", name="#einkauf", exact=True).click()
+    page.wait_for_timeout(300)
+    check(search.input_value() == "@anna,ben #einkauf", "a tag narrows the people's cards down")
+    check(faded() == len(ns) - 1, f"only the purchasing card with a person stays ({faded()} faded)")
+    bar.get_by_label("Rest ausblenden").check()
+    page.wait_for_timeout(300)
+    shown = set(page.locator("[data-node]").evaluate_all("els => els.map(e => e.getAttribute('data-node'))"))
+    check(ns["Budget freigeben"]["id"] in shown and ns["Blockiert"]["id"] in shown and ns["Entwurf schreiben"]["id"] not in shown, "hiding leaves the matching card and its column")
+    shot("04-filter-hide")
+    check(core_state(page)["document"] == doc() and nodes().keys() == ns.keys(), "filtering changes nothing in the document")
+    bar.get_by_role("button", name="Filter aufheben").click()
+    page.wait_for_timeout(300)
+    check(search.input_value() == "" and page.locator("[data-node]").count() == len(ns), "clearing the filter shows the whole board again")
+    bar.get_by_label("Rest ausblenden").uncheck()
+
+    # The board also comes as a sheet of an existing document, and other sheets have no bar unless asked for.
+    page.get_by_role("button", name="+ Kanban").click()
+    page.wait_for_timeout(500)
+    d = doc()
+    check(len(d["sheets"]) == 2 and sum(1 for n in d["sheets"][1]["nodes"].values() if n["column_status"]) == 4, "a board is added as a sheet")
+    check(len(d["people"]) == 2, "the sheet brings no people along")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Projektplan").click()
+    page.wait_for_timeout(400)
+    check(page.get_by_role("toolbar", name="Board filtern").count() == 0, "an ordinary mind map shows no filter bar")
+
+
 def knowledge_scenario(page, errors):
     def check(cond, what):
         print(("ok   " if cond else "FAIL ") + what)
@@ -597,7 +744,7 @@ def knowledge_scenario(page, errors):
     # Task details.
     node_by_text(page, "Konzept").click()
     page.get_by_role("tab", name="Thema").click()
-    page.get_by_label("Status").select_option("in_progress")
+    page.get_by_label("Status", exact=True).select_option("in_progress")
     page.get_by_label("Fällig").fill("2020-01-15")
     page.get_by_label("Zuweisen").select_option(label="Anna Schmidt")
     page.wait_for_timeout(300)

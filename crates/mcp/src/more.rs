@@ -97,6 +97,37 @@ pub fn status_commands(sheet: &Sheet, id: NodeId, status: TaskStatus, today: &st
     commands
 }
 
+/// On a task board a card follows its status: the move to the column that
+/// stands for `status`, if the topic is a card and there is such a column.
+pub fn column_move(sheet: &Sheet, node: NodeId, status: TaskStatus) -> Option<Command> {
+    let column = mindmap_core::kanban::column_for(sheet, node, status)?;
+    Some(Command::ReparentNode {
+        sheet: sheet.id,
+        node,
+        parent: Some(column),
+        index: sheet.nodes[&column].children.len(),
+    })
+}
+
+/// Placed in a board column, a topic becomes a task with the column's status.
+pub fn column_status_command(
+    sheet: &Sheet,
+    node: NodeId,
+    parent: NodeId,
+    today: &str,
+) -> Option<Command> {
+    let status = mindmap_core::kanban::status_in(sheet, Some(parent))?;
+    let task = sheet.nodes.get(&node)?.task.clone();
+    if task.as_ref().is_some_and(|t| t.status == status) {
+        return None;
+    }
+    Some(Command::SetTask {
+        sheet: sheet.id,
+        node,
+        task: Some(with_status(&task.unwrap_or_default(), status, today)),
+    })
+}
+
 /// Today's date (UTC) as `YYYY-MM-DD`, from the system clock.
 pub fn today() -> String {
     let secs = std::time::SystemTime::now()
@@ -144,6 +175,7 @@ fn set_task_status(session: &mut Session, args: &Value) -> Result<String, String
     let rule = status_commands(&working, node, status, &today());
     let also = rule.len().saturating_sub(1);
     commands.extend(rule);
+    commands.extend(column_move(sheet, node, status));
     if commands.is_empty() {
         return Ok(format!("The task already is {}.", status_name(status)));
     }
@@ -1270,6 +1302,7 @@ pub fn status_change(doc: &Document, sid: SheetId, node: NodeId, task: Task) -> 
                 task: Some(staged),
             }];
             commands.extend(status_commands(&working, node, task.status, &today()));
+            commands.extend(column_move(sheet, node, task.status));
             commands
         }
         _ => vec![Command::SetTask {

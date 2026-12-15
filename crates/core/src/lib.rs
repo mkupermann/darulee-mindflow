@@ -4,6 +4,7 @@
 
 pub mod command;
 pub mod history;
+pub mod kanban;
 pub mod learn;
 pub mod model;
 pub mod resolve;

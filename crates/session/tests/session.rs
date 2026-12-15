@@ -145,7 +145,7 @@ fn catalog_and_templates_through_the_json_entry_point() {
     let cat = mindmap_session::dispatch(&mut s, "catalog", json!(null)).unwrap();
     assert!(cat["styles"]["themes"].as_array().unwrap().len() >= 8);
     assert_eq!(cat["styles"]["templates"].as_array().unwrap().len(), 39);
-    assert_eq!(cat["document_templates"].as_array().unwrap().len(), 8);
+    assert_eq!(cat["document_templates"].as_array().unwrap().len(), 9);
 
     let st = mindmap_session::dispatch(
         &mut s,
@@ -735,4 +735,20 @@ fn etvx_steps_are_inserted_and_chained() {
     )
     .unwrap();
     assert_eq!(st.document.sheets[1].name, "Prozess-Template");
+    let st = dispatch(
+        &mut s,
+        "add_template_sheet",
+        json!({ "sheet": sheet, "kind": "kanban", "locale": "de" }),
+    )
+    .unwrap();
+    let board = &st.document.sheets[1];
+    assert_eq!(board.name, "Kanban-Board");
+    assert_eq!(
+        board
+            .nodes
+            .values()
+            .filter(|n| n.column_status.is_some())
+            .count(),
+        4
+    );
 }

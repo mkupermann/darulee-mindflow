@@ -1767,3 +1767,35 @@ fn stroke_nibs() {
     let back: Stroke = serde_json::from_str(&json).unwrap();
     assert_eq!(back.nib, None);
 }
+
+#[test]
+fn column_status_marks_a_topic_as_board_column() {
+    let d = roundtrip(Command::SetColumnStatus {
+        sheet: sid(S),
+        node: nid(2),
+        status: Some(TaskStatus::InProgress),
+    });
+    assert_eq!(
+        sheet(&d).nodes[&nid(2)].column_status,
+        Some(TaskStatus::InProgress)
+    );
+    assert!(matches!(
+        rejected(Command::SetColumnStatus {
+            sheet: sid(S),
+            node: nid(99),
+            status: Some(TaskStatus::Done),
+        }),
+        CommandError::NodeNotFound(_)
+    ));
+    // Files written before the field existed still open.
+    let mut json = serde_json::to_value(fixture()).unwrap();
+    for node in json["sheets"][0]["nodes"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+    {
+        node.as_object_mut().unwrap().remove("column_status");
+    }
+    let old: Document = serde_json::from_value(json).unwrap();
+    assert_eq!(old, fixture());
+}

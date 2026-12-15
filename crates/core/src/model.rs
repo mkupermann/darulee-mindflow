@@ -474,6 +474,11 @@ pub struct Node {
     pub size: Option<Point>,
     /// Present when the node is a task.
     pub task: Option<Task>,
+    /// Present when the topic is a column of a task board: topics placed
+    /// directly below it are tasks with this status. Callers keep the two
+    /// in step (see `kanban`); the model only stores the mark.
+    #[serde(default)]
+    pub column_status: Option<TaskStatus>,
     /// People involved with this node (stakeholders, mentions). Task
     /// responsibility is expressed separately in [`Task::assignees`].
     pub people: Vec<PersonId>,
@@ -606,6 +611,7 @@ impl Node {
             reviews: BTreeMap::new(),
             size: None,
             task: None,
+            column_status: None,
             people: Vec::new(),
             owners: Vec::new(),
             links: Vec::new(),

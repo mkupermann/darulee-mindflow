@@ -9,6 +9,7 @@ import type { Sheet } from '../generated/Sheet'
  *   words          appear in title, note, tags or link titles
  *   #tag           has a tag starting with "tag"
  *   @name          a person whose name starts with "name" is involved or assigned
+ *   #a,b  @x,y     any of them: commas separate alternatives within one term
  *   ist:aufgabe    is:task / ist:offen is:open / ist:erledigt is:done
  *   ist:notiz      is:note / ist:link is:link / ist:anhang is:attachment
  *   fällig:überfällig due:overdue / fällig:heute due:today / fällig:woche due:week
@@ -17,8 +18,9 @@ import type { Sheet } from '../generated/Sheet'
  */
 export interface Query {
   words: string[]
-  tags: string[]
-  people: string[]
+  /** Every group must match; within a group one alternative is enough. */
+  tags: string[][]
+  people: string[][]
   /** Responsible for the topic, own or inherited from the branch. */
   owners: string[]
   is: Set<'task' | 'open' | 'done' | 'note' | 'link' | 'attachment'>
@@ -47,16 +49,26 @@ const DUE: Record<string, Query['due']> = {
   woche: 'week', week: 'week',
 }
 
+/** Splits a search text into its terms. A `#` or `@` term may list alternatives, each possibly quoted. */
+export const queryTokens = (text: string): string[] => text.match(/[#@](?:"[^"]*"|[^\s",]+)(?:,(?:"[^"]*"|[^\s",]+))*|"[^"]*"|\S+/g) ?? []
+
+/** The alternatives of a `#` or `@` term as written (quotes included), without the sign. */
+export const termParts = (token: string): string[] => token.slice(1).match(/"[^"]*"|[^",]+/g) ?? []
+
+const alternatives = (token: string): string[] => termParts(token).map((p) => normalize(p.replace(/^"|"$/g, '')).trim()).filter(Boolean)
+
 export function parseQuery(text: string): Query {
   const q: Query = { words: [], tags: [], people: [], owners: [], is: new Set(), due: null }
-  const tokens = text.match(/"[^"]*"|\S+/g) ?? []
-  for (const raw of tokens) {
+  for (const raw of queryTokens(text)) {
+    if ((raw.startsWith('#') || raw.startsWith('@')) && raw.length > 1) {
+      const group = alternatives(raw)
+      if (group.length) (raw.startsWith('#') ? q.tags : q.people).push(group)
+      continue
+    }
     const token = normalize(raw.replace(/^"|"$/g, ''))
     if (!token) continue
     const [key, value] = token.includes(':') ? token.split(/:(.*)/s) : [null, null]
-    if (raw.startsWith('#') && token.length > 1) q.tags.push(token.slice(1))
-    else if (raw.startsWith('@') && token.length > 1) q.people.push(token.slice(1))
-    else if ((key === 'verantwortlich' || key === 'owner') && value) q.owners.push(value)
+    if ((key === 'verantwortlich' || key === 'owner') && value) q.owners.push(value)
     else if ((key === 'ist' || key === 'is') && value && IS[value]) q.is.add(IS[value])
     else if ((key === 'fallig' || key === 'due') && value && DUE[value]) q.due = DUE[value]
     else q.words.push(token)
@@ -82,10 +94,10 @@ export function matches(node: Node, q: Query, doc: Document, now = today(), resp
   const hay = normalize([node.text, node.note, ...node.tags, ...node.links.map((l) => l.title), ...(node.table?.rows.flat() ?? [])].join('\n'))
   if (!q.words.every((w) => hay.includes(w))) return false
   const tags = node.tags.map(normalize)
-  if (!q.tags.every((t) => tags.some((x) => x.startsWith(t)))) return false
+  if (!q.tags.every((group) => group.some((t) => tags.some((x) => x.startsWith(t))))) return false
   if (q.people.length) {
     const names = [...node.people, ...node.owners, ...(node.task?.assignees ?? [])].map((id) => normalize(doc.people[id]?.name ?? ''))
-    if (!q.people.every((p) => names.some((n) => n.startsWith(p) || n.split(/\s+/).some((part) => part.startsWith(p))))) return false
+    if (!q.people.every((group) => group.some((p) => names.some((n) => n.startsWith(p) || n.split(/\s+/).some((part) => part.startsWith(p)))))) return false
   }
   if (q.owners.length) {
     const names = responsible.map((id) => normalize(doc.people[id]?.name ?? ''))

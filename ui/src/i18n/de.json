@@ -1064,5 +1064,16 @@
   "etvx.sheetLong": "Blatt aus Vorlage: Prozess-Template SIPOC-R / ETVX",
   "etvx.stepLong": "ETVX-Prozessschritt einfügen (SIPOC-R mit Entry- und Exit-Gate)",
   "etvx.next": "Nächster Prozessschritt (verkettet, Exit → Entry)",
-  "etvx.here": "ETVX-Prozessschritt hier einfügen"
+  "etvx.here": "ETVX-Prozessschritt hier einfügen",
+  "kanban.sheetLong": "Blatt aus Vorlage: Kanban-Board",
+  "kanban.column": "Board-Spalte für Status",
+  "kanban.noColumn": "keine Spalte",
+  "kanban.columnHint": "Als Spalte eines Boards setzt das Thema den Status der Themen direkt darunter. Ändert sich der Status einer Karte, wandert sie in die passende Spalte.",
+  "filter.label": "Board filtern",
+  "filter.people": "Personen",
+  "filter.tags": "Schlagworte",
+  "filter.clear": "Filter aufheben",
+  "filter.showBar": "Filterleiste einblenden (Personen und Schlagworte)",
+  "filter.hideBar": "Filterleiste ausblenden",
+  "search.example.any": "#einkauf,konzept — eines davon genügt (auch @anna,ben)"
 }

@@ -11,6 +11,7 @@ import type { Stroke } from "./Stroke";
 import type { Style } from "./Style";
 import type { Table } from "./Table";
 import type { Task } from "./Task";
+import type { TaskStatus } from "./TaskStatus";
 import type { TextSpan } from "./TextSpan";
 
 export type Node = { id: NodeId, parent: NodeId | null, children: Array<NodeId>, text: string, 
@@ -55,6 +56,12 @@ size: Point | null,
  * Present when the node is a task.
  */
 task: Task | null, 
+/**
+ * Present when the topic is a column of a task board: topics placed
+ * directly below it are tasks with this status. Callers keep the two
+ * in step (see `kanban`); the model only stores the mark.
+ */
+column_status: TaskStatus | null, 
 /**
  * People involved with this node (stakeholders, mentions). Task
  * responsibility is expressed separately in [`Task::assignees`].

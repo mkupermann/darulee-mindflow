@@ -56,6 +56,10 @@ Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README]
 
 <a href="docs/readme/video/handnote.mp4"><img src="docs/readme/video/handnote.gif" alt="Handschriftliche Notiz am Thema Budget" width="100%"></a>
 
+**Kanban-Board.** Die Vorlage *Kanban-Board* (Neu, oder **+ Kanban** als Blatt im offenen Dokument) ordnet Aufgaben in Spalten: Backlog, In Arbeit, Blockiert, Erledigt. Die Spalte setzt den Status: Eine Karte, die auf eine Spalte gezogen wird, bekommt deren Status, und eine Karte, deren Status sich ändert, wandert in ihre Spalte. Beides ist ein Rückgängig-Schritt. Jedes Thema lässt sich in den Details zur Spalte machen (*Board-Spalte für Status*). Die Filterleiste über dem Board zeigt Personen und Schlagworte als Chips: ein Klick auf *Anna* zeigt ihre Karten, *Ben* dazu die Karten von beiden, ein Schlagwort grenzt weiter ein. Die Chips schreiben nur in die Suche (`@anna,ben #einkauf`).
+
+<img src="docs/readme/img/kanban.png" alt="Die Vorlage Kanban-Board mit vier Spalten; in der Filterleiste ist Anna gewählt, ihre zwei Karten sind hervorgehoben, der Rest ist abgeblendet" width="100%">
+
 **Skizze → Struktur.** Kästen, Kreise und Rauten zeichnen, Linien dazwischen, *Struktur* drücken: daraus werden Themen und Verbindungen, auf BPMN-Blättern Ereignisse, Aufgaben und Gateways. Erkennung über die Umrissform, ohne KI.
 
 <a href="docs/readme/video/sketch.mp4"><img src="docs/readme/video/sketch.gif" alt="Eine Skizze wird zu drei Themen mit Verbindungen" width="100%"></a>
