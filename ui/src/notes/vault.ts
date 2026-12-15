@@ -1,4 +1,5 @@
-import { api } from '../api'
+import { api, assetUrl } from '../api'
+import type { FileInfo } from '../generated/FileInfo'
 import type { Backlink } from '../generated/Backlink'
 import type { NoteHit } from '../generated/NoteHit'
 import type { NoteInfo } from '../generated/NoteInfo'
@@ -8,7 +9,12 @@ export interface VaultListing {
   notes: NoteInfo[]
   /** Every folder below the note folder, also empty ones; missing from older cores. */
   folders?: string[]
+  /** Files that are no notes but can be shown; missing from older cores. */
+  files?: FileInfo[]
 }
+
+/** URL under which the web view can load a file of the note folder. */
+export const vaultFileUrl = (name: string) => assetUrl(`vault/${name.split('/').map(encodeURIComponent).join('/')}`)
 
 export interface NoteContent {
   /** The resolved name (a link may use the short name). */
@@ -30,9 +36,25 @@ export const vault = {
   create: (name: string, content: string) => call<null>('vault_create', { name, content }),
   remove: (name: string) => call<null>('vault_delete', { name }),
   search: (query: string) => call<NoteHit[]>('vault_search', { query }),
+  createFolder: (name: string) => call<VaultListing>('vault_folder_create', { name }),
+  /** What deleting a folder would remove: notes and other files, hidden ones included. */
+  folderInfo: (name: string) => call<{ notes: number; files: number }>('vault_folder_info', { name }),
+  deleteFolder: (name: string) => call<VaultListing>('vault_folder_delete', { name }),
   /** The handwriting picture of a note (`<name>.ink.svg`), or null. */
   readInk: async (name: string) => (await call<{ svg: string | null }>('vault_ink_read', { name })).svg,
   writeInk: (name: string, svg: string) => call<null>('vault_ink_write', { name, content: svg }),
+}
+
+/** `1536` → `1.5 KB`, in steps of 1024. */
+export function fileSize(bytes: number): string {
+  const units = ['B', 'KB', 'MB', 'GB']
+  let value = bytes
+  let unit = 0
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024
+    unit++
+  }
+  return `${unit === 0 || value >= 100 ? Math.round(value) : value.toFixed(1)} ${units[unit]}`
 }
 
 export const VAULT_KEY = 'vault.path'

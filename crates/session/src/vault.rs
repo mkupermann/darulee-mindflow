@@ -21,6 +21,57 @@ pub struct NoteInfo {
     pub size: u64,
 }
 
+/// A file in the note folder that is no note but can be shown: text, PDF,
+/// picture, video or sound.
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(export)]
+pub struct FileInfo {
+    /// Path inside the folder with its extension, with `/` separators.
+    pub name: String,
+    /// `text`, `pdf`, `image`, `video` or `audio`.
+    pub kind: String,
+    #[ts(type = "number")]
+    pub modified_ms: u64,
+    #[ts(type = "number")]
+    pub size: u64,
+}
+
+/// What kind of preview a file name gets, by its extension; `None` for
+/// notes, handwriting pictures of notes and everything that cannot be shown.
+pub fn file_kind(name: &str) -> Option<&'static str> {
+    let lower = name.to_lowercase();
+    if lower.ends_with(".ink.svg") {
+        return None;
+    }
+    match lower.rsplit_once('.')?.1 {
+        "txt" | "log" | "csv" => Some("text"),
+        "pdf" => Some("pdf"),
+        "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "bmp" | "avif" => Some("image"),
+        "mp4" | "m4v" | "mov" | "webm" => Some("video"),
+        "mp3" | "m4a" | "wav" | "ogg" | "oga" | "flac" | "aac" => Some("audio"),
+        _ => None,
+    }
+}
+
+/// Whether a path of names with `/` would leave the folder or name something hidden.
+fn bad_path(name: &str) -> bool {
+    name.is_empty()
+        || name.starts_with('/')
+        || name.contains('\\')
+        || name.contains(':')
+        || name
+            .split('/')
+            .any(|part| part.is_empty() || part == "." || part == ".." || part.starts_with('.'))
+        || name.chars().any(char::is_control)
+}
+
+fn modified_ms(meta: &std::fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
 /// A place that links to a note.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(export)]
@@ -148,17 +199,11 @@ impl Vault {
     /// The file of a note; rejects names that would leave the folder.
     fn path(&self, name: &str) -> Result<PathBuf, VaultError> {
         let name = name.trim().trim_end_matches(".md");
-        let bad = name.is_empty()
-            || name.starts_with('/')
-            || name.contains('\\')
-            || name.contains(':')
-            || name.split('/').any(|part| {
-                part.is_empty() || part == "." || part == ".." || part.starts_with('.')
-            })
+        if bad_path(name)
             || name
                 .chars()
-                .any(|c| c.is_control() || matches!(c, '[' | ']' | '|' | '#' | '^'));
-        if bad {
+                .any(|c| matches!(c, '[' | ']' | '|' | '#' | '^'))
+        {
             return Err(VaultError::BadName(name.to_string()));
         }
         Ok(self.root.join(format!("{name}.md")))
@@ -179,14 +224,9 @@ impl Vault {
                 if meta.is_dir() {
                     walk(&e.path(), &format!("{prefix}{file}/"), out);
                 } else if let Some(stem) = file.strip_suffix(".md") {
-                    let modified_ms = meta
-                        .modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .map_or(0, |d| d.as_millis() as u64);
                     out.push(NoteInfo {
                         name: format!("{prefix}{stem}"),
-                        modified_ms,
+                        modified_ms: modified_ms(&meta),
                         size: meta.len(),
                     });
                 }
@@ -222,6 +262,147 @@ impl Vault {
     }
 
     /// The note a link target means: the full name, else the only or first note with that last part.
+    /// The files that are no notes but can be shown, sorted by name.
+    pub fn files(&self) -> Vec<FileInfo> {
+        fn walk(dir: &Path, prefix: &str, out: &mut Vec<FileInfo>) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for e in entries.flatten() {
+                let file = e.file_name().to_string_lossy().into_owned();
+                if skipped(&file) {
+                    continue;
+                }
+                let Ok(meta) = e.metadata() else { continue };
+                if meta.is_dir() {
+                    walk(&e.path(), &format!("{prefix}{file}/"), out);
+                } else if let Some(kind) = file_kind(&file) {
+                    out.push(FileInfo {
+                        name: format!("{prefix}{file}"),
+                        kind: kind.to_string(),
+                        modified_ms: modified_ms(&meta),
+                        size: meta.len(),
+                    });
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.root, "", &mut out);
+        out.sort_by_key(|n| n.name.to_lowercase());
+        out
+    }
+
+    /// Where a listed file lies on disk. `None` for anything that is not a
+    /// file to show inside the folder: other kinds, hidden files, paths that
+    /// leave the folder (also through a link).
+    pub fn file_path(&self, name: &str) -> Option<PathBuf> {
+        if bad_path(name) {
+            return None;
+        }
+        file_kind(name)?;
+        let path = self.root.join(name);
+        let (real, root) = (path.canonicalize().ok()?, self.root.canonicalize().ok()?);
+        (real.is_file() && real.starts_with(root)).then_some(path)
+    }
+
+    /// The directory of a folder; rejects names that would leave the note folder.
+    fn folder_path(&self, name: &str) -> Result<PathBuf, VaultError> {
+        let name = name.trim();
+        if bad_path(name) {
+            return Err(VaultError::BadName(name.to_string()));
+        }
+        Ok(self.root.join(name))
+    }
+
+    /// A new, empty folder; folders above it are made as needed.
+    pub fn create_folder(&self, name: &str) -> Result<(), VaultError> {
+        let path = self.folder_path(name)?;
+        if path.exists() {
+            return Err(VaultError::Exists(name.trim().to_string()));
+        }
+        Ok(std::fs::create_dir_all(path)?)
+    }
+
+    /// Renames or moves a folder with all it holds. Links that name a note
+    /// with its folder are re-targeted. Returns old and new name of every
+    /// note that moved.
+    pub fn rename_folder(&self, name: &str, to: &str) -> Result<Vec<(String, String)>, VaultError> {
+        let (name, to) = (name.trim(), to.trim());
+        let (old, new) = (self.folder_path(name)?, self.folder_path(to)?);
+        if !old.is_dir() {
+            return Err(VaultError::Missing(name.to_string()));
+        }
+        let inside = format!("{}/", name.to_lowercase());
+        if to.to_lowercase().starts_with(&inside) {
+            return Err(VaultError::BadName(to.to_string()));
+        }
+        // A change of case only is the same folder on macOS and Windows.
+        if new.exists() && !same(name, to) {
+            return Err(VaultError::Exists(to.to_string()));
+        }
+        let moved: Vec<(String, String)> = self
+            .list()
+            .into_iter()
+            .filter(|n| n.name.to_lowercase().starts_with(&inside))
+            .map(|n| {
+                let next = format!("{to}/{}", &n.name[inside.len()..]);
+                (n.name, next)
+            })
+            .collect();
+        if let Some(dir) = new.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::rename(&old, &new)?;
+        if !moved.is_empty() {
+            for n in self.list() {
+                let text = self.read(&n.name)?;
+                let mut next = text.clone();
+                for (from, to) in &moved {
+                    next = retarget_links(&next, from, to);
+                }
+                if next != text {
+                    self.write(&n.name, &next)?;
+                }
+            }
+        }
+        Ok(moved)
+    }
+
+    /// How many notes and how many other files a folder holds, folders below
+    /// it and hidden files included: what deleting it would remove.
+    pub fn folder_contents(&self, name: &str) -> Result<(usize, usize), VaultError> {
+        fn walk(dir: &Path, count: &mut (usize, usize)) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for e in entries.flatten() {
+                if e.file_type().is_ok_and(|t| t.is_dir()) {
+                    walk(&e.path(), count);
+                } else if e.file_name().to_string_lossy().ends_with(".md") {
+                    count.0 += 1;
+                } else {
+                    count.1 += 1;
+                }
+            }
+        }
+        let path = self.folder_path(name)?;
+        if !path.is_dir() {
+            return Err(VaultError::Missing(name.trim().to_string()));
+        }
+        let mut count = (0, 0);
+        walk(&path, &mut count);
+        Ok(count)
+    }
+
+    /// Deletes a folder with all it holds.
+    pub fn delete_folder(&self, name: &str) -> Result<(), VaultError> {
+        let path = self.folder_path(name)?;
+        if !path.is_dir() {
+            return Err(VaultError::Missing(name.trim().to_string()));
+        }
+        Ok(std::fs::remove_dir_all(path)?)
+    }
+
     pub fn resolve(&self, target: &str) -> Option<String> {
         let target = target.trim().trim_end_matches(".md");
         let notes = self.list();
@@ -351,6 +532,19 @@ impl Vault {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::rename(&old, &new)?;
+        // The handwriting picture of the note goes along, and the note keeps showing it.
+        let (old_ink, new_ink) = (old.with_extension("ink.svg"), new.with_extension("ink.svg"));
+        if old_ink.is_file() && (!new_ink.exists() || same(name, to)) {
+            std::fs::rename(&old_ink, &new_ink)?;
+            let (was, now) = (
+                format!("![[{}.ink.svg]]", leaf(name.trim())),
+                format!("![[{}.ink.svg]]", leaf(to.trim())),
+            );
+            let text = self.read(to)?;
+            if was != now && text.contains(&was) {
+                self.write(to, &text.replace(&was, &now))?;
+            }
+        }
         let mut changed = Vec::new();
         for n in linking {
             if changed.contains(&n) {

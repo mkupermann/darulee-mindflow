@@ -12,7 +12,9 @@ Prerequisites (two terminals):
 Usage: scripts/ui_check.py [output-dir]
 """
 
+import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -194,6 +196,14 @@ def main() -> int:
         page.on("console", lambda m: m.type == "error" and errors.append(f"[notes] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[notes] {e}"))
         notes_scenario(page, errors)
+        browser.close()
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[files] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[files] {e}"))
+        files_scenario(page, errors)
         browser.close()
 
         browser = getattr(p, ENGINE).launch()
@@ -1363,7 +1373,7 @@ def notes_scenario(page, errors):
     page.once("dialog", lambda d: d.accept(str(folder)))
     page.get_by_role("button", name="Notizordner wählen").click()
     page.wait_for_selector(".notes-view")
-    check(page.locator(".notes-list li button:not(.folder)").count() == 2, "note folder lists its Markdown files, also in subfolders")
+    check(page.locator(".notes-list li button.tree-row:not(.folder)").count() == 2, "note folder lists its Markdown files, also in subfolders")
 
     # The list is a tree: folders with their subfolders and notes, empty ones too.
     def tree_rows():
@@ -1478,6 +1488,157 @@ def notes_scenario(page, errors):
     doc = doc.get("document", doc)
     notes = {n["text"]: (n.get("note"), n.get("note_ref")) for s in doc["sheets"] for n in s["nodes"].values()}
     check(notes["Projekt Alpha"] == ("Start im Januar", None) and notes["Mittelstand"] == ("Fertigung und Handel", None), "export as one file embeds the notes")
+
+
+def files_scenario(page, errors):
+    """Folders are made, renamed, moved and deleted; files that are no notes are shown."""
+    import subprocess, tempfile, wave
+    from PIL import Image
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[files] {what}")
+
+    folder = Path(tempfile.mkdtemp(prefix="mindmap-files-"))
+    (folder / "Ablage").mkdir()
+    (folder / "Ablage" / "Brief.md").write_text("Siehe [[Ablage/Anhang]].")
+    (folder / "Ablage" / "Anhang.md").write_text("Anhang")
+    media = folder / "Medien"
+    media.mkdir()
+    (media / "Text.txt").write_text("Hallo Welt\nZweite Zeile mit Ümlaut", encoding="utf-8")
+    Image.new("RGB", (40, 30), (200, 30, 30)).save(media / "Bild.png")
+    Image.new("RGB", (200, 280), (255, 255, 255)).save(media / "Doku.pdf")
+    with wave.open(str(media / "Ton.wav"), "wb") as w:
+        w.setnchannels(1), w.setsampwidth(2), w.setframerate(8000)
+        w.writeframes(b"\x00\x10" * 8000)
+    subprocess.run(
+        ["ffmpeg", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=duration=2:size=160x120:rate=10", "-c:v", "libvpx", "-y", str(media / "Film.webm")],
+        check=True,
+    )
+    (media / "Programm.exe").write_bytes(b"MZ")
+    (media / ".versteckt.txt").write_text("nein")
+
+    # The folder is the one used last time.
+    page.add_init_script(f"localStorage.setItem('vault.path', {json.dumps(str(folder))})")
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Notizen (").click()
+    page.wait_for_selector(".notes-tree")
+
+    def tree_rows():
+        return page.locator(".notes-tree [role=treeitem]").evaluate_all(
+            "els => els.map(e => '  '.repeat(Number(e.getAttribute('aria-level')) - 1) + e.querySelector('.tree-name').textContent + (e.classList.contains('folder') ? ' (' + e.querySelector('.tree-count').textContent + ')' : e.classList.contains('file') ? ' [' + e.querySelector('.tree-kind').textContent + ']' : ''))"
+        )
+
+    def row(name):
+        return page.locator(".notes-tree [role=treeitem]").filter(has=page.locator(".tree-name", has_text=re.compile(f"^{re.escape(name)}$")))
+
+    want = ["Ablage (2)", "  Anhang", "  Brief", "Medien (5)", "  Bild.png [Bild]", "  Doku.pdf [PDF]", "  Film.webm [Video]", "  Text.txt [Text]", "  Ton.wav [Ton]"]
+    check(tree_rows() == want, f"files that can be shown are in the tree, others and hidden ones are not: {tree_rows()}")
+
+    # Each kind of file gets its preview.
+    row("Text.txt").click()
+    page.wait_for_selector(".file-text pre")
+    check(page.locator(".file-text pre").inner_text() == "Hallo Welt\nZweite Zeile mit Ümlaut", "a text file is shown as text")
+    check("Medien/Text.txt" in page.locator(".file-pane h2").inner_text() and "Text · " in page.locator(".file-pane header").inner_text(), "the preview names the file, its kind and size")
+    row("Bild.png").click()
+    page.wait_for_function("document.querySelector('.file-body img')?.naturalWidth === 40")
+    check(True, "a picture is shown")
+    row("Ton.wav").click()
+    page.wait_for_function("(() => { const a = document.querySelector('.file-body audio'); return a && a.readyState >= 1 && Math.abs(a.duration - 1) < 0.1 })()")
+    check(True, "a sound file is loaded into a player")
+    row("Film.webm").click()
+    page.wait_for_function("document.querySelector('.file-body video')?.videoWidth === 160")
+    page.evaluate("document.querySelector('.file-body video').currentTime = 1.5")
+    page.wait_for_function("(() => { const v = document.querySelector('.file-body video'); return !v.seeking && v.currentTime > 1.4 && v.readyState >= 2 })()")
+    check(True, "a video is loaded into a player and can be sought")
+    page.screenshot(path=str(OUT / "files-01-video.png"))
+    row("Doku.pdf").click()
+    page.wait_for_selector(".file-body iframe")
+    src = page.locator(".file-body iframe").get_attribute("src")
+    got = page.evaluate("async (u) => { const r = await fetch(u); const b = new Uint8Array(await r.arrayBuffer()); return [r.status, r.headers.get('content-type'), String.fromCharCode(...b.slice(0, 5))] }", src)
+    check("/vault/Medien/Doku.pdf" in src and got == [200, "application/pdf", "%PDF-"], f"a PDF is handed to the viewer of the web view: {got}")
+    base = src.split("/vault/")[0]
+    part = page.evaluate("async (u) => { const r = await fetch(u, { headers: { Range: 'bytes=0-3' } }); return [r.status, (await r.arrayBuffer()).byteLength] }", f"{base}/vault/Medien/Film.webm")
+    check(part == [206, 4], f"files are served in parts: {part}")
+    import urllib.error, urllib.request
+
+    def status(name):
+        try:
+            return urllib.request.urlopen(f"{base}/vault/{name}").status
+        except urllib.error.HTTPError as e:
+            return e.code
+
+    # Asked from here, not from the page: a refused file is no error of the app.
+    denied = [status(f) for f in ["Medien/Programm.exe", "Medien/.versteckt.txt", "Ablage/Brief.md", "..%2F..%2Fetc%2Fhosts", "Medien/Fehlt.txt"]]
+    check(status("Medien/Text.txt") == 200, "a listed file is served")
+    check(denied == [404] * 5, f"other files, hidden ones, notes and paths outside are not served: {denied}")
+    page.get_by_role("button", name="Vorschau schließen").click()
+    check(page.locator(".file-pane").count() == 0, "the preview closes")
+
+    # A new folder, a folder in it, renamed.
+    page.get_by_role("button", name="Neuer Ordner").click()
+    page.get_by_label("Name des neuen Ordners").fill("Kunden")
+    page.keyboard.press("Enter")
+    page.wait_for_function("[...document.querySelectorAll('.notes-tree .tree-name')].some(e => e.textContent === 'Kunden')")
+    check((folder / "Kunden").is_dir(), "a new folder is made on disk")
+    row("Kunden").click(button="right")
+    page.get_by_role("menuitem", name="Neuer Unterordner").click()
+    page.get_by_label("Name des neuen Ordners").fill("Nord")
+    page.keyboard.press("Enter")
+    page.wait_for_function("[...document.querySelectorAll('.notes-tree .tree-name')].some(e => e.textContent === 'Nord')")
+    check((folder / "Kunden" / "Nord").is_dir(), "a folder is made inside a folder")
+    row("Nord").focus()
+    page.keyboard.press("F2")
+    page.get_by_label("Neuer Name des Ordners").fill("Süd")
+    page.keyboard.press("Enter")
+    page.wait_for_function("[...document.querySelectorAll('.notes-tree .tree-name')].some(e => e.textContent === 'Süd')")
+    check((folder / "Kunden" / "Süd").is_dir() and not (folder / "Kunden" / "Nord").exists(), "F2 renames a folder")
+    page.get_by_role("button", name="Neuer Ordner").click()
+    page.get_by_label("Name des neuen Ordners").fill("Verworfen")
+    page.keyboard.press("Escape")
+    check(not (folder / "Verworfen").exists() and page.get_by_label("Name des neuen Ordners").count() == 0, "Escape makes no folder")
+
+    # A note is dragged into a folder; a folder moves through the menu, and links follow.
+    row("Brief").drag_to(row("Kunden"))
+    page.wait_for_function("document.querySelector('.notes-tree .tree-row[title=\"Kunden/Brief\"]')")
+    check((folder / "Kunden" / "Brief.md").exists() and not (folder / "Ablage" / "Brief.md").exists(), "dragging a note onto a folder moves its file")
+    row("Ablage").click(button="right")
+    page.get_by_role("menuitem", name="Verschieben nach").click()
+    targets = page.locator(".context-menu button.nested").all_inner_texts()
+    check([x.strip() for x in targets] == ["Kunden", "Kunden/Süd", "Medien"], f"the menu offers the folders a folder can move to: {targets}")
+    page.locator(".context-menu button.nested", has_text=re.compile("^\\s*Kunden\\s*$")).click()
+    page.wait_for_function("document.querySelector('.notes-tree .tree-row[title=\"Kunden/Ablage/Anhang\"]')")
+    brief = (folder / "Kunden" / "Brief.md").read_text()
+    check((folder / "Kunden" / "Ablage" / "Anhang.md").exists() and not (folder / "Ablage").exists() and brief == "Siehe [[Kunden/Ablage/Anhang]].", f"a moved folder takes its notes along and links follow: {brief!r}")
+    row("Ablage").drag_to(page.locator(".notes-tree .tree-row[title='Medien/Bild.png']"))
+    page.wait_for_function("document.querySelector('.notes-tree .tree-row[title=\"Medien/Ablage/Anhang\"]')")
+    check((folder / "Medien" / "Ablage" / "Anhang.md").exists(), "dropping on something in a folder moves into that folder")
+
+    # A new note in a folder.
+    row("Süd").click(button="right")
+    page.get_by_role("menuitem", name="Neue Notiz hier").click()
+    page.wait_for_selector(".note-title")
+    page.keyboard.type("Kunden/Süd/Meier")
+    page.keyboard.press("Enter")
+    page.wait_for_function("document.querySelector('.note-pane h2')?.textContent === 'Kunden/Süd/Meier'")
+    check((folder / "Kunden" / "Süd" / "Meier.md").exists(), "‘new note here’ makes the note in the folder")
+
+    # Deleting asks first and says what goes; the open note of the folder is not written back.
+    asked = []
+    page.once("dialog", lambda d: (asked.append(d.message), d.dismiss()))
+    row("Kunden").click(button="right")
+    page.get_by_role("menuitem", name="Löschen").click()
+    page.wait_for_timeout(300)
+    check(len(asked) == 1 and "2 Notizen" in asked[0] and "0 weitere Dateien" in asked[0] and (folder / "Kunden").is_dir(), f"deleting a folder asks first and says what it holds: {asked}")
+    page.once("dialog", lambda d: d.accept())
+    row("Kunden").click(button="right")
+    page.get_by_role("menuitem", name="Löschen").click()
+    page.wait_for_function("![...document.querySelectorAll('.notes-tree .tree-name')].some(e => e.textContent === 'Kunden')")
+    page.wait_for_timeout(1500)
+    check(not (folder / "Kunden").exists() and (media / "Text.txt").exists() and page.locator(".note-pane.note-none").count() == 1, "the folder is gone with all in it, the rest is untouched, and its open note is closed")
+    page.screenshot(path=str(OUT / "files-02-tree.png"))
 
 
 def learn_scenario(page, errors):

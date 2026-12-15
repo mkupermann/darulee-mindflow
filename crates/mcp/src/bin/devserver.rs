@@ -35,15 +35,24 @@ fn main() {
         ];
         // Media of the open document: GET /asset/<name>
         if request.method() == &Method::Get && request.url().starts_with("/asset/") {
-            let name = request.url().trim_start_matches("/asset/").to_owned();
+            let url = request.url().trim_start_matches("/asset/");
+            let name = url.split_once('?').map_or(url, |(path, _)| path).to_owned();
             let range = request
                 .headers()
                 .iter()
                 .find(|h| h.field.equiv("Range"))
                 .map(|h| h.value.as_str().to_owned());
-            let response = match session.asset(&name) {
-                Some(bytes) => {
-                    let served = media::serve(bytes, range.as_deref());
+            // A file of the note folder: GET /asset/vault/<path>
+            let served = match name.strip_prefix("vault/") {
+                Some(file) => media::percent_decode(file)
+                    .and_then(|file| session.vault_file(&file))
+                    .and_then(|path| media::serve_file(&path, range.as_deref()).ok()),
+                None => session
+                    .asset(&name)
+                    .map(|bytes| media::serve(bytes, range.as_deref())),
+            };
+            let response = match served {
+                Some(served) => {
                     let mut r = Response::from_data(served.body).with_status_code(served.status);
                     r.add_header(Header::from_bytes("Content-Type", mime_for(&name)).unwrap());
                     r.add_header(Header::from_bytes("Accept-Ranges", "bytes").unwrap());
@@ -60,7 +69,11 @@ fn main() {
                     );
                     r
                 }
-                None => Response::from_data(Vec::new()).with_status_code(404),
+                None => {
+                    let mut r = Response::from_data(Vec::new()).with_status_code(404);
+                    r.add_header(Header::from_bytes("Access-Control-Allow-Origin", "*").unwrap());
+                    r
+                }
             };
             let _ = request.respond(response);
             continue;

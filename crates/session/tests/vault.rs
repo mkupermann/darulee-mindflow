@@ -257,3 +257,206 @@ fn the_listing_names_every_folder_also_empty_ones() {
     let closed = dispatch(&mut s, "vault_close", json!(null)).unwrap();
     assert_eq!(closed["folders"], json!([]));
 }
+
+fn vault_session(dir: &std::path::Path) -> Session {
+    let mut s = Session::new_document("", "Blatt", "Thema");
+    dispatch(
+        &mut s,
+        "vault_open",
+        json!({ "path": dir.to_str().unwrap() }),
+    )
+    .unwrap();
+    s
+}
+
+#[test]
+fn folders_are_created_renamed_moved_and_deleted() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = Vault::open(dir.path()).unwrap();
+    v.create_folder("Projekte/Angebot").unwrap();
+    assert!(dir.path().join("Projekte/Angebot").is_dir());
+    assert!(v.create_folder("Projekte/Angebot").is_err());
+    for bad in ["", "../raus", "/abs", "a//b", ".versteckt", "a/..", "a:b"] {
+        assert!(v.create_folder(bad).is_err(), "{bad:?} must be rejected");
+    }
+
+    v.create("Projekte/Angebot/Preis", "x").unwrap();
+    v.create("Projekte/Angebot/Tief/Detail", "siehe [[Preis]]")
+        .unwrap();
+    v.create("Start", "[[Projekte/Angebot/Preis]] und [[Preis|der Preis]] und [[Projekte/Angebot/Tief/Detail#Teil]]").unwrap();
+    v.write_ink("Projekte/Angebot/Preis", "<svg></svg>")
+        .unwrap();
+    std::fs::write(dir.path().join("Projekte/Angebot/Bild.png"), b"png").unwrap();
+
+    // Moving a folder takes everything along and keeps links with a path right.
+    let moved = v
+        .rename_folder("Projekte/Angebot", "Archiv/Angebot 2026")
+        .unwrap();
+    assert_eq!(
+        moved,
+        [
+            (
+                "Projekte/Angebot/Preis".to_string(),
+                "Archiv/Angebot 2026/Preis".to_string()
+            ),
+            (
+                "Projekte/Angebot/Tief/Detail".to_string(),
+                "Archiv/Angebot 2026/Tief/Detail".to_string()
+            ),
+        ]
+    );
+    assert!(!dir.path().join("Projekte/Angebot").exists());
+    assert!(dir.path().join("Archiv/Angebot 2026/Bild.png").exists());
+    assert!(
+        dir.path()
+            .join("Archiv/Angebot 2026/Preis.ink.svg")
+            .exists()
+    );
+    assert_eq!(
+        v.read("Start").unwrap(),
+        "[[Archiv/Angebot 2026/Preis]] und [[Preis|der Preis]] und [[Archiv/Angebot 2026/Tief/Detail#Teil]]"
+    );
+    assert_eq!(
+        v.read("Archiv/Angebot 2026/Tief/Detail").unwrap(),
+        "siehe [[Preis]]"
+    );
+
+    // Not into itself, not onto an existing folder, not a missing one.
+    assert!(v.rename_folder("Archiv", "Archiv/Innen").is_err());
+    assert!(v.rename_folder("Archiv", "Projekte").is_err());
+    assert!(v.rename_folder("Fehlt", "Neu").is_err());
+    // A change of case only is a rename.
+    v.rename_folder("Projekte", "projekte").unwrap();
+
+    // What a folder holds, hidden files included, so nothing is deleted unseen.
+    std::fs::write(dir.path().join("Archiv/.DS_Store"), b"x").unwrap();
+    std::fs::write(dir.path().join("Archiv/Plan.mindmap"), b"x").unwrap();
+    assert_eq!(v.folder_contents("Archiv").unwrap(), (2, 4));
+    v.delete_folder("Archiv").unwrap();
+    assert!(!dir.path().join("Archiv").exists());
+    assert!(v.delete_folder("Archiv").is_err());
+    assert!(v.delete_folder("").is_err());
+    assert!(dir.path().join("Start.md").exists());
+}
+
+#[test]
+fn a_moved_note_takes_its_handwriting_along() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = Vault::open(dir.path()).unwrap();
+    v.create("Skizze", "Text\n\n![[Skizze.ink.svg]]\n").unwrap();
+    v.write_ink("Skizze", "<svg></svg>").unwrap();
+    v.rename("Skizze", "Ordner/Entwurf").unwrap();
+    assert!(!dir.path().join("Skizze.ink.svg").exists());
+    assert_eq!(
+        v.read_ink("Ordner/Entwurf").unwrap().as_deref(),
+        Some("<svg></svg>")
+    );
+    assert_eq!(
+        v.read("Ordner/Entwurf").unwrap(),
+        "Text\n\n![[Entwurf.ink.svg]]\n"
+    );
+}
+
+#[test]
+fn other_files_are_listed_by_kind_and_found_safely() {
+    let dir = tempfile::tempdir().unwrap();
+    let v = Vault::open(dir.path()).unwrap();
+    std::fs::create_dir_all(dir.path().join("Ordner/.git")).unwrap();
+    for f in [
+        "Ordner/Brief.TXT",
+        "Ordner/Vertrag.pdf",
+        "Ordner/Foto.jpeg",
+        "Ordner/Film.mp4",
+        "Ordner/Ton.mp3",
+        "Ordner/Notiz.md",
+        "Ordner/Notiz.ink.svg",
+        "Ordner/Programm.exe",
+        "Ordner/.versteckt.txt",
+        "Ordner/.git/x.txt",
+        "Plan.mindmap",
+        "Logo.svg",
+    ] {
+        std::fs::write(dir.path().join(f), b"abc").unwrap();
+    }
+    let files: Vec<(String, String, u64)> = v
+        .files()
+        .into_iter()
+        .map(|f| (f.name, f.kind, f.size))
+        .collect();
+    let want = [
+        ("Logo.svg", "image"),
+        ("Ordner/Brief.TXT", "text"),
+        ("Ordner/Film.mp4", "video"),
+        ("Ordner/Foto.jpeg", "image"),
+        ("Ordner/Ton.mp3", "audio"),
+        ("Ordner/Vertrag.pdf", "pdf"),
+    ]
+    .map(|(n, k)| (n.to_string(), k.to_string(), 3));
+    assert_eq!(files, want);
+
+    assert_eq!(
+        v.file_path("Ordner/Film.mp4").unwrap(),
+        dir.path().join("Ordner/Film.mp4")
+    );
+    for bad in [
+        "../x.txt",
+        "Ordner/../../x.txt",
+        "/etc/hosts",
+        "Ordner/Programm.exe",
+        "Ordner/.versteckt.txt",
+        "Ordner/Notiz.md",
+        "Fehlt.txt",
+    ] {
+        assert!(v.file_path(bad).is_none(), "{bad:?} must not be served");
+    }
+}
+
+#[test]
+fn folder_calls_reach_notes_document_and_listing() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = vault_session(dir.path());
+    let made = dispatch(
+        &mut s,
+        "vault_folder_create",
+        json!({ "name": "Kunden/Nord" }),
+    )
+    .unwrap();
+    assert_eq!(made["folders"], json!(["Kunden", "Kunden/Nord"]));
+    dispatch(
+        &mut s,
+        "vault_create",
+        json!({ "name": "Kunden/Nord/Meier", "content": "x" }),
+    )
+    .unwrap();
+    std::fs::write(dir.path().join("Kunden/Nord/Vertrag.pdf"), b"%PDF").unwrap();
+    let list = dispatch(&mut s, "vault_list", json!(null)).unwrap();
+    assert_eq!(list["files"][0]["name"], "Kunden/Nord/Vertrag.pdf");
+    assert_eq!(list["files"][0]["kind"], "pdf");
+
+    // A topic that uses a note follows when the folder moves; one undo step.
+    let state = dispatch(&mut s, "state", json!(null)).unwrap();
+    let sheet = state["document"]["sheets"][0]["id"].clone();
+    let root = state["document"]["sheets"][0]["roots"][0].clone();
+    dispatch(
+        &mut s,
+        "execute",
+        json!({ "command": { "type": "set_note_ref", "sheet": sheet, "node": root, "note_ref": "Kunden/Nord/Meier" } }),
+    )
+    .unwrap();
+    let after = dispatch(
+        &mut s,
+        "vault_folder_rename",
+        json!({ "name": "Kunden/Nord", "to": "Archiv/Nord" }),
+    )
+    .unwrap();
+    let node = &after["document"]["sheets"][0]["nodes"][root.as_str().unwrap()];
+    assert_eq!(node["note_ref"], "Archiv/Nord/Meier");
+    assert!(dir.path().join("Archiv/Nord/Meier.md").exists());
+
+    let info = dispatch(&mut s, "vault_folder_info", json!({ "name": "Archiv" })).unwrap();
+    assert_eq!(info, json!({ "notes": 1, "files": 1 }));
+    let gone = dispatch(&mut s, "vault_folder_delete", json!({ "name": "Archiv" })).unwrap();
+    assert_eq!(gone["folders"], json!(["Kunden"]));
+    assert_eq!(gone["notes"], json!([]));
+    assert!(dispatch(&mut s, "vault_folder_delete", json!({ "name": ".." })).is_err());
+}

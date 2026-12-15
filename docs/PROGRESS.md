@@ -260,7 +260,16 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Tests: Sitzung +1, Vitest +6 (243), Ende-zu-Ende +7 (196).
 - Geprüft unter macOS (Chromium gegen den echten Kern): `./scripts/check.sh` grün, `scripts/ui_check.py` 196/196 ohne Konsolenfehler.
 - Nicht geprüft: Ordner mit sehr vielen Notizen (die Liste wird nicht virtualisiert), Tastaturbedienung des Baums mit Pfeiltasten (es gibt nur Tab und Enter), die echte App per Hand.
-- Offen: Ordner anlegen, umbenennen, löschen; Notizen per Ziehen verschieben; „+“ im gewählten Ordner statt im Wurzelordner.
+- Die offenen Punkte dieses Abschnitts (Ordner anlegen, umbenennen, löschen, Notizen verschieben, neue Notiz im Ordner) sind im nächsten Abschnitt erledigt.
+
+## Ordner verwalten und Dateivorschau im Notizordner (2026-12-15, Wunsch des Auftraggebers)
+- Ordner im Baum anlegen, umbenennen (F2), verschieben (Ziehen oder „Verschieben nach“) und nach Rückfrage löschen; Notizen in Ordner verschieben; „Neue Notiz hier“. Kern: `Vault::create_folder`, `rename_folder`, `folder_contents`, `delete_folder`, Aufrufe `vault_folder_*`. Oberfläche: `ui/src/notes/NoteTree.tsx`.
+- Vorschau für Text, PDF, Bild, Video und Ton im Notizordner: `Vault::files`, `file_path`, `media::serve_file`, Weg `mmasset://localhost/vault/…`; Oberfläche `ui/src/notes/FilePreview.tsx`. Begründung und Grenzen in `DECISIONS.md`.
+- Nebenbei behoben: Beim Umbenennen einer Notiz blieb ihre Handschrift-Datei (`.ink.svg`) am alten Ort liegen.
+- Tests: Sitzung +6 (Ordner, Handschrift, Dateiliste, Aufrufe, Teilabrufe, Pfade), Vitest +7 (250), Ende-zu-Ende +22 (218).
+- Geprüft unter macOS (Chromium gegen den echten Kern): `./scripts/check.sh` grün, `scripts/ui_check.py` 218/218 ohne Konsolenfehler. Im Browser belegt: Text, Bild, Ton (WAV) und Video (WebM, mit Spulen) werden geladen; beim PDF nur, dass der Rahmen die Datei mit richtigem Typ bekommt, denn Chromium ohne Fenster zeigt keine PDFs.
+- **Umgesetzt, aber nicht geprüft:** die Vorschau in der echten App (WKWebView), insbesondere PDF im Rahmen und MP4/MOV/MP3; Ziehen im App-Fenster; Windows und Linux.
+- Offen: Löschen in den Papierkorb statt endgültig; einzelne Dateien umbenennen, verschieben, löschen; Dateien, die die App nicht zeigen kann, mit dem Standardprogramm öffnen.
 
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.

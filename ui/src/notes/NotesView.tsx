@@ -8,7 +8,10 @@ import { EditablePreview } from './EditablePreview'
 import { Splitter } from './Splitter'
 import { DEFAULT_LAYOUT, parseLayout, type NotesLayout } from './editing'
 import { dailyName, leafName, linkAtCaret, suggest, vault, type NoteContent } from './vault'
-import { ancestors, noteTree, visibleRows } from './tree'
+import { ancestors, freeName, inMovedFolder, movedName, noteTree, parentOf, visibleRows } from './tree'
+import { NoteTree, type FolderEdit } from './NoteTree'
+import { FilePreview } from './FilePreview'
+import type { FileInfo } from '../generated/FileInfo'
 import { headingKey, markdownLink, parsePlace, sheetUrl, topicUrl } from '../knowledge/places'
 
 interface Props {
@@ -16,6 +19,10 @@ interface Props {
   notes: NoteInfo[]
   /** Every folder below the note folder, also those without notes. */
   folders?: string[]
+  /** Files of the folder that are no notes but can be shown. */
+  files?: FileInfo[]
+  /** Renames or moves a folder; links in the open document follow. */
+  onRenameFolder: (name: string, to: string) => Promise<boolean>
   /** The note shown; null shows the hint to pick or create one. */
   current: string | null
   onOpen: (name: string | null) => void
@@ -39,7 +46,7 @@ interface Props {
 type Suggestion = { key: string; label: string; sub: string; kind: 'note' | 'topic' | 'sheet'; note?: string; url?: string }
 
 /** The note folder: list on the left, Markdown editor and preview, links back to the note. */
-export function NotesView({ path, notes, folders, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection }: Props) {
+export function NotesView({ path, notes, folders, files, onRenameFolder, current, onOpen, onChanged, document: doc, onGoToTopic, onRename, onMap, onOpenUrl, onError, onClose, anchor, onOpenSection }: Props) {
   const [filter, setFilter] = useState('')
   const [foundHits, setHits] = useState<NoteHit[] | null>(null)
   // The list as folders with their notes, or flat; which folders are closed. Both are remembered.
@@ -73,13 +80,18 @@ export function NotesView({ path, notes, folders, current, onOpen, onChanged, do
     setClosedState(next)
     remember('notes.closedFolders', JSON.stringify([...next]))
   }
-  const tree = useMemo(() => noteTree(notes, folders ?? []), [notes, folders])
+  const tree = useMemo(() => noteTree(notes, folders ?? [], files ?? []), [notes, folders, files])
+  // A file shown in place of a note, and a folder being named in the tree.
+  const [file, setFile] = useState<string | null>(null)
+  const shownFile = (file && files?.find((f) => f.name === file)) || null
+  const [folderEdit, setFolderEdit] = useState<FolderEdit | null>(null)
   const allFolders = useMemo(() => visibleRows(tree, new Set()).flatMap((r) => (r.kind === 'folder' ? [r.path] : [])), [tree])
   // The folders of the note shown open when it changes, so it can be seen
   // in the tree; afterwards they can be closed again like any other.
   const [revealed, setRevealed] = useState<string | null>(null)
   if (current !== revealed) {
     setRevealed(current)
+    setFile(null)
     const mine = current ? ancestors(current).map((p) => p.toLowerCase()) : []
     if ([...closed].some((p) => mine.includes(p.toLowerCase()))) setClosedState(new Set([...closed].filter((p) => !mine.includes(p.toLowerCase()))))
   }
@@ -263,15 +275,61 @@ export function NotesView({ path, notes, folders, current, onOpen, onChanged, do
     return () => clearTimeout(timer)
   }, [anchor, note])
 
-  const create = async () => {
-    const base = t('notes.untitled')
-    let name = base
-    for (let i = 2; notes.some((n) => n.name.toLowerCase() === name.toLowerCase()); i++) name = `${base} ${i}`
+  const openNote = (name: string) => {
+    setFile(null)
+    onOpen(name)
+  }
+  /** A new note in `folder` (the note folder itself when empty), ready to be named. */
+  const create = async (folder = '') => {
+    const name = freeName(movedName(t('notes.untitled'), folder), notes.map((n) => n.name))
     try {
       await vault.create(name, '')
       onChanged()
-      onOpen(name)
+      openNote(name)
       setRenaming(name)
+    } catch (e) {
+      onError(e)
+    }
+  }
+  const createFolder = async (parent: string, name: string) => {
+    try {
+      await vault.createFolder(movedName(name, parent))
+      onChanged()
+    } catch (e) {
+      onError(e)
+    }
+  }
+  /** Renames or moves a folder; what is open or closed in it stays so under the new name. */
+  const moveFolder = async (from: string, to: string) => {
+    if (to === from) return
+    await flush()
+    if (!(await onRenameFolder(from, to))) return
+    const follow = (p: string) => (p.toLowerCase() === from.toLowerCase() ? to : (inMovedFolder(p, from, to) ?? p))
+    setClosed(new Set([...closed].map(follow)))
+    if (file) setFile(follow(file))
+    onChanged()
+  }
+  const moveNote = async (name: string, folder: string) => {
+    const to = movedName(name, folder)
+    if (name === current) await flush()
+    if (!(await onRename(name, to))) return
+    onChanged()
+    if (name === current) onOpen(to)
+  }
+  /** Deletes a folder after saying what goes with it. */
+  const removeFolder = async (folder: string) => {
+    try {
+      const holds = await vault.folderInfo(folder)
+      const question = holds.notes + holds.files === 0 ? t('notes.folder.deleteEmpty') : t('notes.folder.deleteConfirm').replace('{notes}', String(holds.notes)).replace('{files}', String(holds.files))
+      if (!window.confirm(question.replace('{name}', folder))) return
+      // A note of the folder that is open must not be written back after it is gone.
+      if (current && inMovedFolder(current, folder, folder)) {
+        draftRef.current = { name: null, text: '', dirty: false }
+        onOpen(null)
+      }
+      await vault.deleteFolder(folder)
+      setClosed(new Set([...closed].filter((p) => p.toLowerCase() !== folder.toLowerCase() && !inMovedFolder(p, folder, folder))))
+      onChanged()
     } catch (e) {
       onError(e)
     }
@@ -307,8 +365,14 @@ export function NotesView({ path, notes, folders, current, onOpen, onChanged, do
       <aside className="notes-list" style={{ width: layout.list }}>
         <header>
           <input placeholder={t('notes.filter')} aria-label={t('notes.filter')} value={filter} onChange={(e) => setFilter(e.target.value)} />
-          <button className="mini" onClick={create} title={t('notes.new')}>
+          <button className="mini" onClick={() => create()} title={t('notes.new')} aria-label={t('notes.new')}>
             +
+          </button>
+          <button className="mini" onClick={() => (setListMode('tree'), setFilter(''), setFolderEdit({ kind: 'new', parent: '' }))} title={t('notes.folder.new')} aria-label={t('notes.folder.new')}>
+            <svg width="15" height="13" viewBox="0 0 15 13" aria-hidden="true">
+              <path d="M1 2.5a1 1 0 0 1 1-1h3.2l1.4 1.6H13a1 1 0 0 1 1 1V11a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1Z" fill="none" stroke="currentColor" strokeWidth={1.2} strokeLinejoin="round" />
+              <path d="M7.5 5.6v3.8M5.6 7.5h3.8" stroke="currentColor" strokeWidth={1.2} strokeLinecap="round" />
+            </svg>
           </button>
         </header>
         <button className="mini notes-daily" onClick={() => onOpen(dailyName(new Date(), t('notes.dailyFolder')))}>
@@ -329,49 +393,33 @@ export function NotesView({ path, notes, folders, current, onOpen, onChanged, do
           )}
         </div>
         {asTree && (
-          <ul className="notes-tree" role="tree" aria-label={t('notes.listMode.tree')}>
-            {visibleRows(tree, closed).map((row) =>
-              row.kind === 'folder' ? (
-                <li key={`f:${row.path}`} role="none">
-                  <button
-                    className="tree-row folder"
-                    role="treeitem"
-                    aria-expanded={row.open}
-                    aria-level={row.depth + 1}
-                    style={{ paddingLeft: 6 + row.depth * 14 }}
-                    title={row.path}
-                    onClick={() => {
-                      const next = new Set(closed)
-                      if (row.open) next.add(row.path)
-                      else next.delete(row.path)
-                      setClosed(next)
-                    }}
-                  >
-                    <svg className={`chevron ${row.open ? 'open' : ''}`} width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                      <path d="M4 2.5 8 6 4 9.5" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    <span className="tree-name">{row.name}</span>
-                    <span className="tree-count" title={`${row.count} ${t(row.count === 1 ? 'notes.one' : 'notes.many')}`}>
-                      {row.count}
-                    </span>
-                  </button>
-                </li>
-              ) : (
-                <li key={`n:${row.path}`} role="none">
-                  <button className={`tree-row ${row.path === note?.name ? 'active' : ''}`} role="treeitem" aria-level={row.depth + 1} aria-selected={row.path === note?.name} style={{ paddingLeft: 6 + row.depth * 14 + 16 }} title={row.path} onClick={() => onOpen(row.path)}>
-                    <span className="tree-name">{row.name}</span>
-                  </button>
-                </li>
-              ),
-            )}
-            {notes.length === 0 && allFolders.length === 0 && <li className="muted small notes-empty">{t('notes.emptyFolder')}</li>}
-          </ul>
+          <NoteTree
+            tree={tree}
+            folders={allFolders}
+            closed={closed}
+            onToggle={(path, open) => {
+              const next = new Set(closed)
+              if (open) next.delete(path)
+              else next.add(path)
+              setClosed(next)
+            }}
+            active={shownFile?.name ?? note?.name ?? null}
+            onOpenNote={openNote}
+            onOpenFile={(name) => setFile(name)}
+            onNewNote={create}
+            edit={folderEdit}
+            onEdit={setFolderEdit}
+            onNamed={(edit, name) => (edit.kind === 'new' ? createFolder(edit.parent, name) : moveFolder(edit.path, movedName(name, parentOf(edit.path))))}
+            onMove={(kind, path, folder) => (kind === 'folder' ? moveFolder(path, movedName(path, folder)) : moveNote(path, folder))}
+            onDeleteFolder={removeFolder}
+            empty={notes.length === 0 && allFolders.length === 0 && (files ?? []).length === 0}
+          />
         )}
         {!asTree && (
         <ul>
           {shown.map((n) => (
             <li key={n.name}>
-              <button className={n.name === note?.name ? 'active' : ''} onClick={() => onOpen(n.name)} title={n.name}>
+              <button className={n.name === note?.name ? 'active' : ''} onClick={() => openNote(n.name)} title={n.name}>
                 <span>{leafName(n.name)}</span>
                 {n.name.includes('/') && <small>{n.name.slice(0, n.name.lastIndexOf('/'))}</small>}
                 {n.snippet && <small className="snippet">{n.snippet}</small>}
@@ -396,7 +444,9 @@ export function NotesView({ path, notes, folders, current, onOpen, onChanged, do
         label={t('notes.resizeList')}
       />
 
-      {note ? (
+      {shownFile ? (
+        <FilePreview file={shownFile} onClose={() => setFile(null)} />
+      ) : note ? (
         <section className="note-pane">
           <header>
             {renaming !== null ? (

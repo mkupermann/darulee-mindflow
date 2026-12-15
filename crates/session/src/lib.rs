@@ -458,18 +458,44 @@ impl Session {
         let v = self.need_vault()?.clone();
         v.rename(name, to)
             .map_err(|e| ApiError::new("vault_failed", e))?;
-        let same = |a: &str| a.to_lowercase() == name.to_lowercase();
+        self.retarget_notes(&[(name.to_string(), to.to_string())])
+    }
+
+    /// Renames or moves a folder of the note folder; the notes in it keep
+    /// their links from other notes and from the open document.
+    pub fn rename_folder(&mut self, name: &str, to: &str) -> Result<(), ApiError> {
+        let v = self.need_vault()?.clone();
+        let moved = v
+            .rename_folder(name, to)
+            .map_err(|e| ApiError::new("vault_failed", e))?;
+        self.retarget_notes(&moved)
+    }
+
+    /// The path of a file of the note folder that may be shown to the user.
+    pub fn vault_file(&self, name: &str) -> Option<std::path::PathBuf> {
+        self.vault()?.file_path(name)
+    }
+
+    /// Points the topics of the open document at notes that got a new name
+    /// (old, new), as one undo step.
+    fn retarget_notes(&mut self, moved: &[(String, String)]) -> Result<(), ApiError> {
         let mut commands = Vec::new();
         for sheet in &self.editor.document().sheets {
             for n in sheet.nodes.values() {
-                if n.note_ref.as_deref().is_some_and(same) {
+                let lower = n.note_ref.as_deref().map(str::to_lowercase);
+                if let Some((_, to)) = moved
+                    .iter()
+                    .find(|(from, _)| lower.as_deref() == Some(from.to_lowercase().as_str()))
+                {
                     commands.push(Command::SetNoteRef {
                         sheet: sheet.id,
                         node: n.id,
-                        note_ref: Some(to.to_string()),
+                        note_ref: Some(to.clone()),
                     });
                 }
-                let next = vault::retarget_links(&n.note, name, to);
+                let next = moved.iter().fold(n.note.clone(), |text, (from, to)| {
+                    vault::retarget_links(&text, from, to)
+                });
                 if next != n.note {
                     commands.push(Command::SetNote {
                         sheet: sheet.id,
@@ -1161,9 +1187,9 @@ fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Val
     let fail = |e: vault::VaultError| ApiError::new("vault_failed", e);
     let listing = |s: &Session| match s.vault() {
         Some(v) => {
-            serde_json::json!({ "path": v.root().display().to_string(), "notes": v.list(), "folders": v.folders() })
+            serde_json::json!({ "path": v.root().display().to_string(), "notes": v.list(), "folders": v.folders(), "files": v.files() })
         }
-        None => serde_json::json!({ "path": null, "notes": [], "folders": [] }),
+        None => serde_json::json!({ "path": null, "notes": [], "folders": [], "files": [] }),
     };
     match method {
         "vault_open" => {
@@ -1211,6 +1237,21 @@ fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Val
         "vault_delete" => {
             session.need_vault()?.delete(&p.name).map_err(fail)?;
             Ok(Value::Null)
+        }
+        "vault_folder_create" => {
+            session.need_vault()?.create_folder(&p.name).map_err(fail)?;
+            Ok(listing(session))
+        }
+        "vault_folder_info" => {
+            let (notes, files) = session
+                .need_vault()?
+                .folder_contents(&p.name)
+                .map_err(fail)?;
+            Ok(serde_json::json!({ "notes": notes, "files": files }))
+        }
+        "vault_folder_delete" => {
+            session.need_vault()?.delete_folder(&p.name).map_err(fail)?;
+            Ok(listing(session))
         }
         "vault_ink_read" => {
             let svg = session.need_vault()?.read_ink(&p.name).map_err(fail)?;
@@ -1267,7 +1308,8 @@ struct SaveAssetParams {
 
 /// MIME type for serving an asset, from its extension.
 pub fn mime_for(name: &str) -> &'static str {
-    match name.rsplit_once('.').map(|(_, e)| e) {
+    let extension = name.rsplit_once('.').map(|(_, e)| e.to_lowercase());
+    match extension.as_deref() {
         Some("png") => "image/png",
         Some("jpg" | "jpeg") => "image/jpeg",
         Some("gif") => "image/gif",
@@ -1281,7 +1323,11 @@ pub fn mime_for(name: &str) -> &'static str {
         Some("ogg" | "oga") => "audio/ogg",
         Some("wav") => "audio/wav",
         Some("pdf") => "application/pdf",
-        Some("txt" | "md") => "text/plain; charset=utf-8",
+        Some("bmp") => "image/bmp",
+        Some("avif") => "image/avif",
+        Some("flac") => "audio/flac",
+        Some("aac") => "audio/aac",
+        Some("txt" | "md" | "log" | "csv") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
@@ -1327,6 +1373,10 @@ pub fn catalog() -> AppCatalog {
 /// | `vault_read` `{ name }` | `{ name, content, exists, backlinks, links }` |
 /// | `vault_write`/`vault_create` `{ name, content }`, `vault_delete` `{ name }`, `vault_search` `{ query }` | notes |
 /// | `vault_rename` `{ name, to }` | renames and re-targets links (notes and open document) |
+/// | `vault_folder_create` `{ name }` | makes an empty folder; answers with the listing |
+/// | `vault_folder_rename` `{ name, to }` | renames or moves a folder with its notes and files; links follow |
+/// | `vault_folder_info` `{ name }` | `{ notes, files }`: what deleting the folder would remove |
+/// | `vault_folder_delete` `{ name }` | deletes a folder with all it holds; answers with the listing |
 /// | `vault_map` `{ name }` | new sheet from a note and its links |
 /// | `vault_from_branch` `{ sheet, node, folder? }` | one note per topic of a branch |
 /// | `save_bundled` `{ path }` | copy with all linked notes embedded |
@@ -1399,9 +1449,19 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
             };
             project_call(session, method, p)
         }
-        "vault_open" | "vault_close" | "vault_list" | "vault_read" | "vault_write"
-        | "vault_create" | "vault_delete" | "vault_search" | "vault_ink_read"
-        | "vault_ink_write" => {
+        "vault_open"
+        | "vault_close"
+        | "vault_list"
+        | "vault_read"
+        | "vault_write"
+        | "vault_create"
+        | "vault_delete"
+        | "vault_search"
+        | "vault_ink_read"
+        | "vault_ink_write"
+        | "vault_folder_create"
+        | "vault_folder_info"
+        | "vault_folder_delete" => {
             let p: VaultParams = if p.is_null() {
                 VaultParams::default()
             } else {
@@ -1854,6 +1914,10 @@ pub fn dispatch_state(session: &mut Session, method: &str, p: Value) -> Result<D
         "vault_rename" => {
             let p: VaultParams = params(p)?;
             session.rename_note(&p.name, &p.to)?;
+        }
+        "vault_folder_rename" => {
+            let p: VaultParams = params(p)?;
+            session.rename_folder(&p.name, &p.to)?;
         }
         "vault_map" => {
             let p: VaultParams = params(p)?;

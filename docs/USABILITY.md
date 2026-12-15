@@ -167,6 +167,19 @@ Eigene Durchsicht nach den Heuristiken von Nielsen an Bildschirmfotos (Chromium,
 | Hilfe und Tutorials nannten das Board nicht | 10 Hilfe | 2 | behoben: Hinweis im Hilfe-Dialog, Abschnitt 8 in Tutorial 2 |
 | Karten haben die Astfarbe des Farbschemas, die Spaltenköpfe feste Statusfarben; im Schema „Klassisch“ passt das bei „Backlog“ nicht zusammen | 4 Konsistenz | 1 | offen |
 
+## Notizordner: Baum, Ordner verwalten, Dateivorschau (15.12.2026)
+
+Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Aktionen am Ordner waren nur über den Rechtsklick zu finden | 6 Erkennen statt Erinnern | 2 | behoben: Schaltfläche „⋯“ am Ordner beim Überfahren und bei Tastaturfokus, F2 benennt um |
+| Verschieben ging nur durch Ziehen, also nicht mit der Tastatur | 7 Flexibilität, Zugänglichkeit | 2 | behoben: „Verschieben nach“ im Menü listet die möglichen Zielordner |
+| Löschen eines Ordners ist endgültig, nicht in den Papierkorb | 5 Fehlervermeidung, 3 Kontrolle | 2 | entschärft: Die Rückfrage nennt die Zahl der Notizen und der weiteren Dateien und sagt, dass es sich nicht rückgängig machen lässt. Papierkorb offen |
+| Die Dateivorschau hat keinen Reiter; der Reiter der zuletzt gezeigten Notiz bleibt hervorgehoben | 1 Sichtbarkeit des Zustands | 1 | offen; „Vorschau schließen“ führt zurück |
+| Ein kleines Video erscheint in Originalgröße mitten in der Fläche | 8 Ästhetik | 1 | offen |
+| Der Baum lässt sich mit Tab und Enter bedienen, nicht mit den Pfeiltasten | 7 Flexibilität | 1 | offen |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

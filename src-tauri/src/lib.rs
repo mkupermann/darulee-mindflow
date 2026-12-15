@@ -121,12 +121,21 @@ pub fn run() {
                     "Content-Range, Accept-Ranges",
                 )
                 .header("Accept-Ranges", "bytes");
-            match session.asset(&name) {
-                Some(bytes) => {
-                    let served = media::serve(bytes, range.as_deref());
+            // A file of the note folder: mmasset://localhost/vault/<path>
+            let served = match name.strip_prefix("vault/") {
+                Some(file) => media::percent_decode(file)
+                    .and_then(|file| session.vault_file(&file))
+                    .and_then(|path| media::serve_file(&path, range.as_deref()).ok()),
+                None => session
+                    .asset(&name)
+                    .map(|bytes| media::serve(bytes, range.as_deref())),
+            };
+            match served {
+                Some(served) => {
                     let mut b = builder
                         .status(served.status)
-                        .header("Content-Type", mime_for(&name));
+                        .header("Content-Type", mime_for(&name))
+                        .header("X-Content-Type-Options", "nosniff");
                     if let Some(cr) = served.content_range {
                         b = b.header("Content-Range", cr);
                     }

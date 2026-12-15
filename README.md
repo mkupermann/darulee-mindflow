@@ -162,7 +162,11 @@ Draw boxes, circles and diamonds with lines or arrows between them, press **Stru
 
 Your notes are plain **Markdown files** in a folder of your choice — the same folder works in Obsidian. Every open note and every sheet gets a **tab** under the toolbar; ⌃Tab moves through them.
 
-The list on the left shows the folder as a **tree**: folders with their subfolders and the notes in them, empty folders included, each with the number of notes below it. Click a folder to close or open it; *List* shows all notes in one flat list instead. Searching always lists the matches flat, whatever folder they are in.
+The list on the left shows the folder as a **tree**: folders with their subfolders and what is in them, empty folders included, each with the number of entries below it. Click a folder to close or open it; *List* shows all notes in one flat list instead. Searching always lists the matches flat, whatever folder they are in.
+
+**Folders** are managed right there. The folder button beside "+" makes a new one; a right-click on a folder (or the "⋯" beside it) offers *New note here*, *New subfolder*, *Rename* (also F2), *Move to* and *Delete*. Notes and folders can also be dragged onto a folder. When a folder moves, links that name a note with its folder follow, in other notes and on the topics of the open map. Deleting a folder asks first and says how many notes and other files go with it; it removes them from disk for good, not into the trash.
+
+**Other files** in the folder are shown too: text (`.txt`, `.log`, `.csv`), PDF, pictures, video and sound appear in the tree after the notes, marked with their kind. A click shows the file in place of the editor: text as text, a picture, a player for video and sound, the PDF in the viewer of the system's web view. Which video and sound formats play depends on that web view (on macOS: MP4, MOV, MP3, M4A, WAV and more). Files of other kinds and hidden files are left out.
 
 Right-click a topic or branch and choose **Add new Markdown note**: the note is created in your project or notes folder (or in a folder next to the map), starts with the topic's title and its branch as an outline, and is linked to the topic at once.
 
@@ -306,7 +310,7 @@ Click **+ ETVX** in the tab bar for a sheet with an empty step and a filled exam
 <details>
 <summary><b>Knowledge: notes, tasks, people, tables, learning</b></summary>
 
-- A notes folder of Markdown files linked with `[[Name]]` and `[[Name#Section]]`, with backlinks from notes and maps. The notes are shown as a tree of folders and subfolders, or as a flat list.
+- A notes folder of Markdown files linked with `[[Name]]` and `[[Name#Section]]`, with backlinks from notes and maps. The notes are shown as a tree of folders and subfolders, or as a flat list; folders are made, renamed, moved and deleted in the tree, and text, PDF, picture, video and sound files in the folder get a preview.
 - "Add new Markdown note" on any topic or branch: a new file in the project or notes folder (or next to the map), filled with the title and the branch, linked to the topic.
 - Tasks with status, priority, progress, dates and assignees; a task list per document, sheet or branch.
 - A people directory per document; people involved in a topic, assigned to a task, or responsible for a whole branch.
@@ -394,7 +398,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (196 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (218 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

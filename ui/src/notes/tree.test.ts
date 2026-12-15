@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ancestors, noteTree, visibleRows } from './tree'
+import { ancestors, canMove, freeName, inMovedFolder, movedName, noteTree, parentOf, visibleRows } from './tree'
 
 const notes = ['Start', 'Projekte/Angebot/Preis', 'Projekte/Übersicht', 'projekte/angebot/Angebot', 'Archiv/Alt', 'Zettel'].map((name) => ({ name, modified_ms: 0, size: 0 }))
 const folders = ['Archiv', 'Leer', 'Projekte', 'Projekte/Angebot', 'Projekte/Leer innen']
@@ -51,5 +51,55 @@ describe('the note folder as a tree', () => {
   it('names the folders a note lies in, outermost first', () => {
     expect(ancestors('Projekte/Angebot/Preis')).toEqual(['Projekte', 'Projekte/Angebot'])
     expect(ancestors('Start')).toEqual([])
+  })
+})
+
+describe('files and moving in the note tree', () => {
+  const files = [
+    { name: 'Projekte/Angebot/Vertrag.pdf', kind: 'pdf', modified_ms: 0, size: 1 },
+    { name: 'Logo.svg', kind: 'image', modified_ms: 0, size: 1 },
+    { name: 'Medien/Film.mp4', kind: 'video', modified_ms: 0, size: 1 },
+  ]
+  const tree = noteTree(notes, folders, files)
+
+  it('lists files after the notes of their folder and counts them', () => {
+    const rows = visibleRows(tree, new Set())
+    const angebot = rows.filter((r) => r.depth === 2).map((r) => `${r.kind}:${r.name}`)
+    expect(angebot).toEqual(['note:Angebot', 'note:Preis', 'file:Vertrag.pdf'])
+    expect(rows.at(-1)).toEqual({ kind: 'file', name: 'Logo.svg', path: 'Logo.svg', depth: 0, fileKind: 'image' })
+    // A folder that holds only a file is shown as well.
+    expect(rows.find((r) => r.path === 'Medien')).toMatchObject({ kind: 'folder', count: 1 })
+    expect(rows.find((r) => r.path === 'Projekte')).toMatchObject({ count: 4 })
+  })
+
+  it('names what is moved into a folder', () => {
+    expect(movedName('Projekte/Angebot/Preis', 'Archiv')).toBe('Archiv/Preis')
+    expect(movedName('Projekte/Angebot', '')).toBe('Angebot')
+    expect(parentOf('Projekte/Angebot/Preis')).toBe('Projekte/Angebot')
+    expect(parentOf('Start')).toBe('')
+  })
+
+  it('knows where something may be dropped', () => {
+    // Not where it already is.
+    expect(canMove('note', 'Projekte/Übersicht', 'Projekte')).toBe(false)
+    expect(canMove('note', 'Projekte/Übersicht', 'projekte')).toBe(false)
+    expect(canMove('note', 'Projekte/Übersicht', '')).toBe(true)
+    expect(canMove('note', 'Start', '')).toBe(false)
+    // A folder neither into itself nor into a folder below it.
+    expect(canMove('folder', 'Projekte', 'Projekte')).toBe(false)
+    expect(canMove('folder', 'Projekte', 'Projekte/Angebot')).toBe(false)
+    expect(canMove('folder', 'Projekte/Angebot', 'Archiv')).toBe(true)
+    expect(canMove('folder', 'Projekte', 'Projekte 2')).toBe(true)
+  })
+
+  it('finds a free name for something new', () => {
+    expect(freeName('Neuer Ordner', ['Archiv'])).toBe('Neuer Ordner')
+    expect(freeName('Neuer Ordner', ['neuer ordner', 'Neuer Ordner 2'])).toBe('Neuer Ordner 3')
+  })
+
+  it('renames what lies in a moved folder', () => {
+    expect(inMovedFolder('Projekte/Angebot/Preis', 'projekte', 'Archiv/Alt')).toBe('Archiv/Alt/Angebot/Preis')
+    expect(inMovedFolder('Projekte 2/Preis', 'Projekte', 'Archiv')).toBeNull()
+    expect(inMovedFolder('Start', 'Projekte', 'Archiv')).toBeNull()
   })
 })

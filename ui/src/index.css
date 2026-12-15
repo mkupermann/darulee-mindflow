@@ -4652,3 +4652,104 @@ button.layer-name {
   font-size: 11px;
   font-weight: 400;
 }
+
+/* Folder actions, dragging and files in the note tree. */
+.notes-tree .tree-line {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 6px;
+}
+.notes-tree .tree-line > .tree-row {
+  flex: 1;
+  min-width: 0;
+}
+.notes-tree .tree-line.drop {
+  background: var(--hover);
+  outline: 1.5px solid var(--accent);
+  outline-offset: -1.5px;
+}
+.notes-tree.drop-root {
+  outline: 1.5px dashed var(--accent);
+  outline-offset: -3px;
+}
+.notes-list li button.tree-more {
+  flex: none;
+  width: 22px;
+  padding: 2px 0;
+  color: var(--muted);
+  text-align: center;
+  opacity: 0;
+}
+.notes-tree .tree-line:hover > .tree-more,
+.notes-list li button.tree-more:focus-visible {
+  opacity: 1;
+}
+.notes-tree .tree-kind {
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.notes-tree .tree-edit {
+  padding: 2px 6px 2px 0;
+}
+.notes-tree .tree-edit input {
+  width: 100%;
+  padding: 3px 6px;
+  border: 1px solid var(--accent);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+  font-size: 13px;
+}
+.file-pane h2 {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-body {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+  overflow: auto;
+  background: var(--bg);
+}
+.file-body img,
+.file-body video {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+.file-body audio {
+  width: min(560px, 90%);
+}
+.file-body iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  background: #fff;
+}
+.file-body.file-text {
+  align-items: stretch;
+  justify-content: flex-start;
+}
+.file-text pre {
+  flex: 1;
+  margin: 0;
+  padding: 14px 18px;
+  overflow: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.file-hint {
+  padding: 24px;
+}

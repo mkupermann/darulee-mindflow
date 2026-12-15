@@ -36,7 +36,15 @@ The project folder is also the notes folder: every Markdown file in it is a note
 3. Write Markdown on the left; the preview is on the right. Type `[[` to link to another note: `[[Lake hotel]]`. A link to a note that does not exist yet is shown dashed; clicking it creates the note.
 4. Click "Rename" and give the note a name. Links to it are updated.
 
-The list on the left shows the folder as a tree. A note named `Trips/Lake hotel` lies in the folder "Trips"; rename a note that way to move it into a folder. Click a folder to close or open it, the number beside it counts the notes below. "List" above the tree shows all notes in one flat list, "Folders" brings the tree back.
+The list on the left shows the folder as a tree. Click a folder to close or open it; the number beside it counts what lies below. "List" above the tree shows all notes in one flat list, "Folders" brings the tree back.
+
+To arrange the notes:
+
+1. Click the folder button beside "+", type "Trips" and press Enter. The folder is made.
+2. Drag a note onto the folder, or right-click the note and choose "Move to" → "Trips". Links to the note stay right.
+3. Right-click a folder for "New note here", "New subfolder", "Rename" (also F2), "Move to" and "Delete". Deleting asks first and says how many notes and other files the folder holds; they are removed from disk.
+
+Text files, PDFs, pictures, videos and sound files that lie in the folder are listed after the notes, each marked with its kind. Click one to see it in place of the editor; "Close preview" brings the note back.
 
 ![A note with two links, and its preview](img/06-notes.png)
 

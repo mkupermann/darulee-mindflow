@@ -23,6 +23,7 @@ import {
 } from './canvas/viewport'
 import { FormatPanel } from './format/FormatPanel'
 import type { KnowledgeCtx } from './knowledge/context'
+import { inMovedFolder } from './notes/tree'
 import { CommandPalette, ContextMenu, type MenuItem } from './commands/CommandPalette'
 import type { Action } from './commands/palette'
 import type { Attachment } from './generated/Attachment'
@@ -3142,6 +3143,15 @@ export default function App() {
           path={vault.path}
           notes={vault.notes}
           folders={vault.folders}
+          files={vault.files}
+          onRenameFolder={async (name, to) => {
+            const ok = !!(await apply(() => api.call<DocState>('vault_folder_rename', { name, to })))
+            if (ok) {
+              setNoteTabs((list) => list.map((n) => inMovedFolder(n, name, to) ?? n))
+              setCurrentNote((n) => (n ? (inMovedFolder(n, name, to) ?? n) : n))
+            }
+            return ok
+          }}
           current={currentNote}
           onOpen={(name) => {
             setCurrentNote(name)
