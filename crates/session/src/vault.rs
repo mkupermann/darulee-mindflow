@@ -5,7 +5,10 @@
 //! (`Projekte/Angebot`). A link `[[Angebot]]` finds a note by that full name
 //! or, like Obsidian, by its last part alone.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 use ts_rs::TS;
@@ -104,9 +107,84 @@ pub enum VaultError {
 #[derive(Debug, Clone)]
 pub struct Vault {
     root: PathBuf,
+    /// What the folder held when it was last read; copies of the vault share it.
+    cache: Arc<Mutex<Option<Arc<Scan>>>>,
+    scans: Arc<AtomicUsize>,
+}
+
+/// The notes, folders and files of the folder from one pass over the disk,
+/// each sorted by name, and where a link finds its note.
+#[derive(Debug, Default)]
+struct Scan {
+    notes: Vec<NoteInfo>,
+    folders: Vec<String>,
+    files: Vec<FileInfo>,
+    /// Lower-case full name → place in `notes`.
+    by_name: HashMap<String, usize>,
+    /// Lower-case last part of the name → the first note with it.
+    by_leaf: HashMap<String, usize>,
+}
+
+impl Scan {
+    fn read(root: &Path) -> Self {
+        fn walk(dir: &Path, prefix: &str, scan: &mut Scan) {
+            let Ok(entries) = std::fs::read_dir(dir) else {
+                return;
+            };
+            for e in entries.flatten() {
+                let file = e.file_name().to_string_lossy().into_owned();
+                if skipped(&file) {
+                    continue;
+                }
+                // The kind of an entry comes with the listing; only a link needs a look at its target.
+                let Ok(kind) = e.file_type() else { continue };
+                let is_dir = if kind.is_symlink() {
+                    e.metadata().is_ok_and(|m| m.is_dir())
+                } else {
+                    kind.is_dir()
+                };
+                if is_dir {
+                    if file == "node_modules" || e.path().join("CACHEDIR.TAG").is_file() {
+                        continue;
+                    }
+                    let path = format!("{prefix}{file}");
+                    walk(&e.path(), &format!("{path}/"), scan);
+                    scan.folders.push(path);
+                } else if let Some(stem) = file.strip_suffix(".md") {
+                    let Ok(meta) = e.metadata() else { continue };
+                    scan.notes.push(NoteInfo {
+                        name: format!("{prefix}{stem}"),
+                        modified_ms: modified_ms(&meta),
+                        size: meta.len(),
+                    });
+                } else if let Some(kind) = file_kind(&file) {
+                    let Ok(meta) = e.metadata() else { continue };
+                    scan.files.push(FileInfo {
+                        name: format!("{prefix}{file}"),
+                        kind: kind.to_string(),
+                        modified_ms: modified_ms(&meta),
+                        size: meta.len(),
+                    });
+                }
+            }
+        }
+        let mut scan = Scan::default();
+        walk(root, "", &mut scan);
+        scan.notes.sort_by_key(|n| n.name.to_lowercase());
+        scan.folders.sort_by_key(|n| n.to_lowercase());
+        scan.files.sort_by_key(|n| n.name.to_lowercase());
+        for (i, n) in scan.notes.iter().enumerate() {
+            let name = n.name.to_lowercase();
+            scan.by_leaf.entry(leaf(&name).to_string()).or_insert(i);
+            scan.by_name.insert(name, i);
+        }
+        scan
+    }
 }
 
 /// Folders that are never notes: hidden ones (`.obsidian`, `.git`, `.trash`).
+/// Left out as well, where the folder is read: `node_modules` and folders a
+/// tool marked as its cache with a `CACHEDIR.TAG` file (cargo's `target`).
 fn skipped(name: &str) -> bool {
     name.starts_with('.')
 }
@@ -189,6 +267,8 @@ impl Vault {
         std::fs::create_dir_all(root)?;
         Ok(Self {
             root: root.to_owned(),
+            cache: Arc::default(),
+            scans: Arc::default(),
         })
     }
 
@@ -209,87 +289,45 @@ impl Vault {
         Ok(self.root.join(format!("{name}.md")))
     }
 
+    /// What the folder holds. The disk is read once and then again only
+    /// after a change made here or after `refresh`; a walk over a large
+    /// folder for every link looked up made opening a note take a minute.
+    fn scan(&self) -> Arc<Scan> {
+        let mut cache = self.cache.lock().unwrap_or_else(|p| p.into_inner());
+        if let Some(scan) = cache.as_ref() {
+            return scan.clone();
+        }
+        self.scans.fetch_add(1, Ordering::Relaxed);
+        let scan = Arc::new(Scan::read(&self.root));
+        *cache = Some(scan.clone());
+        scan
+    }
+
+    /// Reads the folder anew the next time it is asked for: to see what
+    /// another program changed.
+    pub fn refresh(&self) {
+        *self.cache.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    /// How often the folder was read from disk.
+    pub fn scans(&self) -> usize {
+        self.scans.load(Ordering::Relaxed)
+    }
+
     /// All notes, sorted by name.
     pub fn list(&self) -> Vec<NoteInfo> {
-        fn walk(dir: &Path, prefix: &str, out: &mut Vec<NoteInfo>) {
-            let Ok(entries) = std::fs::read_dir(dir) else {
-                return;
-            };
-            for e in entries.flatten() {
-                let file = e.file_name().to_string_lossy().into_owned();
-                if skipped(&file) {
-                    continue;
-                }
-                let Ok(meta) = e.metadata() else { continue };
-                if meta.is_dir() {
-                    walk(&e.path(), &format!("{prefix}{file}/"), out);
-                } else if let Some(stem) = file.strip_suffix(".md") {
-                    out.push(NoteInfo {
-                        name: format!("{prefix}{stem}"),
-                        modified_ms: modified_ms(&meta),
-                        size: meta.len(),
-                    });
-                }
-            }
-        }
-        let mut out = Vec::new();
-        walk(&self.root, "", &mut out);
-        out.sort_by_key(|n| n.name.to_lowercase());
-        out
+        self.scan().notes.clone()
     }
 
     /// All folders below the root, also empty ones, as paths with `/`,
     /// sorted by name. Hidden folders are left out, as their notes are.
     pub fn folders(&self) -> Vec<String> {
-        fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
-            let Ok(entries) = std::fs::read_dir(dir) else {
-                return;
-            };
-            for e in entries.flatten() {
-                let file = e.file_name().to_string_lossy().into_owned();
-                if skipped(&file) || !e.metadata().is_ok_and(|m| m.is_dir()) {
-                    continue;
-                }
-                let path = format!("{prefix}{file}");
-                walk(&e.path(), &format!("{path}/"), out);
-                out.push(path);
-            }
-        }
-        let mut out = Vec::new();
-        walk(&self.root, "", &mut out);
-        out.sort_by_key(|n| n.to_lowercase());
-        out
+        self.scan().folders.clone()
     }
 
-    /// The note a link target means: the full name, else the only or first note with that last part.
     /// The files that are no notes but can be shown, sorted by name.
     pub fn files(&self) -> Vec<FileInfo> {
-        fn walk(dir: &Path, prefix: &str, out: &mut Vec<FileInfo>) {
-            let Ok(entries) = std::fs::read_dir(dir) else {
-                return;
-            };
-            for e in entries.flatten() {
-                let file = e.file_name().to_string_lossy().into_owned();
-                if skipped(&file) {
-                    continue;
-                }
-                let Ok(meta) = e.metadata() else { continue };
-                if meta.is_dir() {
-                    walk(&e.path(), &format!("{prefix}{file}/"), out);
-                } else if let Some(kind) = file_kind(&file) {
-                    out.push(FileInfo {
-                        name: format!("{prefix}{file}"),
-                        kind: kind.to_string(),
-                        modified_ms: modified_ms(&meta),
-                        size: meta.len(),
-                    });
-                }
-            }
-        }
-        let mut out = Vec::new();
-        walk(&self.root, "", &mut out);
-        out.sort_by_key(|n| n.name.to_lowercase());
-        out
+        self.scan().files.clone()
     }
 
     /// Where a listed file lies on disk. `None` for anything that is not a
@@ -320,6 +358,7 @@ impl Vault {
         if path.exists() {
             return Err(VaultError::Exists(name.trim().to_string()));
         }
+        self.refresh();
         Ok(std::fs::create_dir_all(path)?)
     }
 
@@ -353,6 +392,7 @@ impl Vault {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::rename(&old, &new)?;
+        self.refresh();
         if !moved.is_empty() {
             for n in self.list() {
                 let text = self.read(&n.name)?;
@@ -400,17 +440,17 @@ impl Vault {
         if !path.is_dir() {
             return Err(VaultError::Missing(name.trim().to_string()));
         }
+        self.refresh();
         Ok(std::fs::remove_dir_all(path)?)
     }
 
     pub fn resolve(&self, target: &str) -> Option<String> {
-        let target = target.trim().trim_end_matches(".md");
-        let notes = self.list();
-        notes
-            .iter()
-            .find(|n| same(&n.name, target))
-            .or_else(|| notes.iter().find(|n| same(leaf(&n.name), target)))
-            .map(|n| n.name.clone())
+        let target = target.trim().trim_end_matches(".md").to_lowercase();
+        let scan = self.scan();
+        scan.by_name
+            .get(&target)
+            .or_else(|| scan.by_leaf.get(&target))
+            .map(|&i| scan.notes[i].name.clone())
     }
 
     pub fn read(&self, name: &str) -> Result<String, VaultError> {
@@ -430,9 +470,13 @@ impl Vault {
         if let Some(dir) = path.parent() {
             std::fs::create_dir_all(dir)?;
         }
+        let new = !path.exists();
         let tmp = path.with_extension("md.tmp");
         std::fs::write(&tmp, content)?;
         std::fs::rename(&tmp, &path)?;
+        if new {
+            self.refresh();
+        }
         Ok(())
     }
 
@@ -479,6 +523,7 @@ impl Vault {
 
     pub fn delete(&self, name: &str) -> Result<(), VaultError> {
         let path = self.path(name)?;
+        self.refresh();
         std::fs::remove_file(&path).map_err(|e| {
             if e.kind() == std::io::ErrorKind::NotFound {
                 VaultError::Missing(name.to_string())
@@ -532,6 +577,7 @@ impl Vault {
             std::fs::create_dir_all(dir)?;
         }
         std::fs::rename(&old, &new)?;
+        self.refresh();
         // The handwriting picture of the note goes along, and the note keeps showing it.
         let (old_ink, new_ink) = (old.with_extension("ink.svg"), new.with_extension("ink.svg"));
         if old_ink.is_file() && (!new_ink.exists() || same(name, to)) {

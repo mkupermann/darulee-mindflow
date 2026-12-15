@@ -460,3 +460,92 @@ fn folder_calls_reach_notes_document_and_listing() {
     assert_eq!(gone["notes"], json!([]));
     assert!(dispatch(&mut s, "vault_folder_delete", json!({ "name": ".." })).is_err());
 }
+
+#[test]
+fn the_folder_is_read_once_and_build_output_is_left_out() {
+    let dir = tempfile::tempdir().unwrap();
+    for folder in [
+        "node_modules/pkg",
+        "target/doc",
+        "Notizen/node_modules",
+        "Notizen/Bilder",
+    ] {
+        std::fs::create_dir_all(dir.path().join(folder)).unwrap();
+    }
+    // What tools mark as cache (cargo does), and packages of others, hold no notes.
+    std::fs::write(
+        dir.path().join("target/CACHEDIR.TAG"),
+        "Signature: 8a477f597d28d172789f06886806bc55",
+    )
+    .unwrap();
+    for f in [
+        "node_modules/pkg/README.md",
+        "target/doc/Fremd.md",
+        "target/bild.png",
+        "Notizen/node_modules/x.md",
+    ] {
+        std::fs::write(dir.path().join(f), "x").unwrap();
+    }
+    std::fs::write(dir.path().join("Notizen/A.md"), "[[B]] [[Fehlt]] [[C]]").unwrap();
+    std::fs::write(dir.path().join("Notizen/B.md"), "[[A]] und [[Notizen/A]]").unwrap();
+    std::fs::write(dir.path().join("C.md"), "[[a]]").unwrap();
+    std::fs::write(dir.path().join("Notizen/Bilder/Foto.png"), "x").unwrap();
+
+    let mut s = vault_session(dir.path());
+    let list = dispatch(&mut s, "vault_list", json!(null)).unwrap();
+    let names: Vec<&str> = list["notes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["C", "Notizen/A", "Notizen/B"]);
+    assert_eq!(list["folders"], json!(["Notizen", "Notizen/Bilder"]));
+    assert_eq!(list["files"].as_array().unwrap().len(), 1);
+
+    // Reading a note with links and backlinks does not read the folder tree again.
+    let before = s.vault().unwrap().scans();
+    let a = dispatch(&mut s, "vault_read", json!({ "name": "a" })).unwrap();
+    assert_eq!(a["name"], "Notizen/A");
+    assert_eq!(
+        a["links"],
+        json!([
+            { "target": "B", "note": "Notizen/B" },
+            { "target": "Fehlt", "note": null },
+            { "target": "C", "note": "C" },
+        ])
+    );
+    let back: Vec<&str> = a["backlinks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|b| b["note"].as_str().unwrap())
+        .collect();
+    assert_eq!(back, ["C", "Notizen/B"]);
+    dispatch(&mut s, "vault_search", json!({ "query": "und" })).unwrap();
+    assert_eq!(s.vault().unwrap().scans(), before);
+
+    // What the app changes itself is seen at once.
+    let v = s.vault().unwrap().clone();
+    v.create("Neu", "x").unwrap();
+    assert_eq!(v.resolve("neu").as_deref(), Some("Neu"));
+    v.rename("Neu", "Notizen/Anders").unwrap();
+    assert_eq!(
+        (v.resolve("Neu"), v.resolve("Anders").as_deref()),
+        (None, Some("Notizen/Anders"))
+    );
+    v.delete("Notizen/Anders").unwrap();
+    assert_eq!(v.resolve("Anders"), None);
+    v.create_folder("Leer").unwrap();
+    assert!(v.folders().contains(&"Leer".to_string()));
+    v.rename_folder("Notizen", "Texte").unwrap();
+    assert_eq!(v.resolve("A").as_deref(), Some("Texte/A"));
+    v.delete_folder("Texte").unwrap();
+    assert_eq!(v.list().len(), 1);
+
+    // What another program changes shows with the next listing.
+    std::fs::write(dir.path().join("Extern.md"), "x").unwrap();
+    let list = dispatch(&mut s, "vault_list", json!(null)).unwrap();
+    assert_eq!(list["notes"].as_array().unwrap().len(), 2);
+    assert_eq!(v.resolve("Extern").as_deref(), Some("Extern"));
+}

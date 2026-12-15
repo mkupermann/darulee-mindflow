@@ -1200,7 +1200,13 @@ fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Val
             session.set_vault(None);
             Ok(listing(session))
         }
-        "vault_list" => Ok(listing(session)),
+        "vault_list" => {
+            // The listing is when changes made by other programs are picked up.
+            if let Some(v) = session.vault() {
+                v.refresh();
+            }
+            Ok(listing(session))
+        }
         "vault_read" => {
             let v = session.need_vault()?;
             // A link may use the short name; a note that does not exist yet reads as empty.

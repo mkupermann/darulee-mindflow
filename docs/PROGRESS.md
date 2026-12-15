@@ -271,6 +271,12 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - **Umgesetzt, aber nicht geprüft:** die Vorschau in der echten App (WKWebView), insbesondere PDF im Rahmen und MP4/MOV/MP3; Ziehen im App-Fenster; Windows und Linux.
 - Offen: Löschen in den Papierkorb statt endgültig; einzelne Dateien umbenennen, verschieben, löschen; Dateien, die die App nicht zeigen kann, mit dem Standardprogramm öffnen.
 
+## Tempo im Notizordner (2026-12-15, Fehlermeldung des Auftraggebers)
+- Behoben: Notiz oder Datei öffnen dauerte in einem großen Notizordner 30 bis 60 s. Ursache und Messwerte in `DECISIONS.md` („Notizordner wird einmal gelesen“). Kern: `Scan` in `crates/session/src/vault.rs`.
+- Test: `the_folder_is_read_once_and_build_output_is_left_out` (ein Durchgang je Auflistung, keiner beim Lesen und Suchen, eigene Änderungen sofort sichtbar).
+- Gemessen mit dem Entwicklungsserver im optimierten Build; **nicht gemessen in der installierten App**.
+- Offen: Die Rückverweise lesen bei jedem Öffnen alle Notizen. Der Baum zeichnet alle Zeilen, auch bei sehr vielen Ordnern.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine
