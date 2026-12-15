@@ -684,6 +684,58 @@ impl Vault {
     /// Rewrites the task in line `line` of a note. `raw` is the line as the
     /// caller read it: when the note says something else there by now,
     /// nothing is written.
+    /// Adds a task as a new line at the end of a note; a note that does not
+    /// exist yet is made, with its name as heading.
+    pub fn new_task(
+        &self,
+        name: &str,
+        fields: &crate::note_tasks::Fields,
+    ) -> Result<crate::note_tasks::NoteTask, VaultError> {
+        if let Some(why) = crate::note_tasks::problem(fields) {
+            return Err(VaultError::BadTask(why));
+        }
+        let note = name.trim().trim_end_matches(".md").to_string();
+        let mut content = match self.read(name) {
+            Ok(text) => text,
+            Err(VaultError::Missing(_)) => {
+                format!("# {}\n\n", note.rsplit('/').next().unwrap_or(&note))
+            }
+            Err(e) => return Err(e),
+        };
+        if !content.is_empty() && !content.ends_with('\n') {
+            content.push('\n');
+        }
+        let line = content.lines().count();
+        let raw = crate::note_tasks::format_line("- [ ] ", fields);
+        content.push_str(&raw);
+        content.push('\n');
+        self.write(name, &content)?;
+        self.refresh();
+        Ok(crate::note_tasks::NoteTask {
+            note,
+            line,
+            fields: crate::note_tasks::parse_line(&raw).unwrap_or_else(|| fields.clone()),
+            raw,
+            parent: None,
+        })
+    }
+
+    /// Removes the line of a task, as long as it still stands as given.
+    pub fn remove_task(&self, name: &str, line: usize, raw: &str) -> Result<(), VaultError> {
+        let content = self.read(name)?;
+        let mut lines: Vec<&str> = content.lines().collect();
+        if lines.get(line).is_none_or(|l| *l != raw) || crate::note_tasks::parse_line(raw).is_none()
+        {
+            return Err(VaultError::Changed(name.to_string()));
+        }
+        lines.remove(line);
+        let mut out = lines.join("\n");
+        if content.ends_with('\n') && !out.is_empty() {
+            out.push('\n');
+        }
+        self.write(name, &out)
+    }
+
     pub fn set_task(
         &self,
         name: &str,

@@ -262,6 +262,14 @@ def main() -> int:
         subtasks_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[places] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[places] {e}"))
+        places_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1745,6 +1753,142 @@ def files_scenario(page, errors):
     page.evaluate("localStorage.removeItem('project.path')")
 
 
+def places_scenario(page, errors):
+    """Where a task lies and where it goes: the inbox, the place at the field, path lines, groups, and what a drop will do."""
+    import tempfile
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[places] {what}")
+
+    folder = Path(tempfile.mkdtemp(prefix="mindmap-places-"))
+    plan = folder / "Plan.md"
+    plan.write_text("# Plan\n\n- [ ] Umzug\n", encoding="utf-8")
+    nodes = lambda: core_state(page)["document"]["sheets"][0]["nodes"]
+    node = lambda text: next((n for n in nodes().values() if n["text"] == text), None)
+    toast = lambda text: page.locator(".toast", has_text=text)
+
+    page.add_init_script(f"localStorage.getItem('vault.path') || localStorage.setItem('vault.path', {json.dumps(str(folder))})")
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Kanban-Board").click()
+    page.wait_for_timeout(500)
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector(".cal-unscheduled .cal-task")
+    side = page.locator(".cal-unscheduled")
+    path_of = lambda title: side.locator(".cal-task", has=page.locator(".cal-text", has_text=title)).first.locator(".cal-path").inner_text()
+
+    # Every task says where it lies.
+    check(path_of("Angebote einholen") == "Kanban-Board › Backlog" and path_of("Entwurf schreiben") == "Kanban-Board › In Arbeit", f"a task of the map names its sheet and column: {path_of('Angebote einholen')}")
+    check(path_of("Umzug") == "Notiz Plan", f"a task of a note names its note: {path_of('Umzug')}")
+
+    # A new task goes to the inbox, and the field says so before anything is typed.
+    days = page.locator(".cal-day").evaluate_all("els => els.map(e => e.dataset.day)")
+    cell = lambda d: page.locator(f'.cal-day[data-day="{d}"]')
+    cell(days[1]).locator(".cal-add").click()
+    where = page.locator(".cal-place")
+    check(where.inner_text().replace("\n", " ").strip() == "in: Kanban-Board › Backlog ▾", f"the field names the inbox as the place: {where.inner_text()!r}")
+    page.locator(".cal-new").fill("Angebot prüfen +Haus !2 @anna")
+    page.locator(".cal-new").press("Enter")
+    toast("Angelegt in: Kanban-Board › Backlog").wait_for()
+    made = node("Angebot prüfen")
+    backlog = node("Backlog")
+    anna = next(p["id"] for p in core_state(page)["document"]["people"].values() if p["name"].startswith("Anna"))
+    check(made and made["parent"] == backlog["id"] and made["task"]["due"] == days[1] and made["task"]["project"] == "Haus" and made["task"]["priority"] == 2 and made["task"]["assignees"] == [anna], "the task lies in the backlog with the day, and with project, priority and person as typed")
+    toast("Angelegt in").get_by_role("button", name="Rückgängig").click()
+    page.wait_for_timeout(400)
+    check(node("Angebot prüfen") is None, "“Rückgängig” in the message takes it back")
+
+    # Another place is chosen at the field: a note.
+    cell(days[2]).locator(".cal-add").click()
+    page.locator(".cal-place").click()
+    picker = page.get_by_role("dialog", name="Ort der Aufgabe wählen")
+    groups = picker.locator("h4").all_inner_texts()
+    check([g.upper() for g in groups] == ["EINGANG", "BLÄTTER UND SPALTEN", "NOTIZEN"], f"the list offers the inbox, the columns and the notes: {groups}")
+    picker.get_by_role("button", name="Notiz Plan").click()
+    check("Notiz Plan" in page.locator(".cal-place").inner_text() and page.evaluate("document.activeElement.classList.contains('cal-new')"), "the chosen place stands at the field, and typing goes on")
+    page.locator(".cal-new").fill("Kartons kaufen")
+    page.locator(".cal-new").press("Enter")
+    toast("Angelegt in: Notiz Plan").wait_for()
+    check(plan.read_text(encoding="utf-8") == f"# Plan\n\n- [ ] Umzug\n- [ ] Kartons kaufen 📅 {days[2]}\n", "the task is a new line at the end of the note")
+    toast("Angelegt in: Notiz Plan").get_by_role("button", name="Rückgängig").click()
+    page.wait_for_function("!document.querySelector('.toast')", timeout=8000) if False else page.wait_for_timeout(500)
+    check(plan.read_text(encoding="utf-8") == "# Plan\n\n- [ ] Umzug\n", "“Rückgängig” removes the line again")
+
+    # Below a task: looked for by name; the place used last is offered again.
+    cell(days[2]).locator(".cal-add").click()
+    page.locator(".cal-place").click()
+    check("ZULETZT BENUTZT" in [g.upper() for g in picker.locator("h4").all_inner_texts()], "the place used last is offered again")
+    picker.get_by_label("Ort oder Aufgabe suchen").fill("umz")
+    picker.get_by_role("button", name="Unteraufgabe von Umzug").click()
+    page.locator(".cal-new").fill("Wagen mieten")
+    page.locator(".cal-new").press("Enter")
+    toast("Angelegt in: Unteraufgabe von Umzug").wait_for()
+    check(plan.read_text(encoding="utf-8") == f"# Plan\n\n- [ ] Umzug\n  - [ ] Wagen mieten 📅 {days[2]}\n", "a task chosen as place gets the new one as its subtask")
+    page.screenshot(path=str(OUT / "places-01-calendar.png"))
+
+    # Groups in the list of tasks without a day.
+    side.get_by_label("Gruppieren nach").select_option("place")
+    heads = [" ".join(h.split()) for h in side.locator(".cal-group h4").all_inner_texts()]
+    check([h.upper() for h in heads] == ["KANBAN-BOARD 5", "NOTIZ PLAN 1"], f"tasks without a day stand in groups by where they lie: {heads}")
+    side.get_by_label("Gruppieren nach").select_option("none")
+
+    # Dragging: every day shows it takes a task, and a sign says what the drop will do.
+    chip = side.locator(".cal-task", has=page.locator(".cal-text", has_text="Angebote einholen")).first
+    data = page.evaluate_handle("new DataTransfer()")
+    chip.dispatch_event("dragstart", {"dataTransfer": data})
+    box = cell(days[3]).bounding_box()
+    cell(days[3]).dispatch_event("dragover", {"dataTransfer": data, "clientX": box["x"] + 30, "clientY": box["y"] + 80})
+    sign = page.locator(".cal-drag-hint")
+    check(page.locator(".calendar.dragging-on").count() == 1 and sign.is_visible() and sign.inner_text().startswith("Fällig am "), f"while dragging, a sign at the pointer says what the drop does: {sign.inner_text()!r}")
+    side.dispatch_event("dragover", {"dataTransfer": data, "clientX": 900, "clientY": 300})
+    check(sign.inner_text() == "Bleibt ohne Termin", f"and says when nothing would change: {sign.inner_text()!r}")
+    cell(days[3]).dispatch_event("dragover", {"dataTransfer": data, "clientX": box["x"] + 30, "clientY": box["y"] + 80})
+    cell(days[3]).dispatch_event("drop", {"dataTransfer": data})
+    chip.dispatch_event("dragend", {"dataTransfer": data})
+    toast("„Angebote einholen“ ist jetzt fällig am").wait_for()
+    check(node("Angebote einholen")["task"]["due"] == days[3] and not sign.is_visible(), "after the drop a message says what happened")
+    toast("ist jetzt fällig am").get_by_role("button", name="Rückgängig").click()
+    page.wait_for_timeout(400)
+    check(node("Angebote einholen")["task"]["due"] is None, "and takes it back")
+    page.screenshot(path=str(OUT / "places-02-calendar.png"))
+
+    # The task list: the same line, and the same groups.
+    page.get_by_role("tab", name="Aufgaben", exact=True).click()
+    page.wait_for_selector(".task-list.from-notes")
+    tasks = page.locator(".tasks")
+    line = lambda title: tasks.locator(".task-row", has_text=title).first.locator(".task-path").inner_text()
+    check(line("Angebote einholen") == "Kanban-Board › Backlog" and line("Umzug") == "Notiz Plan", f"the task list shows the same line: {line('Angebote einholen')} / {line('Umzug')}")
+    check(tasks.locator(".task-row.sub .task-path").count() == 0, "a subtask stands below its task and needs no line")
+    tasks.get_by_label("Gruppieren nach").select_option("status")
+    heads = [h.split("\n")[0].strip() for h in tasks.locator(".task-group h3").all_inner_texts()]
+    check(len(heads) >= 3 and heads[0].upper().startswith("OFFEN") and tasks.locator(".task-group").first.locator(".task-row", has_text="Wagen mieten").count() == 1 and tasks.locator(".task-group").first.locator(".task-row", has_text="Angebote einholen").count() == 1, f"grouped by status, tasks of map and notes stand together: {heads}")
+    tasks.get_by_label("Gruppieren nach").select_option("none")
+    page.screenshot(path=str(OUT / "places-03-list.png"))
+
+    # The board: before a card is dropped, a sign says what the drop does.
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector("[data-node]")
+    card = page.locator(f'[data-node="{node("Angebote einholen")["id"]}"]')
+    column = page.locator(f'[data-node="{node("In Arbeit")["id"]}"]')
+    a, b = card.bounding_box(), column.bounding_box()
+    page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+    page.mouse.down()
+    for i in range(1, 11):
+        page.mouse.move(a["x"] + a["width"] / 2 + (b["x"] + b["width"] / 2 - a["x"] - a["width"] / 2) * i / 10, a["y"] + a["height"] / 2 + (b["y"] + b["height"] / 2 - a["y"] - a["height"] / 2) * i / 10)
+    board_sign = page.locator(".drop-sign")
+    check(board_sign.is_visible() and board_sign.inner_text() == "Status: In Arbeit", f"on the board the sign names the status the column sets: {board_sign.inner_text()!r}")
+    page.mouse.up()
+    toast("„Angebote einholen“: Status: In Arbeit").wait_for()
+    page.wait_for_timeout(400)
+    check(node("Angebote einholen")["task"]["status"] == "in_progress" and not board_sign.is_visible(), "the drop sets it, and a message says so")
+    toast("Status: In Arbeit").get_by_role("button", name="Rückgängig").click()
+    page.wait_for_timeout(500)
+    check(node("Angebote einholen")["task"]["status"] == "open", "and takes it back")
+
+
 def subtasks_scenario(page, errors):
     """Tasks have subtasks, on the map and in notes; task list, calendar and note preview fold them."""
     import tempfile
@@ -1810,7 +1954,7 @@ def subtasks_scenario(page, errors):
     page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
     page.wait_for_selector(".cal-unscheduled .cal-task")
     side = page.locator(".cal-unscheduled")
-    top = side.locator(":scope > ul > .cal-item > .cal-row .cal-text").all_inner_texts()
+    top = side.locator(".cal-group > ul > .cal-item > .cal-row .cal-text").all_inner_texts()
     check("Umzug" in top and "Feier" in top and not {"Kartons", "Wagen", "Etiketten"} & set(top), f"a subtask stands below its task, not a second time beside it: {top}")
     fold = side.get_by_role("button", name="Unteraufgaben verbergen: Umzug")
     subs = side.locator(".cal-item", has=page.get_by_role("button", name="Unteraufgaben verbergen: Umzug")).first.locator(".cal-subs").first

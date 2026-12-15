@@ -718,3 +718,13 @@ Vorgabe des Auftraggebers: Aufgaben haben Unteraufgaben, überall aufklappbar.
 - **Eine Baumlogik für alle Sichten** (`ui/src/knowledge/subtasks.ts`): Aufgabenliste und Kalender ordnen dieselben Schlüssel. Fehlt die Aufgabe darüber in der Sicht (Filter, anderer Tag), steht die Unteraufgabe am Rand.
 - **Kalender:** Eine Unteraufgabe steht unter ihrer Aufgabe, auch wenn sie an einem anderen Tag fällig ist (dann mit Datum), und nicht ein zweites Mal daneben, wenn beide in derselben Spalte stünden. An ihrem eigenen Tag steht sie weiterhin.
 - **Was eingeklappt ist, merkt sich die Oberfläche** (lokal, je Sicht), nicht das Dokument; in der Notiz gilt es, solange sie offen ist. Auf dem Board klappt der Ast wie jeder Ast der Map.
+
+## 2026-12-15 – Wohin eine Aufgabe gehört: Eingang, Pfadzeile, Schild beim Ziehen
+
+Vorgabe des Auftraggebers: Standardort neuer Kalender-Aufgaben ist der Eingang; dazu Stufe 1 (Herkunft zeigen) und Stufe 2 (Ziel vor dem Loslassen zeigen).
+- **Eingang** ist kein neues Objekt: die Spalte für offene Aufgaben eines Boards (erst das gezeigte Blatt, dann jedes), sonst die Notiz „Eingang“ im Notizordner (wird beim ersten Mal angelegt), sonst das Hauptthema einer Mindmap. So bleibt das Dateiformat unverändert.
+- **Der Ort ist eine Wahl je Aufgabe,** kein Zustand: Das Feld beginnt jedes Mal beim Eingang; die zuletzt gewählten Orte stehen in der Auswahl oben.
+- **Die getippte Zeile liest der Kern** (`vault_task_parse`), derselbe Leser wie für Notizen; die Oberfläche hat keinen zweiten.
+- **„Rückgängig“ in der Meldung:** für Themen das Rückgängig des Dokuments, für Notizen wird die Zeile wieder entfernt (`vault_task_remove`, nur wenn sie noch so dasteht).
+- **Pfadzeile:** Blatt und Themen darüber ohne das Hauptthema (es wiederholt den Blattnamen); bei Notizen der Notizname und die Aufgaben darüber. Unter ihrer Aufgabe und in der Monatssicht entfällt sie (dort steht sie im Tooltip).
+- **Nicht umgesetzt (Stufe 3):** eine Regel für das Ablegen in allen Sichten und „Verschieben nach …“ im Menü.

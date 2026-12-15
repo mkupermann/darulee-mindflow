@@ -5,6 +5,7 @@ import type { NoteTaskFields } from '../generated/NoteTaskFields'
 import { collectTasks, newSubtask, noteItems, noteWithStatus, optionsOf, personName } from '../calendar/calendar'
 import { newId } from '../api'
 import { loadKeys, nest, saveKeys, shownRows, toggled } from './subtasks'
+import { GROUPINGS, groupTasks, pathText, type Grouping, type Words } from '../calendar/places'
 import { NoteTaskEditor } from '../calendar/NoteTaskEditor'
 import { toggleChip } from '../board/filter'
 import { t } from '../i18n'
@@ -141,6 +142,29 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
     </button>
   )
   const directory = useMemo(() => Object.values(doc.people), [doc])
+  const cal = useMemo(() => new Map([...collectTasks(doc), ...noteItems(noteTasks, Object.values(doc.people))].map((x) => [x.key, x])), [doc, noteTasks])
+  const words: Words = useMemo(() => ({ note: t('noteTask.note'), subtaskOf: t('places.subtaskOf'), noProject: t('places.noProject'), noPerson: t('places.noPerson'), status: (st) => t(`status.${st}`) }), [])
+  const [group, setGroupState] = useState<Grouping>(() => {
+    try {
+      const g = localStorage.getItem('tasks.group') as Grouping
+      return GROUPINGS.includes(g) ? g : 'none'
+    } catch {
+      return 'none'
+    }
+  })
+  const setGroup = (g: Grouping) => {
+    setGroupState(g)
+    try {
+      localStorage.setItem('tasks.group', g)
+    } catch {
+      // Without storage the choice lasts for this session.
+    }
+  }
+  /** Where a task lies, as a line below it; a subtask stands below its task and needs none. */
+  const pathLine = (rowKey: string, depth: number) => {
+    const task = cal.get(rowKey)
+    return task && (depth === 0 || group !== 'none') ? <span className="task-path">{pathText(task, words)}</span> : null
+  }
   // What the pickers and the form offer: everything used on a task anywhere.
   const options = useMemo(() => optionsOf([...collectTasks(doc), ...noteItems(noteTasks, Object.values(doc.people))]), [doc, noteTasks])
   const open = rows.filter((r) => r.node.task.status !== 'done' && r.node.task.status !== 'cancelled').length + fromNotes.filter((n) => !isClosed(n.fields.status)).length
@@ -170,6 +194,113 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
         ))}
       </select>
     )
+
+  const mapRow = ({ row: { sheet: sh, node, key: rowKey }, depth, kids }: (typeof mapTree)[number], inTree: boolean) => {
+          const task = node.task
+          const done = task.status === 'done'
+          const overdue = !!task.due && task.due < now && !done && task.status !== 'cancelled'
+          const subs = subtasks(sh, node.id)
+          return (
+            <Fragment key={rowKey}>
+            <li className={`task-row ${task.status} ${depth ? 'sub' : ''}`} data-depth={depth} style={depth ? { paddingLeft: 14 + depth * 18 } : undefined}>
+              {handle(rowKey, kids, node.text, inTree)}
+              <input
+                type="checkbox"
+                aria-label={`${t('tasks.done')}: ${node.text}`}
+                checked={done}
+                onChange={() =>
+                  ctx.update((d) => {
+                    const latest = d.sheets.find((x) => x.id === sh.id)
+                    const cur = nodeIn(d, sh.id, node.id)?.task
+                    return latest && cur ? setStatus(latest, node.id, cur.status === 'done' ? 'open' : 'done', now) : null
+                  })
+                }
+              />
+              <button className="task-text" onClick={() => ctx.goTo(sh.id, node.id)}>
+                {task.priority != null && <b className={`prio p${Math.min(task.priority, 5)}`}>{task.priority}</b>}
+                {node.text}
+                <span className="task-meta">
+                  {task.status !== 'open' && task.status !== 'done' && <em>{t(`status.${task.status}`)}</em>}
+                  {subs && (
+                    <span title={t('tasks.subtasks')}>
+                      {subs.done}/{subs.total}
+                    </span>
+                  )}
+                  {done && task.completed ? (
+                    <time title={t('details.completedOn')}>✓ {new Date(task.completed + 'T00:00').toLocaleDateString()}</time>
+                  ) : (
+                    task.due && <time className={overdue ? 'overdue' : undefined}>{new Date(task.due + 'T00:00').toLocaleDateString()}</time>
+                  )}
+                </span>
+                {pathLine(rowKey, depth)}
+              </button>
+              <span className="avatars">
+                {task.assignees.map((id) => {
+                  const p = doc.people[id]
+                  return p ? (
+                    <i key={id} title={p.name} style={{ background: personColor(p.id, p.color) }}>
+                      {initials(p.name)}
+                    </i>
+                  ) : null
+                })}
+              </span>
+              {addButton(rowKey, node.text)}
+            </li>
+            {subFor === rowKey && subInput(depth, (text) => ctx.update((d) => newSubtask(d, sh.id, node.id, text, newId())))}
+            </Fragment>
+          )
+  }
+  const noteRow = ({ row: { task: n, key: rowKey }, depth, kids }: (typeof noteTree)[number], inTree: boolean) => {
+              const f = n.fields
+              const done = f.status === 'done'
+              const overdue = !!f.due && f.due < now && !isClosed(f.status)
+              return (
+                <Fragment key={rowKey}>
+                <li className={`task-row ${f.status} ${depth ? 'sub' : ''}`} data-depth={depth} style={depth ? { paddingLeft: 14 + depth * 18 } : undefined}>
+                  {handle(rowKey, kids, f.text, inTree)}
+                  <input type="checkbox" aria-label={`${t('tasks.done')}: ${f.text}`} checked={done} onChange={() => onNoteTask(n, noteWithStatus(f, done ? 'open' : 'done', now))} />
+                  <button className="task-text" title={t('noteTask.edit')} onClick={() => setEditing(n)}>
+                    {f.priority != null && <b className={`prio p${Math.min(f.priority, 5)}`}>{f.priority}</b>}
+                    {f.text}
+                    <span className="task-meta">
+                      {f.status !== 'open' && f.status !== 'done' && <em>{t(`status.${f.status}`)}</em>}
+                      {done && f.completed ? (
+                        <time title={t('details.completedOn')}>✓ {new Date(f.completed + 'T00:00').toLocaleDateString()}</time>
+                      ) : (
+                        f.due && <time className={overdue ? 'overdue' : undefined}>{new Date(f.due + 'T00:00').toLocaleDateString()}</time>
+                      )}
+                      {f.project && <span>{f.project}</span>}
+                    </span>
+                    {pathLine(rowKey, depth)}
+                  </button>
+                  <span className="avatars">
+                    {[...new Set(f.people.map((name) => personName(name, directory)))].map((name) => {
+                      const known = directory.find((p) => p.name === name)
+                      return (
+                        <i key={name} title={name} style={{ background: personColor(known?.id ?? name, known?.color ?? '') }}>
+                          {initials(name)}
+                        </i>
+                      )
+                    })}
+                  </span>
+                  {addButton(rowKey, f.text)}
+                </li>
+                {subFor === rowKey && subInput(depth, (text) => onNoteSubtask(n, text))}
+                </Fragment>
+              )
+  }
+  // In groups: the tasks of the map and of the notes together, each group a tree of its own.
+  const grouped =
+    group === 'none'
+      ? []
+      : groupTasks(
+          [...mapTree.map((r) => r.row.key), ...noteTree.map((r) => r.row.key)].flatMap((k) => cal.get(k) ?? []),
+          group,
+          words,
+        ).map((g) => {
+          const keys = new Set(g.tasks.map((x) => x.key))
+          return { key: g.key, label: g.label, count: g.tasks.length, tree: nest<{ key: string; parent: string | null }>([...mapTree, ...noteTree].map((r) => r.row).filter((r) => keys.has(r.key))) }
+        })
 
   return (
     <div className="tasks">
@@ -226,109 +357,38 @@ export function TasksPanel({ ctx, query, onQuery, scope, onScope, branch, noteTa
             {t('tasks.hideClosed')}
           </label>
         </p>
+        <div className="muted small tasks-group-row">
+          <label className="tasks-grouping">
+            {t('places.groupBy')}
+            <select aria-label={t('places.groupBy')} value={group} onChange={(e) => setGroup(e.target.value as Grouping)}>
+              {GROUPINGS.map((g) => (
+                <option key={g} value={g}>
+                  {t(`places.group.${g}`)}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </div>
-      <ul className="task-list">
-        {shownRows(mapTree, folded).map(({ row: { sheet: sh, node, key: rowKey }, depth, kids }) => {
-          const task = node.task
-          const done = task.status === 'done'
-          const overdue = !!task.due && task.due < now && !done && task.status !== 'cancelled'
-          const subs = subtasks(sh, node.id)
-          return (
-            <Fragment key={rowKey}>
-            <li className={`task-row ${task.status} ${depth ? 'sub' : ''}`} data-depth={depth} style={depth ? { paddingLeft: 14 + depth * 18 } : undefined}>
-              {handle(rowKey, kids, node.text, mapTree.some((r) => r.kids > 0))}
-              <input
-                type="checkbox"
-                aria-label={`${t('tasks.done')}: ${node.text}`}
-                checked={done}
-                onChange={() =>
-                  ctx.update((d) => {
-                    const latest = d.sheets.find((x) => x.id === sh.id)
-                    const cur = nodeIn(d, sh.id, node.id)?.task
-                    return latest && cur ? setStatus(latest, node.id, cur.status === 'done' ? 'open' : 'done', now) : null
-                  })
-                }
-              />
-              <button className="task-text" onClick={() => ctx.goTo(sh.id, node.id)}>
-                {task.priority != null && <b className={`prio p${Math.min(task.priority, 5)}`}>{task.priority}</b>}
-                {node.text}
-                <span className="task-meta">
-                  {task.status !== 'open' && task.status !== 'done' && <em>{t(`status.${task.status}`)}</em>}
-                  {subs && (
-                    <span title={t('tasks.subtasks')}>
-                      {subs.done}/{subs.total}
-                    </span>
-                  )}
-                  {done && task.completed ? (
-                    <time title={t('details.completedOn')}>✓ {new Date(task.completed + 'T00:00').toLocaleDateString()}</time>
-                  ) : (
-                    task.due && <time className={overdue ? 'overdue' : undefined}>{new Date(task.due + 'T00:00').toLocaleDateString()}</time>
-                  )}
-                  {scope === 'document' && doc.sheets.length > 1 && <span>{sh.name}</span>}
-                </span>
-              </button>
-              <span className="avatars">
-                {task.assignees.map((id) => {
-                  const p = doc.people[id]
-                  return p ? (
-                    <i key={id} title={p.name} style={{ background: personColor(p.id, p.color) }}>
-                      {initials(p.name)}
-                    </i>
-                  ) : null
-                })}
-              </span>
-              {addButton(rowKey, node.text)}
-            </li>
-            {subFor === rowKey && subInput(depth, (text) => ctx.update((d) => newSubtask(d, sh.id, node.id, text, newId())))}
-            </Fragment>
-          )
-        })}
-      </ul>
-      {noteTree.length > 0 && (
+      {group === 'none' ? (
         <>
-          <h3 className="tasks-section">{t('noteTask.section')}</h3>
-          <ul className="task-list from-notes">
-            {shownRows(noteTree, folded).map(({ row: { task: n, key: rowKey }, depth, kids }) => {
-              const f = n.fields
-              const done = f.status === 'done'
-              const overdue = !!f.due && f.due < now && !isClosed(f.status)
-              return (
-                <Fragment key={rowKey}>
-                <li className={`task-row ${f.status} ${depth ? 'sub' : ''}`} data-depth={depth} style={depth ? { paddingLeft: 14 + depth * 18 } : undefined}>
-                  {handle(rowKey, kids, f.text, noteTree.some((r) => r.kids > 0))}
-                  <input type="checkbox" aria-label={`${t('tasks.done')}: ${f.text}`} checked={done} onChange={() => onNoteTask(n, noteWithStatus(f, done ? 'open' : 'done', now))} />
-                  <button className="task-text" title={t('noteTask.edit')} onClick={() => setEditing(n)}>
-                    {f.priority != null && <b className={`prio p${Math.min(f.priority, 5)}`}>{f.priority}</b>}
-                    {f.text}
-                    <span className="task-meta">
-                      {f.status !== 'open' && f.status !== 'done' && <em>{t(`status.${f.status}`)}</em>}
-                      {done && f.completed ? (
-                        <time title={t('details.completedOn')}>✓ {new Date(f.completed + 'T00:00').toLocaleDateString()}</time>
-                      ) : (
-                        f.due && <time className={overdue ? 'overdue' : undefined}>{new Date(f.due + 'T00:00').toLocaleDateString()}</time>
-                      )}
-                      {f.project && <span>{f.project}</span>}
-                      <span>{n.note}</span>
-                    </span>
-                  </button>
-                  <span className="avatars">
-                    {[...new Set(f.people.map((name) => personName(name, directory)))].map((name) => {
-                      const known = directory.find((p) => p.name === name)
-                      return (
-                        <i key={name} title={name} style={{ background: personColor(known?.id ?? name, known?.color ?? '') }}>
-                          {initials(name)}
-                        </i>
-                      )
-                    })}
-                  </span>
-                  {addButton(rowKey, f.text)}
-                </li>
-                {subFor === rowKey && subInput(depth, (text) => onNoteSubtask(n, text))}
-                </Fragment>
-              )
-            })}
-          </ul>
+          <ul className="task-list">{shownRows(mapTree, folded).map((item) => mapRow(item, mapTree.some((r) => r.kids > 0)))}</ul>
+          {noteTree.length > 0 && (
+            <>
+              <h3 className="tasks-section">{t('noteTask.section')}</h3>
+              <ul className="task-list from-notes">{shownRows(noteTree, folded).map((item) => noteRow(item, noteTree.some((r) => r.kids > 0)))}</ul>
+            </>
+          )}
         </>
+      ) : (
+        grouped.map((g) => (
+          <section key={g.key} className="task-group" aria-label={g.label}>
+            <h3 className="tasks-section">
+              {g.label} <span className="muted">{g.count}</span>
+            </h3>
+            <ul className="task-list">{shownRows(g.tree, folded).map((item) => ('task' in item.row ? noteRow(item as never, g.tree.some((r) => r.kids > 0)) : mapRow(item as never, g.tree.some((r) => r.kids > 0))))}</ul>
+          </section>
+        ))
       )}
       {!rows.length && !fromNotes.length && <p className="panel-empty">{t('tasks.none')}</p>}
       {editing && (

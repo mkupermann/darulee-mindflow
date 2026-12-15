@@ -1693,6 +1693,36 @@ export default function App() {
     }
     await loadNoteTasks()
   }
+  /** A new task in a note: at its end, or below a task there. Null when it could not be written. */
+  const newNoteTask = async (where: { note: string } | { under: NoteTask }, fields: NoteTaskFields): Promise<NoteTask | null> => {
+    try {
+      const made = 'note' in where ? await vaultApi.newTask(where.note, fields) : await vaultApi.setTask(await vaultApi.addSubtask(where.under, fields.text), fields)
+      return made
+    } catch (e) {
+      warn(t('noteTask.changed'), String((e as { message?: string } | null)?.message ?? ''))
+      return null
+    } finally {
+      await loadNoteTasks()
+    }
+  }
+  const removeNoteTask = async (task: NoteTask) => {
+    try {
+      await vaultApi.removeTask(task)
+    } catch {
+      warn(t('noteTask.changed'))
+    }
+    await loadNoteTasks()
+  }
+  /** What dropping topics on a topic of the shown sheet does, in words. */
+  const dropWords = (target: string, ids: string[]): string | null => {
+    const on = sheet?.nodes[target]
+    if (!sheet || !on) return null
+    const name = on.text.split('\n')[0]
+    const isTask = !!sheet.nodes[ids[0]]?.task
+    if (on.column_status) return isTask ? t('drop.status').replace('{status}', t(`status.${on.column_status}`)) : t('drop.column').replace('{topic}', name)
+    if (on.task && isTask) return `${t('places.subtaskOf')} ${name}`
+    return t('drop.under').replace('{topic}', name)
+  }
   const addNoteSubtask = async (task: NoteTask, text: string) => {
     try {
       await vaultApi.addSubtask(task, text)
@@ -3411,6 +3441,12 @@ export default function App() {
             noteTasks={noteTasks}
             onNoteTask={setNoteTask}
             onNoteSubtask={addNoteSubtask}
+            notes={vault.path ? vault.notes.map((n) => n.name) : null}
+            onNoteNew={newNoteTask}
+            onNoteRemove={removeNoteTask}
+            parseTask={vaultApi.parseTask}
+            onUndo={() => void apply(api.undo)}
+            say={(message, detail, action) => toast(message, detail, action && { action: action.label, run: action.run })}
             onOpenNote={(name) => {
               setView('map')
               void openNotes(name)
@@ -3451,8 +3487,12 @@ export default function App() {
           editingId={editingNode?.id ?? null}
           onEditNode={(id) => startEdit(id)}
           onEditEdge={(id) => setEditing({ kind: 'edge', id, draft: sheet.edges[id].label })}
+          dropHint={dropWords}
           onMove={(moves, ids, parent) => {
             const reparent = parent ? { ids, parent } : null
+            // A task that changes its column or its task says so, with a way back.
+            const told = parent && sheet.nodes[ids[0]]?.task && sheet.nodes[ids[0]]?.parent !== parent ? dropWords(parent, ids) : null
+            if (told) toast(t('drop.done').replace('{task}', sheet.nodes[ids[0]].text.split('\n')[0]).replace('{what}', told), undefined, { action: t('places.undo'), run: () => void apply(api.undo) })
             if (sheet.layout === 'free') return exec(moveNodes(sheet, reparent ? placeReparented(reparent) : moves, reparent))
             // Automatic arrangements: dropping on a topic re-parents (and hands it back
             // to the layout); dropping anywhere else pins it exactly where it was put.

@@ -43,6 +43,11 @@ export const vault = {
   /** Rewrites the line of a task; fails when the note changed since the task was read. */
   /** Adds an open subtask below a task in a note. */
   addSubtask: (task: NoteTask, text: string) => call<NoteTask>('vault_task_add', { name: task.note, line: task.line, raw: task.raw, text }),
+  /** What is typed for a new task, read like the line of a note (`+project @person !2 #tag`). */
+  parseTask: (text: string) => call<NoteTaskFields>('vault_task_parse', { text }),
+  /** A new task at the end of a note; the note is made when it does not exist. */
+  newTask: (note: string, fields: NoteTaskFields) => call<NoteTask>('vault_task_new', { name: note, task: fields }),
+  removeTask: (task: NoteTask) => call<null>('vault_task_remove', { name: task.note, line: task.line, raw: task.raw }),
   setTask: (task: NoteTask, fields: NoteTaskFields) => call<NoteTask>('vault_task_set', { name: task.note, line: task.line, raw: task.raw, task: fields }),
   createFolder: (name: string) => call<VaultListing>('vault_folder_create', { name }),
   /** What deleting a folder would remove: notes and other files, hidden ones included. */

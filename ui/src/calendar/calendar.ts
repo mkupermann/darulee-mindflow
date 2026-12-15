@@ -42,6 +42,8 @@ export interface CalTask {
   note?: NoteTask
   /** Key of the task this one is a subtask of: on the map the nearest task above it, in a note the task it is indented under. */
   parent: string | null
+  /** Where it lies, outermost first: the sheet and the topics above it (without the main topic), or the note and the tasks above it. */
+  path: string[]
 }
 
 export interface CalFilter {
@@ -103,12 +105,14 @@ export function shift(view: CalView, anchor: string, by: number): string {
 export function collectTasks(doc: Document): CalTask[] {
   const out: CalTask[] = []
   for (const sheet of doc.sheets) {
-    const walk = (id: string, above: string | null) => {
+    const line = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).join(' ')
+    const walk = (id: string, above: string | null, path: string[]) => {
       const n = sheet.nodes[id]
       if (!n) return
       if (n.task)
         out.push({
           parent: above,
+          path,
           key: `${sheet.id}/${n.id}`,
           sheet: sheet.id,
           sheetName: sheet.name,
@@ -119,9 +123,11 @@ export function collectTasks(doc: Document): CalTask[] {
           tags: n.tags,
         })
       const next = n.task ? `${sheet.id}/${n.id}` : above
-      n.children.forEach((c) => walk(c, next))
+      // The main topic says what the sheet's name says already.
+      const below = n.parent === null ? path : [...path, line(n.text)]
+      n.children.forEach((c) => walk(c, next, below))
     }
-    sheet.roots.forEach((r) => walk(r, null))
+    sheet.roots.forEach((r) => walk(r, null, [sheet.name]))
   }
   return out
 }
@@ -144,7 +150,14 @@ export function personName(name: string, people: { name: string }[]): string {
 
 /** `people`: the directory of the open document, to tell who a name in a note is. */
 export function noteItems(tasks: NoteTask[], people: { name: string }[] = []): CalTask[] {
+  const at = new Map(tasks.map((t) => [`${t.note}#${t.line}`, t]))
+  const above = (t: NoteTask): string[] => {
+    const out: string[] = []
+    for (let p = t.parent == null ? undefined : at.get(`${t.note}#${t.parent}`), n = 0; p && n < 50; p = p.parent == null ? undefined : at.get(`${p.note}#${p.parent}`), n++) out.unshift(p.fields.text)
+    return out
+  }
   return tasks.map((t) => ({
+    path: [t.note, ...above(t)],
     key: `note:${t.note}#${t.line}`,
     sheet: '',
     sheetName: t.note.split('/').pop() ?? t.note,

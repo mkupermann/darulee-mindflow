@@ -1295,6 +1295,30 @@ fn vault_call(session: &mut Session, method: &str, p: VaultParams) -> Result<Val
                 .map_err(fail)?;
             Ok(serde_json::to_value(set).expect("serializes"))
         }
+        "vault_task_parse" => {
+            // What is typed for a new task, read like the line of a note. Needs no folder.
+            let fields = crate::note_tasks::parse_line(&format!("- [ ] {}", p.text.trim()))
+                .filter(|f| !f.text.trim().is_empty())
+                .ok_or_else(|| ApiError::new("bad_request", "a task needs a text"))?;
+            Ok(serde_json::to_value(fields).expect("serializes"))
+        }
+        "vault_task_new" => {
+            let task = p
+                .task
+                .ok_or_else(|| ApiError::new("bad_request", "task missing"))?;
+            let made = session
+                .need_vault()?
+                .new_task(&p.name, &task)
+                .map_err(fail)?;
+            Ok(serde_json::to_value(made).expect("serializes"))
+        }
+        "vault_task_remove" => {
+            session
+                .need_vault()?
+                .remove_task(&p.name, p.line, &p.raw)
+                .map_err(fail)?;
+            Ok(Value::Null)
+        }
         "vault_task_add" => {
             let added = session
                 .need_vault()?
@@ -1498,6 +1522,9 @@ pub fn dispatch(session: &mut Session, method: &str, p: Value) -> Result<Value, 
         | "vault_tasks"
         | "vault_task_set"
         | "vault_task_add"
+        | "vault_task_parse"
+        | "vault_task_new"
+        | "vault_task_remove"
         | "vault_ink_read"
         | "vault_ink_write"
         | "vault_folder_create"

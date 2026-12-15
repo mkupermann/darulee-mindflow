@@ -290,3 +290,78 @@ fn an_indented_check_box_is_a_subtask_and_one_can_be_added() {
         .is_err()
     );
 }
+
+#[test]
+fn a_typed_line_is_read_and_a_task_is_added_to_and_taken_from_a_note() {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("Plan.md"), "# Plan\n\nText").unwrap();
+    let mut s = Session::new_document("", "Blatt", "Thema");
+
+    // What is typed for a new task is read like a line of a note; no folder is needed for that.
+    let read = dispatch(
+        &mut s,
+        "vault_task_parse",
+        json!({ "text": "Angebot prüfen +Haus @Anna !2 #einkauf" }),
+    )
+    .unwrap();
+    assert_eq!(read["text"], "Angebot prüfen");
+    assert_eq!(read["project"], "Haus");
+    assert_eq!(read["people"], json!(["Anna"]));
+    assert_eq!(read["priority"], 2);
+    assert_eq!(read["tags"], json!(["einkauf"]));
+    assert!(dispatch(&mut s, "vault_task_parse", json!({ "text": "  " })).is_err());
+
+    dispatch(&mut s, "vault_open", json!({ "path": dir.path() })).unwrap();
+    let mut task = read.clone();
+    task["due"] = json!("2026-12-18");
+
+    // Into a note that exists: a new line at its end.
+    let made = dispatch(
+        &mut s,
+        "vault_task_new",
+        json!({ "name": "Plan", "task": task }),
+    )
+    .unwrap();
+    assert_eq!(made["line"], 3);
+    assert_eq!(made["fields"]["due"], "2026-12-18");
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("Plan.md")).unwrap(),
+        "# Plan\n\nText\n- [ ] Angebot prüfen @Anna #einkauf !2 +Haus 📅 2026-12-18\n"
+    );
+
+    // Into a note that does not exist yet: the note is made, with its name as heading.
+    let first = dispatch(
+        &mut s,
+        "vault_task_new",
+        json!({ "name": "Eingang", "task": task }),
+    )
+    .unwrap();
+    assert_eq!(first["note"], "Eingang");
+    let inbox = std::fs::read_to_string(dir.path().join("Eingang.md")).unwrap();
+    assert!(
+        inbox.starts_with("# Eingang\n\n- [ ] Angebot prüfen"),
+        "{inbox}"
+    );
+    let listed = dispatch(&mut s, "vault_tasks", json!(null)).unwrap();
+    assert_eq!(listed.as_array().unwrap().len(), 2);
+
+    // Taking it back removes the line, as long as it still stands as it was written.
+    assert!(
+        dispatch(
+            &mut s,
+            "vault_task_remove",
+            json!({ "name": "Plan", "line": 3, "raw": "- [ ] anders" })
+        )
+        .is_err()
+    );
+    dispatch(
+        &mut s,
+        "vault_task_remove",
+        json!({ "name": "Plan", "line": 3, "raw": made["raw"] }),
+    )
+    .unwrap();
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("Plan.md")).unwrap(),
+        "# Plan\n\nText\n"
+    );
+}

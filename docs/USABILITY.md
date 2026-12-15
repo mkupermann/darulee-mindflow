@@ -203,6 +203,16 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | Aufgaben-Kalender: Die Hinweiszeile unten zeigt die Tasten der Map | 1 Sichtbarkeit des Systemstatus | 1 | offen |
 | Aufgaben-Kalender: Filter und gezeigter Zeitraum gehen beim Verlassen der Ansicht verloren | 7 Flexibilität | 1 | offen |
 
+## Wohin eine Aufgabe gehört (2026-12-15)
+
+Befund des Auftraggebers: Es ist nicht zu erkennen, wohin Aufgaben gehören und wohin man sie verschieben kann.
+- Behoben (Schwere 3, Erkennen statt Erinnern): Herkunft stand nirgends; jede Aufgabe trägt jetzt eine Pfadzeile, Listen lassen sich gruppieren.
+- Behoben (Schwere 3, Sichtbarkeit des Zustands): Neue Kalender-Aufgaben landeten still auf dem gezeigten Blatt; das Feld nennt jetzt den Ort und lässt ihn wählen.
+- Behoben (Schwere 3, Rückmeldung und Fehlervermeidung): Beim Ziehen war das Ergebnis erst nach dem Loslassen zu sehen; ein Schild sagt es vorher, eine Meldung mit „Rückgängig“ danach.
+- Behoben (Schwere 2): Die Pfadzeile erledigter Aufgaben war durchgestrichen; die Gruppierung brach die Zählzeile der Aufgabenliste um.
+- Offen (Schwere 2, Konsistenz): Ablegen bedeutet je Sicht noch Verschiedenes (Stufe 3).
+- Offen (Schwere 1): In schmalen Wochenspalten ist die Pfadzeile abgeschnitten.
+
 ## Unteraufgaben (2026-12-15)
 
 - Behoben (Schwere 3, Sichtbarkeit des Systemzustands): Im Kalender stand eine Unteraufgabe zugleich unter ihrer Aufgabe und daneben; sie steht in derselben Spalte nur noch darunter.

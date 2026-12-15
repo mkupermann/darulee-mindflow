@@ -5781,3 +5781,238 @@ button.task-fold:hover,
   line-height: 1;
   cursor: pointer;
 }
+
+/* ---------- Where a task lies and where it goes ---------- */
+
+.cal-main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.cal-main .cal-text {
+  flex: none;
+}
+
+.cal-path {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 10.5px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-new-form {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.cal-place {
+  overflow: hidden;
+  padding: 2px 6px;
+  border: 1px dashed var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 11px;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.cal-place:hover,
+.cal-place[aria-expanded='true'] {
+  border-color: var(--selection);
+  background: var(--hover);
+}
+
+.place-picker {
+  position: fixed;
+  z-index: 45;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 300px;
+  max-height: 330px;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.place-picker > input {
+  height: 26px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+}
+
+.place-list {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.place-list h4,
+.cal-group h4 {
+  margin: 8px 0 3px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.place-list > div:first-child h4 {
+  margin-top: 2px;
+}
+
+.place-option {
+  display: block;
+  width: 100%;
+  overflow: hidden;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  text-align: left;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.place-option:hover,
+.place-option:focus-visible {
+  background: var(--hover);
+}
+
+.place-option.on {
+  font-weight: 600;
+}
+
+.place-option.on::before {
+  content: '✓ ';
+}
+
+.place-hint {
+  margin: 0;
+}
+
+.cal-grouping {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0 2px;
+}
+
+.cal-grouping select {
+  flex: 1;
+  min-width: 0;
+  height: 24px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+}
+
+.cal-group ul {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* While a task is dragged every place it can go shows itself. */
+.calendar.dragging-on .cal-day,
+.calendar.dragging-on .cal-unscheduled {
+  outline: 1px dashed color-mix(in srgb, var(--selection) 55%, transparent);
+  outline-offset: -3px;
+}
+
+.calendar.dragging-on .cal-day.drop,
+.calendar.dragging-on .cal-unscheduled.drop {
+  outline: 2px solid var(--selection);
+  outline-offset: -2px;
+}
+
+.cal-drag-hint {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 60;
+  display: none;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--selection);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.cal-drag-hint.same {
+  background: var(--muted);
+}
+
+.task-path {
+  /* inline-block: the line through a finished task's text stops here */
+  display: inline-block;
+  width: 100%;
+  vertical-align: top;
+  text-decoration: none;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tasks-grouping {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.tasks-grouping select {
+  height: 22px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+}
+
+.drop-sign {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 30;
+  display: none;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--selection);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.tasks-group-row {
+  margin: 4px 0 0;
+}

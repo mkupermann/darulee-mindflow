@@ -3,7 +3,7 @@
 // status, priority and tag; dragging a task to another day changes its due
 // date (a command like any other, so undo takes it back).
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ContextMenu, type MenuItem } from '../commands/CommandPalette'
 import type { Command } from '../generated/Command'
 import type { Document } from '../generated/Document'
@@ -16,8 +16,10 @@ import { locale, t } from '../i18n'
 import { initials, personColor } from '../knowledge/context'
 import { isClosed } from '../knowledge/tasks'
 import { NoteTaskEditor } from './NoteTaskEditor'
-import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, noteItems, noteWithStatus, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView, newSubtask } from './calendar'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, noteItems, noteWithStatus, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView, newSubtask } from './calendar'
 import { loadKeys, progressOf, saveKeys, toggled } from '../knowledge/subtasks'
+import { GROUPINGS, groupTasks, inboxPlace, pathText, placeKey, placeLabel, taskAt, type Grouping, type Place, type Words } from './places'
+import { PlacePicker } from './PlacePicker'
 
 interface Props {
   doc: Document
@@ -40,6 +42,42 @@ interface Props {
   onOpenNote: (note: string) => void
   /** Adds a subtask below a task in a note. */
   onNoteSubtask: (task: NoteTask, text: string) => void
+  /** The notes of the folder; null without one. */
+  notes: string[] | null
+  /** A new task in a note: at its end, or below a task there. */
+  onNoteNew: (where: { note: string } | { under: NoteTask }, fields: NoteTaskFields) => Promise<NoteTask | null>
+  onNoteRemove: (task: NoteTask) => void
+  /** Reads what is typed for a new task (`+project @person !2 #tag`). */
+  parseTask: (text: string) => Promise<NoteTaskFields>
+  /** Takes back the last change of the document. */
+  onUndo: () => void
+  /** Says what happened, with one way to act on it. */
+  say: (message: string, detail?: string, action?: { label: string; run: () => void }) => void
+}
+
+const RECENT = 'tasks.places'
+const recentPlaces = (): Place[] => {
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT) ?? '[]') as Place[]
+    return Array.isArray(list) ? list.filter((p) => p && typeof p === 'object' && 'kind' in p).slice(0, 5) : []
+  } catch {
+    return []
+  }
+}
+const rememberPlace = (place: Place) => {
+  try {
+    localStorage.setItem(RECENT, JSON.stringify([place, ...recentPlaces().filter((p) => placeKey(p) !== placeKey(place))].slice(0, 5)))
+  } catch {
+    // Without storage nothing is remembered.
+  }
+}
+const rememberedGrouping = (): Grouping => {
+  try {
+    const g = localStorage.getItem('calendar.group') as Grouping
+    return GROUPINGS.includes(g) ? g : 'none'
+  } catch {
+    return 'none'
+  }
 }
 
 const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
@@ -60,7 +98,7 @@ const remembered = (): CalView => {
   }
 }
 
-export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, sheet, onRefused, noteTasks, onNoteTask, onOpenNote, onNoteSubtask }: Props) {
+export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, sheet, onRefused, noteTasks, onNoteTask, onOpenNote, onNoteSubtask, notes, onNoteNew, onNoteRemove, parseTask, onUndo, say }: Props) {
   const [view, setViewState] = useState<CalView>(remembered)
   const [anchor, setAnchor] = useState(today)
   const [filter, setFilter] = useState<CalFilter>(NO_FILTER)
@@ -86,16 +124,6 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
     if (command) exec(command)
   }
 
-  /** Makes a task due on the day and shows its details. */
-  const create = (day: string, text: string) => {
-    setAdding(null)
-    if (!text.trim()) return
-    const made = newTask(doc, sheet, day, text, crypto.randomUUID())
-    if (!made) return onRefused(t('calendar.new.refused'))
-    exec(made.command)
-    onSelect(made.sheet, made.node)
-  }
-
   const setView = (v: CalView) => {
     setViewState(v)
     try {
@@ -113,6 +141,66 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
   const unscheduled = dayOf(tasks, null)
   const filtered = filter.people.length + filter.statuses.length + filter.priorities.length + filter.tags.length + filter.projects.length + filter.subjects.length > 0
   const key = (task: CalTask) => task.key
+  const inbox = useMemo(() => inboxPlace(doc, sheet, notes, t('places.inboxNote')), [doc, sheet, notes])
+  const suggested: Place | null = selected ? (all.some((x) => x.key === `${selected.sheet}/${selected.node}`) ? { kind: 'task', key: `${selected.sheet}/${selected.node}` } : null) : null
+
+  /** The place chosen for the task being typed; null stands for the inbox. */
+  const [place, setPlace] = useState<Place | null>(null)
+  /** Where the list of places is open. */
+  const [picker, setPicker] = useState<{ x: number; y: number } | null>(null)
+  const [group, setGroupState] = useState<Grouping>(rememberedGrouping)
+  const setGroup = (g: Grouping) => {
+    setGroupState(g)
+    try {
+      localStorage.setItem('calendar.group', g)
+    } catch {
+      // Without storage the choice lasts for this session.
+    }
+  }
+  /** The sign that follows the pointer while a task is dragged. */
+  const hint = useRef<HTMLDivElement>(null)
+  const words: Words = useMemo(() => ({ note: t('noteTask.note'), subtaskOf: t('places.subtaskOf'), noProject: t('places.noProject'), noPerson: t('places.noPerson'), status: (st) => t(`status.${st}`) }), [])
+  const day2 = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'numeric' })
+
+  const startAdding = (day: string) => {
+    setPlace(null)
+    setPicker(null)
+    setAdding(day)
+  }
+
+  /** Makes a task due on the day, at the place chosen, and says where it went. */
+  const create = async (day: string, text: string) => {
+    setAdding(null)
+    setPicker(null)
+    if (!text.trim()) return
+    const target = place ?? inbox
+    if (!target) return onRefused(t('calendar.new.refused'))
+    let fields: NoteTaskFields
+    try {
+      fields = { ...(await parseTask(text)), due: day }
+    } catch {
+      return onRefused(t('calendar.new.refused'))
+    }
+    // A calendar narrowed to one project makes tasks of that project.
+    if (!fields.project && filter.projects.length === 1) fields.project = filter.projects[0]
+    const where = placeLabel(doc, all, target, words)
+    const under = target.kind === 'task' ? all.find((x) => x.key === target.key) : undefined
+    if (target.kind === 'task' && !under) return onRefused(t('calendar.new.refused'))
+    if (target.kind === 'note' || under?.note) {
+      const made = await onNoteNew(under?.note ? { under: under.note } : { note: (target as { note: string }).note }, fields)
+      if (!made) return
+      say(t('places.made').replace('{place}', where), undefined, { label: t('places.undo'), run: () => onNoteRemove(made) })
+    } else {
+      const id = crypto.randomUUID()
+      const home = under ? { sheet: under.sheet, node: under.node } : (target as { sheet: string; node: string })
+      const command = taskAt(doc, home.sheet, home.node, fields, id)
+      if (!command) return onRefused(t('calendar.new.refused'))
+      await exec(command)
+      onSelect(home.sheet, id)
+      say(t('places.made').replace('{place}', where), undefined, { label: t('places.undo'), run: onUndo })
+    }
+    if (place) rememberPlace(place)
+  }
 
   const title =
     view === 'day'
@@ -127,15 +215,46 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
       return { ...f, [kind]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] }
     })
 
-  /** Sets the day a task is due; null takes it off the calendar. */
+  /** Sets the day a task is due; null takes it off the calendar. Says so, with a way back. */
   const move = (task: CalTask, day: string | null) => {
+    const before = task.task.due
+    if (before === day) return
+    const told = (day ? t('calendar.moved') : t('calendar.moved.none')).replace('{task}', task.title).replace('{day}', day ? day2(day) : '')
     if (task.note) {
       const moved = movedTask(task.note.fields, day)
-      if (moved !== task.note.fields) onNoteTask(task.note, moved)
+      if (moved === task.note.fields) return
+      onNoteTask(task.note, moved)
+      // The line is looked up again when taking it back: it was rewritten meanwhile.
+      say(told, undefined, { label: t('places.undo'), run: () => moveBack(task.key, before) })
       return
     }
     const moved = movedTask(task.task as Task, day)
-    if (moved !== task.task) exec({ type: 'set_task', sheet: task.sheet, node: task.node, task: moved })
+    if (moved === task.task) return
+    exec({ type: 'set_task', sheet: task.sheet, node: task.node, task: moved })
+    say(told, undefined, { label: t('places.undo'), run: onUndo })
+  }
+  const latest = useRef(all)
+  useEffect(() => {
+    latest.current = all
+  }, [all])
+  const moveBack = (taskKey: string, day: string | null) => {
+    const now = latest.current.find((x) => x.key === taskKey)
+    if (now?.note) onNoteTask(now.note, movedTask(now.note.fields, day))
+  }
+
+  /** What dropping the dragged task on a day would do, for the sign at the pointer. */
+  const dropWords = (task: CalTask | undefined, day: string | null) =>
+    !task ? '' : task.task.due === day ? (day ? t('calendar.drag.stays').replace('{day}', day2(day)) : t('calendar.drag.staysNone')) : day ? t('calendar.drag.due').replace('{day}', day2(day)) : t('calendar.drag.none')
+  const showHint = (e: React.DragEvent, text: string, same: boolean) => {
+    const el = hint.current
+    if (!el) return
+    el.textContent = text
+    el.classList.toggle('same', same)
+    el.style.display = text ? 'block' : 'none'
+    el.style.transform = `translate(${e.clientX + 14}px, ${e.clientY + 18}px)`
+  }
+  const hideHint = () => {
+    if (hint.current) hint.current.style.display = 'none'
   }
 
   const dropProps = (day: string | null) => {
@@ -145,6 +264,8 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
         if (!dragging) return
         e.preventDefault()
         e.dataTransfer.dropEffect = 'move'
+        const task = all.find((x) => key(x) === dragging)
+        showHint(e, dropWords(task, day), task?.task.due === day)
         if (over !== id) setOver(id)
       },
       onDragLeave: (e: React.DragEvent) => {
@@ -155,6 +276,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
         const task = all.find((x) => key(x) === dragging)
         setDragging(null)
         setOver(null)
+        hideHint()
         if (task) move(task, day)
       },
     }
@@ -190,7 +312,9 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
     const open = !closed.has(task.key)
     const overdue = !!task.task.due && task.task.due < today && !isClosed(task.task.status)
     const isSelected = !task.note && selected?.sheet === task.sheet && selected.node === task.node
-    const where = task.note ? `${t('noteTask.note')} ${task.note.note}` : task.sheetName
+    const where = pathText(task, words)
+    // Below its task a subtask needs no way; the month has no room for one.
+    const showPath = above.length === 0 && (view !== 'month' || task.task.due === null)
     return (
       <li key={key(task)} className="cal-item">
         <div className="cal-row">
@@ -205,7 +329,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
             e.dataTransfer.effectAllowed = 'move'
             setDragging(key(task))
           }}
-          onDragEnd={() => (setDragging(null), setOver(null))}
+          onDragEnd={() => (setDragging(null), setOver(null), hideHint())}
           onClick={() => (task.note ? setEditing(task.note) : onSelect(task.sheet, task.node))}
           onDoubleClick={() => (task.note ? onOpenNote(task.note.note) : onOpen(task.sheet, task.node))}
           onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, items: menuFor(task) }))}
@@ -227,7 +351,10 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
               <Icon name="note" />
             </span>
           )}
-          <span className="cal-text">{task.title}</span>
+          <span className="cal-main">
+            <span className="cal-text">{task.title}</span>
+            {showPath && <span className="cal-path">{where}</span>}
+          </span>
           {above.length > 0 && task.task.due && <span className="cal-when muted">{fmt(task.task.due, { day: 'numeric', month: 'numeric' })}</span>}
           {task.task.priority !== null && <span className="cal-prio">P{task.task.priority}</span>}
           {task.people.map((name) => (
@@ -294,7 +421,7 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
         aria-label={fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}
         title={t('calendar.new.hint')}
         // A double click on the free part of a day starts a new task there.
-        onDoubleClick={(e) => !(e.target as Element).closest('button, input') && setAdding(day)}
+        onDoubleClick={(e) => !(e.target as Element).closest('button, input') && startAdding(day)}
         {...dropProps(day)}
       >
         <button
@@ -325,24 +452,68 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
           )}
           {view === 'day' && list.length === 0 && adding !== day && <li className="muted cal-none">{t('calendar.none')}</li>}
           {adding === day && (
-            <li>
+            <li
+              className="cal-new-form"
+              onBlur={(e) => {
+                // Leaving the form makes the task; an empty field makes none.
+                if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+                void create(day, e.currentTarget.querySelector<HTMLInputElement>('.cal-new')?.value ?? '')
+              }}
+            >
               <input
                 className="cal-new"
                 autoFocus
                 aria-label={t('calendar.new')}
                 placeholder={t('calendar.new')}
+                title={t('places.typing')}
                 onKeyDown={(e) => {
-                  // Leaving the field makes the task; Escape leaves it empty, which makes none.
-                  if (e.key === 'Escape') e.currentTarget.value = ''
-                  if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+                  if (e.key === 'Enter') void create(day, e.currentTarget.value)
+                  if (e.key === 'Escape') {
+                    e.currentTarget.value = ''
+                    setAdding(null)
+                    setPicker(null)
+                  }
                 }}
-                onBlur={(e) => create(day, e.target.value)}
               />
+              <button
+                type="button"
+                className="cal-place"
+                aria-haspopup="dialog"
+                aria-expanded={!!picker}
+                title={t('places.choose')}
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect()
+                  setPicker(picker ? null : { x: box.left, y: box.bottom + 4 })
+                }}
+              >
+                <span className="muted">{t('places.in')}</span> {place || inbox ? placeLabel(doc, all, (place ?? inbox)!, words) : t('places.nowhere')} ▾
+              </button>
+              {picker && (
+                <PlacePicker
+                  doc={doc}
+                  tasks={all}
+                  notes={notes}
+                  words={words}
+                  current={place ?? inbox}
+                  inbox={inbox}
+                  suggested={suggested}
+                  recent={recentPlaces()}
+                  x={picker.x}
+                  y={picker.y}
+                  onClose={() => setPicker(null)}
+                  onPick={(chosen) => {
+                    setPlace(chosen)
+                    setPicker(null)
+                    // Back to the text: the place is chosen, the task is still being typed.
+                    requestAnimationFrame(() => document.querySelector<HTMLInputElement>('.cal-new-form .cal-new')?.focus())
+                  }}
+                />
+              )}
             </li>
           )}
         </ul>
         {adding !== day && (
-          <button className="cal-add" aria-label={`${t('calendar.new')}: ${fmt(day, { day: 'numeric', month: 'long' })}`} title={t('calendar.new')} onClick={() => setAdding(day)}>
+          <button className="cal-add" aria-label={`${t('calendar.new')}: ${fmt(day, { day: 'numeric', month: 'long' })}`} title={t('calendar.new')} onClick={() => startAdding(day)}>
             +
           </button>
         )}
@@ -363,7 +534,8 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
     )
 
   return (
-    <div className="calendar" onKeyDown={(e) => e.stopPropagation()}>
+    <div className={`calendar ${dragging ? 'dragging-on' : ''}`} onKeyDown={(e) => e.stopPropagation()}>
+      <div className="cal-drag-hint" ref={hint} aria-hidden />
       <header className="cal-head">
         <h2>{t('calendar.title')}</h2>
         <div className="segmented cal-views" role="group" aria-label={t('calendar.title')}>
@@ -424,7 +596,26 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, she
               {t('calendar.unscheduled')} <span className="cal-count">{unscheduled.length}</span>
             </h3>
             <p className="muted small">{t('calendar.unscheduled.hint')}</p>
-            <ul>{tops(unscheduled).map((x) => chip(x, false))}</ul>
+            <label className="cal-grouping muted small">
+              {t('places.groupBy')}
+              <select value={group} onChange={(e) => setGroup(e.target.value as Grouping)}>
+                {GROUPINGS.map((g) => (
+                  <option key={g} value={g}>
+                    {t(`places.group.${g}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {groupTasks(unscheduled, group, words).map((g) => (
+              <section key={g.key} className="cal-group" aria-label={g.label || t('calendar.unscheduled')}>
+                {g.label && (
+                  <h4>
+                    {g.label} <span className="cal-count">{g.tasks.length}</span>
+                  </h4>
+                )}
+                <ul>{tops(g.tasks).map((x) => chip(x, false))}</ul>
+              </section>
+            ))}
           </aside>
         </div>
       )}

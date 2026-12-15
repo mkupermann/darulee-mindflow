@@ -86,6 +86,8 @@ interface Props {
   onEditEdge: (id: string) => void
   /** `ids` are the dragged topics (without descendants); `parent` is the drop target, if any. */
   onMove: (moves: { node: string; position: Vec }[], ids: string[], parent: string | null) => void
+  /** What dropping the dragged topics on a topic would do, in words; shown at the pointer. */
+  dropHint?: (target: string, ids: string[]) => string | null
   onToggleCollapse: (id: string) => void
   onCreateAt: (world: Vec) => void
   children?: React.ReactNode
@@ -216,6 +218,7 @@ export function Canvas(props: Props) {
   const interaction = useRef<Interaction | null>(null)
   const [dragOffset, setDragOffset] = useState<{ ids: Set<string>; dx: number; dy: number } | null>(null)
   const [dropTarget, setDropTarget] = useState<string | null>(null)
+  const dropSign = useRef<HTMLDivElement>(null)
   const [marquee, setMarquee] = useState<Rect | null>(null)
   const [resizeBox, setResizeBox] = useState<Rect | null>(null)
   const [hovered, setHovered] = useState<string | null>(null)
@@ -848,7 +851,16 @@ export function Canvas(props: Props) {
       else {
         const candidates = scene.order.filter((n) => !isHidden(n) && !it.moving.has(n.id)).map((n) => ({ id: n.id, ...nodeBounds(n) }))
         const r = lead ? nodeRect(lead) : null
-        setDropTarget(dropTargetAt(candidates, toWorld(vp, p), r && { ...r, x: r.x + wx, y: r.y + wy }, props.layout === 'free' ? 0 : 26 / vp.zoom))
+        const hit = dropTargetAt(candidates, toWorld(vp, p), r && { ...r, x: r.x + wx, y: r.y + wy }, props.layout === 'free' ? 0 : 26 / vp.zoom)
+        setDropTarget(hit)
+        // Say before the drop what it will do.
+        const sign = dropSign.current
+        const words = hit ? (props.dropHint?.(hit, it.ids) ?? '') : ''
+        if (sign) {
+          sign.textContent = words
+          sign.style.display = words ? 'block' : 'none'
+          sign.style.transform = `translate(${p.x + 16}px, ${p.y + 20}px)`
+        }
       }
     } else {
       const r: Rect = {
@@ -958,6 +970,7 @@ export function Canvas(props: Props) {
       })
       props.onMove(moves, it.ids, dropTarget)
     }
+    if (dropSign.current) dropSign.current.style.display = 'none'
     setDragOffset(null)
     setDropTarget(null)
     setMarquee(null)
@@ -1277,6 +1290,7 @@ export function Canvas(props: Props) {
       }}
       data-testid="canvas"
     >
+      <div className="drop-sign" ref={dropSign} aria-hidden />
       <svg ref={svgRef} width={vp.width} height={vp.height} className={`canvas-svg ${props.animate && !dragOffset ? 'animating' : ''}`}>
         <defs>
           {bgDefs}
