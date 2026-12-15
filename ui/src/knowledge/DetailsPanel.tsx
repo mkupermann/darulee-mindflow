@@ -14,6 +14,7 @@ import type { LinkTarget } from '../generated/LinkTarget'
 import { noteUrl, parsePlace } from './places'
 import type { Node } from '../generated/Node'
 import type { Task } from '../generated/Task'
+import type { Property } from '../generated/Property'
 import type { TaskStatus } from '../generated/TaskStatus'
 import { t } from '../i18n'
 import { findNode, formatBytes, initials, nodeIn, personColor, type KnowledgeCtx, responsibleFor } from './context'
@@ -111,6 +112,8 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
     })
   }
   const [tagInput, setTagInput] = useState('')
+  const [propName, setPropName] = useState('')
+  const [propValue, setPropValue] = useState('')
   const [url, setUrl] = useState('')
   const [urlInvalid, setUrlInvalid] = useState(false)
   const [dateInvalid, setDateInvalid] = useState(false)
@@ -151,6 +154,7 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
   const setTask = (task: Task | null) => exec({ type: 'set_task', sheet: s, node: node.id, task })
   const patchTask = (patch: Partial<Task> | ((t: Task) => Partial<Task>)) =>
     edit((n) => (n.task ? { type: 'set_task', sheet: s, node: n.id, task: { ...n.task, ...(typeof patch === 'function' ? patch(n.task) : patch) } } : null))
+  const setProperties = (f: (properties: Property[]) => Property[]) => edit((n) => ({ type: 'set_properties', sheet: s, node: n.id, properties: f(n.properties) }))
   const setTags = (f: (tags: string[]) => string[]) => edit((n) => ({ type: 'set_tags', sheet: s, node: n.id, tags: f(n.tags) }))
   const setPeople = (f: (people: string[]) => string[]) => edit((n) => ({ type: 'set_node_people', sheet: s, node: n.id, people: f(n.people) }))
   const setOwners = (f: (owners: string[]) => string[]) => edit((n) => ({ type: 'set_node_owners', sheet: s, node: n.id, owners: f(n.owners) }))
@@ -352,6 +356,56 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
           </datalist>
         </div>
       </section>
+
+      {(node.kind !== null || node.properties.length > 0) && (
+        <section data-section="properties">
+          <h3>{t('details.properties')}</h3>
+          <div className="properties">
+            {node.properties.map((p, i) => (
+              // The key holds the values, so a change from elsewhere (undo) shows.
+              <div key={`${i}/${p.name}/${p.value}`} className="property">
+                <input
+                  aria-label={`${t('details.property.name')} ${i + 1}`}
+                  defaultValue={p.name}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                  onBlur={(e) => {
+                    const name = e.target.value.trim()
+                    // A property needs a name: an emptied one keeps its old.
+                    if (!name) e.target.value = p.name
+                    else if (name !== p.name) setProperties((all) => all.map((x, k) => (k === i ? { ...x, name } : x)))
+                  }}
+                />
+                <input
+                  aria-label={`${t('details.property.value')} ${p.name}`}
+                  defaultValue={p.value}
+                  onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+                  onBlur={(e) => e.target.value !== p.value && setProperties((all) => all.map((x, k) => (k === i ? { ...x, value: e.target.value } : x)))}
+                />
+                <button className="mini" aria-label={`${t('details.remove')} ${p.name}`} title={t('details.remove')} onClick={() => setProperties((all) => all.filter((_, k) => k !== i))}>
+                  ×
+                </button>
+              </div>
+            ))}
+            <form
+              className="property"
+              onSubmit={(e) => {
+                e.preventDefault()
+                const name = propName.trim()
+                if (!name) return
+                setProperties((all) => [...all, { name, value: propValue }])
+                setPropName('')
+                setPropValue('')
+              }}
+            >
+              <input aria-label={t('details.property.newName')} placeholder={t('details.property.name')} value={propName} onChange={(e) => setPropName(e.target.value)} />
+              <input aria-label={t('details.property.newValue')} placeholder={t('details.property.value')} value={propValue} onChange={(e) => setPropValue(e.target.value)} />
+              <button className="mini" type="submit" disabled={!propName.trim()} aria-label={t('details.property.add')} title={t('details.property.add')}>
+                +
+              </button>
+            </form>
+          </div>
+        </section>
+      )}
 
       <section data-section="task">
         <header>

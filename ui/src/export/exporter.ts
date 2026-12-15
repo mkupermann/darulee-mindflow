@@ -120,7 +120,7 @@ export async function runExport(s: ExportSettings, ctx: ExportContext, path: str
     if (!chosen.length) throw new Error('empty')
     const sizes: Record<string, NodeSize> = {}
     for (const sheet of chosen) Object.assign(sizes, nodeSizes(buildScene(sheet, ctx.doc.resolved[sheet.id], measureWithCanvas)))
-    return (await api.exportFile({ format: s.format, path, sheets: chosen.map((x) => x.id), sizes, routes: s.format === 'bpmn' ? ctx.routes : {} })).files
+    return (await api.exportFile({ format: s.format, path, sheets: chosen.map((x) => x.id), sizes, routes: s.format === 'bpmn' ? ctx.routes : {}, locale })).files
   }
   if (isOutlineFormat(s.format)) {
     // The HTML page shows each sheet's map above its outline; a presentation

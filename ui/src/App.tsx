@@ -3359,6 +3359,8 @@ export default function App() {
               setView('map')
               goTo(sheetOf, node)
             }}
+            sheet={sheet.id}
+            onRefused={warn}
           />
         ) : (
         <>

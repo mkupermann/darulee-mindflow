@@ -364,7 +364,7 @@ export function estimateSize(text: string, style: Full, measure: MeasureFn) {
     people: [], owners: [],
     links: [],
     attachments: [],
-    spans: [], note: '', table: null, tags: [],
+    spans: [], note: '', table: null, tags: [], properties: [],
     template: null,
     style: {},
   }

@@ -155,6 +155,7 @@ export function outlineToClip(items: OutlineItem[], newId: () => string): Clip |
     note: '',
     table: null,
     tags: [],
+    properties: [],
     template: null,
     style: {},
   })

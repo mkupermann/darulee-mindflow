@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<model xmlns="http://www.opengroup.org/xsd/archimate/3.0/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengroup.org/xsd/archimate/3.0/ http://www.opengroup.org/xsd/archimate/3.1/archimate3_Diagram.xsd" identifier="id-properties-sample">
+  <name xml:lang="de">Rechnungseingang</name>
+  <elements>
+    <element identifier="id-check" xsi:type="BusinessProcess">
+      <name xml:lang="de">Rechnung prüfen</name>
+      <properties>
+        <property propertyDefinitionRef="pd-state">
+          <value xml:lang="de">produktiv</value>
+        </property>
+      </properties>
+    </element>
+    <element identifier="id-ocr" xsi:type="ApplicationService">
+      <name xml:lang="de">Belegerkennung</name>
+      <properties>
+        <property propertyDefinitionRef="pd-state">
+          <value xml:lang="de">geplant</value>
+        </property>
+      </properties>
+    </element>
+  </elements>
+  <relationships>
+    <relationship identifier="id-serves" source="id-ocr" target="id-check" xsi:type="Serving">
+      <name xml:lang="de">liefert Daten</name>
+    </relationship>
+  </relationships>
+  <propertyDefinitions>
+    <propertyDefinition identifier="pd-state" type="string">
+      <name xml:lang="de">Reifegrad</name>
+    </propertyDefinition>
+  </propertyDefinitions>
+  <views>
+    <diagrams>
+      <view identifier="id-overview" xsi:type="Diagram">
+        <name xml:lang="de">Überblick</name>
+        <node identifier="n-title" xsi:type="Label" x="30" y="20" w="240" h="30">
+          <label xml:lang="de">Überblick Rechnungseingang</label>
+        </node>
+        <node identifier="n-box" xsi:type="Container" x="20" y="70" w="400" h="240">
+          <label xml:lang="de">Buchhaltung</label>
+          <node identifier="n-check" elementRef="id-check" xsi:type="Element" x="50" y="110" w="160" h="60"/>
+          <node identifier="n-ocr" elementRef="id-ocr" xsi:type="Element" x="50" y="220" w="160" h="60"/>
+        </node>
+        <node identifier="n-legend" xsi:type="Container" x="460" y="70" w="180" h="90">
+          <label xml:lang="de">Legende</label>
+        </node>
+        <connection identifier="c-serves" relationshipRef="id-serves" xsi:type="Relationship" source="n-ocr" target="n-check"/>
+      </view>
+    </diagrams>
+  </views>
+</model>

@@ -230,6 +230,14 @@ def main() -> int:
         calendar_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[properties] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[properties] {e}"))
+        properties_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1713,6 +1721,80 @@ def files_scenario(page, errors):
     page.evaluate("localStorage.removeItem('project.path')")
 
 
+def properties_scenario(page, errors):
+    """An ArchiMate exchange file with properties, a label and containers: shown, editable, written back."""
+    import tempfile
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[properties] {what}")
+
+    rpc = lambda method, params: page.evaluate(
+        "([m, p]) => fetch('http://127.0.0.1:5174/rpc', {method:'POST', body: JSON.stringify({method:m, params:p})}).then(r => r.json())", [method, params]
+    )
+    sheet = lambda: core_state(page)["document"]["sheets"][0]
+    node = lambda text: next(n for n in sheet()["nodes"].values() if n["text"] == text)
+    props = lambda text: [(p["name"], p["value"]) for p in node(text)["properties"]]
+
+    sample = Path(__file__).resolve().parent.parent / "crates" / "notation" / "tests" / "data" / "archimate_properties.xml"
+    out = Path(tempfile.mkdtemp(prefix="mindmap-properties-"))
+    # In the browser the open dialog is a prompt for the path.
+    page.on("dialog", lambda d: d.accept(str(sample)) if d.type == "prompt" else d.accept())
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Öffnen oder importieren … (⌘O)").click()
+    page.wait_for_function("document.querySelectorAll('[data-node]').length === 4")
+    check(props("Rechnung prüfen") == [("Reifegrad", "produktiv")] and props("Belegerkennung") == [("Reifegrad", "geplant")], "opening an exchange file keeps the properties of its elements")
+    frames = [f["title"] for f in sheet()["frames"].values()]
+    check(frames == ["Buchhaltung"] and node("Überblick Rechnungseingang")["kind"] is None and node("Legende")["kind"] is None, f"label and containers come along as text and frame: {frames}")
+    drawn = page.locator(".stage").inner_text()
+    check("Buchhaltung" in drawn and "Überblick" in drawn and "Legende" in drawn, "frame title, label and empty container are drawn")
+
+    # The element shows its properties, and they can be changed.
+    page.locator(f'[data-node="{node("Rechnung prüfen")["id"]}"]').click()
+    page.get_by_role("tab", name="Element", exact=True).click()
+    section = page.locator('section[data-section="properties"]')
+    section.wait_for()
+    name = section.get_by_label("Name 1", exact=True)
+    value = section.get_by_label("Wert Reifegrad", exact=True)
+    check(name.input_value() == "Reifegrad" and value.input_value() == "produktiv", "the selected element shows its property with name and value")
+    value.fill("abgelöst")
+    value.press("Enter")
+    page.wait_for_timeout(300)
+    check(props("Rechnung prüfen") == [("Reifegrad", "abgelöst")], "a changed value is stored")
+    section.get_by_label("Name der neuen Eigenschaft").fill("Kosten")
+    section.get_by_label("Wert der neuen Eigenschaft").fill("hoch")
+    section.get_by_label("Wert der neuen Eigenschaft").press("Enter")
+    page.wait_for_timeout(300)
+    check(props("Rechnung prüfen") == [("Reifegrad", "abgelöst"), ("Kosten", "hoch")], "a new property is added")
+    page.get_by_role("button", name="Rückgängig (⌘Z)").click()
+    page.wait_for_timeout(300)
+    check(props("Rechnung prüfen") == [("Reifegrad", "abgelöst")] and section.get_by_label("Name 2", exact=True).count() == 0, "undo takes the new property back")
+    section.get_by_label("Name der neuen Eigenschaft").fill("Kosten")
+    section.get_by_label("Wert der neuen Eigenschaft").fill("hoch")
+    section.get_by_role("button", name="Eigenschaft hinzufügen").click()
+    page.wait_for_timeout(300)
+    section.get_by_role("button", name="Entfernen Reifegrad").click()
+    page.wait_for_timeout(300)
+    check(props("Rechnung prüfen") == [("Kosten", "hoch")], "a property can be removed")
+    page.screenshot(path=str(OUT / "properties-01.png"))
+
+    # A topic of a mind map has no such section.
+    page.locator(f'[data-node="{node("Legende")["id"]}"]').click()
+    page.wait_for_timeout(200)
+    check(page.locator('section[data-section="properties"]').count() == 0, "a box without a notation type shows no properties")
+
+    # Written back in the language asked for.
+    target = out / "zurück.xml"
+    rpc("export", {"format": "archimate", "path": str(target), "sheets": [sheet()["id"]], "sizes": {}, "routes": {}, "locale": "de"})
+    xml = target.read_text(encoding="utf-8") if target.exists() else ""
+    wanted = ["<propertyDefinitions>", '<name xml:lang="de">Kosten</name>', '<name xml:lang="de">Reifegrad</name>', '<value xml:lang="de">hoch</value>', '<value xml:lang="de">geplant</value>',
+              'xsi:type="Container"', '<label xml:lang="de">Buchhaltung</label>', 'xsi:type="Label"', '<label xml:lang="de">Legende</label>']
+    missing = [w for w in wanted if w not in xml]
+    check(xml and not missing and 'xml:lang="en"' not in xml, f"the export writes definitions, properties, container and labels in German (missing: {missing})")
+
+
 def calendar_scenario(page, errors):
     """The task calendar: tasks on the day they are due, as day, week and month; filters; dragging changes the due date."""
     from datetime import date, timedelta
@@ -1830,6 +1912,35 @@ def calendar_scenario(page, errors):
     chip("Budget freigeben").drag_to(page.locator(".cal-unscheduled"))
     page.wait_for_function("document.querySelectorAll('.cal-unscheduled .cal-task').length === 3")
     check(task("Budget freigeben")["due"] is None, "dropped on “Ohne Termin” a task loses its due date")
+
+    # A double click on a day makes a new task there; on the board it lands in the column for open tasks.
+    box = cell(day(5)).bounding_box()
+    page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.6)
+    field = page.get_by_label("Neue Aufgabe", exact=True)
+    field.wait_for()
+    field.fill("Rechnung stellen")
+    field.press("Enter")
+    page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(5)}\"] .cal-task')")
+    made = next(n for n in core_state(page)["document"]["sheets"][0]["nodes"].values() if n["text"] == "Rechnung stellen")
+    parent = core_state(page)["document"]["sheets"][0]["nodes"][made["parent"]]
+    check(made["task"]["due"] == day(5) and made["task"]["status"] == "open" and parent["text"] == "Backlog", f"a double click on a day makes a task due that day, in the column for open tasks ({parent['text']})")
+    check(in_cell(day(5)) == ["Rechnung stellen"] and page.locator(".cal-task.selected .cal-text").inner_text() == "Rechnung stellen", "the new task shows on its day and is selected")
+    page.mouse.dblclick(box["x"] + box["width"] / 2, box["y"] + box["height"] * 0.6)
+    field.wait_for()
+    field.fill("doch nicht")
+    field.press("Escape")
+    page.wait_for_timeout(300)
+    check(in_cell(day(5)) == ["Rechnung stellen"] and page.get_by_label("Neue Aufgabe", exact=True).count() == 0, "Escape makes no task")
+    page.get_by_role("button", name="Rückgängig (⌘Z)").click()
+    page.wait_for_function(f"!document.querySelector('.cal-day[data-day=\"{day(5)}\"] .cal-task')")
+    check(not any(n["text"] == "Rechnung stellen" for n in core_state(page)["document"]["sheets"][0]["nodes"].values()), "one undo takes the new task away")
+    cell(day(6)).hover()
+    cell(day(6)).get_by_role("button", name=re.compile("^Neue Aufgabe")).click()
+    field.wait_for()
+    field.fill("Ablage")
+    field.press("Enter")
+    page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(6)}\"] .cal-task')")
+    check(in_cell(day(6)) == ["Ablage"], "the plus on a day does the same without a double click")
 
     # A double click leads to the topic on its map.
     chip("Anforderungen sammeln").dblclick()

@@ -60,7 +60,7 @@ Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README]
 
 <img src="docs/readme/img/kanban.png" alt="Die Vorlage Kanban-Board mit vier Spalten; in der Filterleiste ist Anna gewählt, ihre zwei Karten sind hervorgehoben, der Rest ist abgeblendet" width="100%">
 
-**Aufgaben-Kalender.** *Kalender* in der Werkzeugleiste (oder ⌘K) zeigt die Aufgaben des ganzen Dokuments an dem Tag, an dem sie fällig sind, als Tag, Woche oder Monat. Chips filtern nach Verantwortlichen, Status, Priorität und Schlagwort. Eine Aufgabe auf einen anderen Tag ziehen ändert ihre Fälligkeit; Aufgaben ohne Termin stehen in einer Spalte daneben. Ein Klick öffnet die Details der Aufgabe, ein Doppelklick zeigt das Thema auf der Map.
+**Aufgaben-Kalender.** *Kalender* in der Werkzeugleiste (oder ⌘K) zeigt die Aufgaben des ganzen Dokuments an dem Tag, an dem sie fällig sind, als Tag, Woche oder Monat. Chips filtern nach Verantwortlichen, Status, Priorität und Schlagwort. Eine Aufgabe auf einen anderen Tag ziehen ändert ihre Fälligkeit; Aufgaben ohne Termin stehen in einer Spalte daneben. Ein Doppelklick auf einen Tag oder das Plus dort legt eine neue Aufgabe mit dieser Fälligkeit an. Ein Klick öffnet die Details der Aufgabe, ein Doppelklick zeigt das Thema auf der Map.
 
 **Skizze → Struktur.** Kästen, Kreise und Rauten zeichnen, Linien dazwischen, *Struktur* drücken: daraus werden Themen und Verbindungen, auf BPMN-Blättern Ereignisse, Aufgaben und Gateways. Erkennung über die Umrissform, ohne KI.
 
@@ -74,7 +74,7 @@ Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README]
 
 <a href="docs/readme/video/timemachine.mp4"><img src="docs/readme/video/timemachine.gif" alt="Zeitmaschine: zurück, vergleichen, abspielen" width="100%"></a>
 
-**BPMN und ArchiMate.** Echte Modellierung mit Typen, Regelhinweisen (sie erklären, sie sperren nicht) und Austausch über BPMN-XML und das ArchiMate Exchange Format.
+**BPMN und ArchiMate.** Echte Modellierung mit Typen, Regelhinweisen (sie erklären, sie sperren nicht) und Austausch über BPMN-XML und das ArchiMate Exchange Format. Elemente tragen benannte Eigenschaften (Reiter *Element* → *Eigenschaften*); der ArchiMate-Austausch liest und schreibt sie, übernimmt freie Textfelder und Container als Text und Rahmen und schreibt die Namen in der Sprache der Oberfläche.
 
 <a href="docs/readme/video/diagram.mp4"><img src="docs/readme/video/diagram.gif" alt="Ein Bestellprozess in BPMN entsteht aus der Palette" width="100%"></a>
 

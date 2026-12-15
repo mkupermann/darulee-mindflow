@@ -1799,3 +1799,54 @@ fn column_status_marks_a_topic_as_board_column() {
     let old: Document = serde_json::from_value(json).unwrap();
     assert_eq!(old, fixture());
 }
+
+#[test]
+fn properties_are_set_on_a_topic_and_older_files_open_without_them() {
+    let props = vec![
+        Property {
+            name: "Umfang".into(),
+            value: "gebaut".into(),
+        },
+        Property {
+            name: "Kosten".into(),
+            value: String::new(),
+        },
+    ];
+    let d = roundtrip(Command::SetProperties {
+        sheet: sid(S),
+        node: nid(2),
+        properties: props.clone(),
+    });
+    assert_eq!(sheet(&d).nodes[&nid(2)].properties, props);
+    // A property needs a name.
+    assert!(matches!(
+        rejected(Command::SetProperties {
+            sheet: sid(S),
+            node: nid(2),
+            properties: vec![Property {
+                name: "  ".into(),
+                value: "x".into(),
+            }],
+        }),
+        CommandError::InvalidValue(_)
+    ));
+    assert!(matches!(
+        rejected(Command::SetProperties {
+            sheet: sid(S),
+            node: nid(99),
+            properties: Vec::new(),
+        }),
+        CommandError::NodeNotFound(_)
+    ));
+    // Files written before the field existed still open.
+    let mut json = serde_json::to_value(fixture()).unwrap();
+    for node in json["sheets"][0]["nodes"]
+        .as_object_mut()
+        .unwrap()
+        .values_mut()
+    {
+        node.as_object_mut().unwrap().remove("properties");
+    }
+    let old: Document = serde_json::from_value(json).unwrap();
+    assert_eq!(old, fixture());
+}

@@ -284,6 +284,12 @@ pub enum Command {
         node: NodeId,
         status: Option<crate::model::TaskStatus>,
     },
+    /// Replaces the named values of a topic; every name must be non-empty.
+    SetProperties {
+        sheet: SheetId,
+        node: NodeId,
+        properties: Vec<crate::model::Property>,
+    },
     /// Marks a topic (with its subtree) as learning material, or not.
     SetStudy {
         sheet: SheetId,
@@ -581,6 +587,7 @@ impl Command {
             | SetNoteRef { sheet, .. }
             | SetStudy { sheet, .. }
             | SetColumnStatus { sheet, .. }
+            | SetProperties { sheet, .. }
             | SetCards { sheet, .. }
             | SetReview { sheet, .. }
             | SetEdgeKind { sheet, .. }
@@ -1191,6 +1198,19 @@ fn apply_to_sheet(sheet: &mut Sheet, refs: &Refs, cmd: Command) -> CommandResult
                 sheet: sheet_id,
                 node,
                 status: std::mem::replace(&mut n.column_status, status),
+            })
+        }
+        SetProperties {
+            node, properties, ..
+        } => {
+            if properties.iter().any(|p| p.name.trim().is_empty()) {
+                return Err(CommandError::InvalidValue("a property needs a name"));
+            }
+            let n = node_mut(sheet, node)?;
+            Ok(SetProperties {
+                sheet: sheet_id,
+                node,
+                properties: std::mem::replace(&mut n.properties, properties),
             })
         }
         SetStudy { node, study, .. } => {

@@ -2,6 +2,7 @@
 // and what moving a task to another day does. Days are `YYYY-MM-DD` strings
 // and all arithmetic is in UTC, so no time zone can shift a date.
 
+import type { Command } from '../generated/Command'
 import type { Document } from '../generated/Document'
 import type { Person } from '../generated/Person'
 import type { Task } from '../generated/Task'
@@ -131,4 +132,34 @@ export function movedTask(task: Task, day: string | null): Task {
   if (start && task.due) start = addDays(start, daysBetween(task.due, day))
   else if (start && start > day) start = day
   return { ...task, start, due: day }
+}
+
+/**
+ * A new task due on `day`: a topic on the shown sheet, or on the first mind
+ * map when a diagram is shown. On a task board it goes into the column for
+ * open tasks, otherwise below the sheet's first central topic. Null without a
+ * text or without a mind map to put it on.
+ */
+export function newTask(doc: Document, shown: string, day: string, text: string, id: string): { sheet: string; node: string; command: Command } | null {
+  const title = text.trim()
+  if (!title) return null
+  const usable = (s: Document['sheets'][number]) => s.kind === 'mindmap' && s.roots.length > 0
+  const sheet = doc.sheets.find((s) => s.id === shown && usable(s)) ?? doc.sheets.find(usable)
+  if (!sheet) return null
+  const column = Object.values(sheet.nodes).find((n) => n.column_status === 'open')
+  const parent = column ?? sheet.nodes[sheet.roots[0]]
+  if (!parent) return null
+  const task: Task = { status: 'open', priority: null, progress: null, start: null, due: day, completed: null, assignees: [] }
+  return {
+    sheet: sheet.id,
+    node: id,
+    command: {
+      type: 'batch',
+      commands: [
+        // The position counts on free sheets only; automatic layouts place the topic.
+        { type: 'add_node', sheet: sheet.id, node: id, parent: parent.id, index: parent.children.length, text: title, position: { x: parent.position.x + 180, y: parent.position.y + parent.children.length * 60 } },
+        { type: 'set_task', sheet: sheet.id, node: id, task },
+      ],
+    },
+  }
 }

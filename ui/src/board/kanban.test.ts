@@ -12,7 +12,7 @@ const task = (status: TaskStatus, extra: Partial<Task> = {}): Task => ({ status,
 
 const node = (id: string, parent: string | null, children: string[], extra: Partial<Node> = {}): Node => ({
   id, parent, children, text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, column_status: null, people: [], owners: [],
-  links: [], attachments: [], spans: [], note: '', table: null, tags: [], template: null, style: {}, ...extra,
+  links: [], attachments: [], spans: [], note: '', table: null, tags: [], properties: [], template: null, style: {}, ...extra,
 })
 
 // board -> [todo -> [a -> [a1], b], doing -> [c], done -> [], misc -> [m]]; loose is a second root

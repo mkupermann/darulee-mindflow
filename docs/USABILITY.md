@@ -190,6 +190,8 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | Notizen im Baum hatten im Rechtsklick nur „Verschieben nach“ | 7 Flexibilität, 4 Konsistenz | 2 | behoben: Öffnen, Umbenennen, Duplizieren, Kopieren, Löschen |
 | Aufgaben-Kalender: Der schwebende Knopf „Elemente“ der Map lag über der Überschrift | 8 Ästhetik, 4 Konsistenz | 2 | behoben: auf dem Kalender ausgeblendet, eigene Prüfung |
 | Aufgaben-Kalender: Verschieben nur mit Maus (Ziehen oder Rechtsklick) | 7 Flexibilität, Zugänglichkeit | 2 | behoben: ⌥←/⌥→ verschieben um einen Tag, ⇧F10 öffnet das Menü; steht im Hinweis der Spalte „Ohne Termin“ |
+| ArchiMate: Eigenschaften eines Elements waren nicht zu sehen und gingen beim Austausch verloren (Vorgang 1) | 1 Sichtbarkeit des Systemstatus, 5 Fehlervermeidung | 3 | behoben: Abschnitt „Eigenschaften“ im Reiter „Element“, Import und Export |
+| Aufgaben-Kalender: Neue Aufgabe ließ sich nur auf der Map anlegen | 7 Flexibilität | 2 | behoben: Doppelklick auf den Tag oder Plus am Tag |
 | Aufgaben-Kalender: Die Hinweiszeile unten zeigt die Tasten der Map | 1 Sichtbarkeit des Systemstatus | 1 | offen |
 | Aufgaben-Kalender: Filter und gezeigter Zeitraum gehen beim Verlassen der Ansicht verloren | 7 Flexibilität | 1 | offen |
 

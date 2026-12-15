@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest'
 import type { Document } from '../generated/Document'
 import type { Node } from '../generated/Node'
 import type { Task } from '../generated/Task'
-import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, optionsOf, shift, weekStart, type CalFilter } from './calendar'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, optionsOf, shift, weekStart, type CalFilter } from './calendar'
 
 const task = (extra: Partial<Task> = {}): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], ...extra })
 const node = (id: string, extra: Partial<Node> = {}): Node => ({
   id, parent: null, children: [], text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, column_status: null, people: [], owners: [],
-  links: [], attachments: [], spans: [], note: '', table: null, tags: [], template: null, style: {}, ...extra,
+  links: [], attachments: [], spans: [], note: '', table: null, tags: [], properties: [], template: null, style: {}, ...extra,
 })
 const sheet = (id: string, nodes: Node[]) => ({ id, name: id.toUpperCase(), kind: 'mindmap', style: {}, layout: 'tree_right', edges: {}, frames: {}, strokes: [], layers: [], roots: nodes.map((n) => n.id), nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) })
 const doc = {
@@ -116,5 +116,40 @@ describe('tasks on the calendar', () => {
     const t = task({ due: '2026-12-16', priority: 3, assignees: ['p1'], status: 'blocked' })
     expect(movedTask(t, '2026-12-17')).toEqual({ ...t, due: '2026-12-17' })
     expect(movedTask(t, '2026-12-16')).toBe(t)
+  })
+})
+
+describe('a new task from the calendar', () => {
+  const column = (id: string, status: 'open' | 'done', children: string[]) => node(id, { parent: 'board', children, column_status: status })
+  const board = {
+    ...doc,
+    sheets: [
+      { ...sheet('d', [node('pool')]), kind: 'bpmn' },
+      { ...sheet('k', [node('board', { children: ['todo', 'fertig'] }), column('todo', 'open', ['alt']), column('fertig', 'done', []), node('alt', { parent: 'todo' })]), roots: ['board'] },
+    ],
+  } as unknown as Document
+
+  it('is a topic due that day, below the central topic of the sheet', () => {
+    const made = newTask(doc, 'b', '2026-12-18', '  Rechnung stellen ', 'neu')!
+    expect(made.sheet).toBe('b')
+    expect(made.command).toEqual({
+      type: 'batch',
+      commands: [
+        { type: 'add_node', sheet: 'b', node: 'neu', parent: 'fertig', index: 0, text: 'Rechnung stellen', position: { x: 180, y: 0 } },
+        { type: 'set_task', sheet: 'b', node: 'neu', task: task({ due: '2026-12-18' }) },
+      ],
+    })
+  })
+
+  it('goes into the column for open tasks on a board, after the cards there', () => {
+    const made = newTask(board, 'k', '2026-12-18', 'Neu', 'neu')!
+    expect(made.command).toMatchObject({ commands: [{ parent: 'todo', index: 1 }, { task: { status: 'open', due: '2026-12-18' } }] })
+  })
+
+  it('goes to the first mind map when a diagram is shown, and needs a text', () => {
+    expect(newTask(board, 'd', '2026-12-18', 'Neu', 'neu')!.sheet).toBe('k')
+    expect(newTask(doc, 'b', '2026-12-18', '   ', 'neu')).toBeNull()
+    const diagrams = { ...board, sheets: [board.sheets[0]] } as unknown as Document
+    expect(newTask(diagrams, 'd', '2026-12-18', 'Neu', 'neu')).toBeNull()
   })
 })

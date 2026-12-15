@@ -192,7 +192,7 @@ The filter bar above a board shows the people and tags found on it as chips. Cli
 
 <img src="docs/readme/img/kanban.png" alt="The Kanban board template with the columns Backlog, In progress, Blocked and Done; the filter bar above it has the chip Anna switched on, her two cards stand out and the rest is dimmed" width="100%">
 
-**Task calendar.** *Calendar* in the toolbar (or ⌘K) shows the tasks of the whole document on the days they are due, as a day, a week or a month. Chips filter by responsible person, status, priority and tag: several of one kind mean any of them, different kinds narrow further. Drag a task onto another day and its due date changes (a start date moves along); tasks without a due date wait in a column beside the calendar, and dropping a task there takes its date away. The same moves are in the right-click menu of a task. A click opens the task's details beside the calendar, a double click shows its topic on the map. Every move is one undo step.
+**Task calendar.** *Calendar* in the toolbar (or ⌘K) shows the tasks of the whole document on the days they are due, as a day, a week or a month. Chips filter by responsible person, status, priority and tag: several of one kind mean any of them, different kinds narrow further. Drag a task onto another day and its due date changes (a start date moves along); tasks without a due date wait in a column beside the calendar, and dropping a task there takes its date away. A double click on a day, or the plus that appears there, makes a new task due that day. The same moves are in the right-click menu of a task. A click opens the task's details beside the calendar, a double click shows its topic on the map. Every move is one undo step.
 
 ### Time machine
 
@@ -218,6 +218,8 @@ Real modelling, not just shapes. Every element has a type from **BPMN 2.0** (eve
 </table>
 
 BPMN and ArchiMate elements can also sit inside an ordinary mind map, next to your notes.
+
+**Properties.** A diagram element can carry named values (tab *Element* → *Properties*). The ArchiMate exchange reads and writes them with their definitions, takes free labels along as text boxes and containers as frames, and writes names in the language of the interface. Tables and tags have no counterpart in that format and stay out of the file.
 
 ### Process template SIPOC-R / ETVX
 
@@ -419,7 +421,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (301 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (316 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

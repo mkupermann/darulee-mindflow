@@ -71,7 +71,7 @@ export function previewAddNode(doc: DocState, cmd: AddNodeCommand): DocState {
       owners: [],
       links: [],
       attachments: [],
-      spans: [], note: '', table: null, tags: [],
+      spans: [], note: '', table: null, tags: [], properties: [],
       template: null,
       style: {},
     }

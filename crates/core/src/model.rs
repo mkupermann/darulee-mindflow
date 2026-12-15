@@ -500,6 +500,10 @@ pub struct Node {
     /// Keywords, trimmed, without duplicates.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Named values of the element, as modelling tools exchange them
+    /// (ArchiMate "properties"). Order is kept; names are not empty.
+    #[serde(default)]
+    pub properties: Vec<Property>,
     #[serde(default)]
     pub template: Option<String>,
     /// Per-node overrides, the most specific style layer.
@@ -620,6 +624,7 @@ impl Node {
             note: String::new(),
             table: None,
             tags: Vec::new(),
+            properties: Vec::new(),
             template: None,
             style: Style::default(),
             ink: Vec::new(),
@@ -677,6 +682,14 @@ impl Table {
     pub fn columns(&self) -> usize {
         self.rows.first().map_or(0, Vec::len)
     }
+}
+
+/// A named value on a topic.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize, TS)]
+#[ts(export)]
+pub struct Property {
+    pub name: String,
+    pub value: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize, TS)]

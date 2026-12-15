@@ -2082,7 +2082,7 @@ fn export(session: &Session, p: ExportParams) -> Result<Vec<PathBuf>, ApiError> 
             } else {
                 let pairs: Vec<(&mindmap_core::Sheet, &mindmap_notation::Sizes)> =
                     chosen.iter().map(|s| (*s, &sizes)).collect();
-                mindmap_notation::archimate_xml::export(&doc.title, &pairs)
+                mindmap_notation::archimate_xml::export(&doc.title, &pairs, &p.locale)
             };
             write(&p.path, out.as_bytes())?;
         }

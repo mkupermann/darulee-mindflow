@@ -5407,3 +5407,64 @@ button.layer-name {
   margin: 4px 0 2px;
   line-height: 1.35;
 }
+
+/* Named values of an element */
+.properties {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.property {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) 24px;
+  gap: 4px;
+  align-items: center;
+}
+
+.property input {
+  min-width: 0;
+}
+
+/* New task on a calendar day */
+.cal-day {
+  position: relative;
+}
+
+.cal-new {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--selection);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--fg);
+  font: inherit;
+}
+
+.cal-add {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--panel);
+  color: var(--muted);
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0;
+}
+
+.cal-day:hover .cal-add,
+.cal-add:focus-visible {
+  opacity: 1;
+}
+
+.cal-add:hover {
+  color: var(--fg);
+  background: var(--hover);
+}

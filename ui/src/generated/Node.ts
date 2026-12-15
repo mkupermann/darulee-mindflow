@@ -6,6 +6,7 @@ import type { NodeId } from "./NodeId";
 import type { Page } from "./Page";
 import type { PersonId } from "./PersonId";
 import type { Point } from "./Point";
+import type { Property } from "./Property";
 import type { Review } from "./Review";
 import type { Stroke } from "./Stroke";
 import type { Style } from "./Style";
@@ -87,7 +88,12 @@ table: Table | null,
 /**
  * Keywords, trimmed, without duplicates.
  */
-tags: Array<string>, template: string | null, 
+tags: Array<string>, 
+/**
+ * Named values of the element, as modelling tools exchange them
+ * (ArchiMate "properties"). Order is kept; names are not empty.
+ */
+properties: Array<Property>, template: string | null, 
 /**
  * Per-node overrides, the most specific style layer.
  */

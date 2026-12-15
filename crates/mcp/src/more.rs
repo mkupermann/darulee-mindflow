@@ -1010,7 +1010,7 @@ fn export_text(session: &mut Session, args: &Value) -> Result<String, String> {
                 diagrams.iter().map(|s| (*s, sizes(s))).collect();
             let refs: Vec<(&Sheet, &mindmap_notation::Sizes)> =
                 sized.iter().map(|(s, z)| (*s, z)).collect();
-            mindmap_notation::archimate_xml::export(&doc.title, &refs)
+            mindmap_notation::archimate_xml::export(&doc.title, &refs, "en")
         }
         _ => return Err("format must be one of opml, text, freemind, html, bpmn, archimate (Markdown: export_markdown)".into()),
     };

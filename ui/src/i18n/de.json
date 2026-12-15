@@ -1236,5 +1236,14 @@
   "calendar.menu.tomorrow": "Fällig: morgen",
   "calendar.menu.plusDay": "Einen Tag später",
   "calendar.menu.plusWeek": "Eine Woche später",
-  "calendar.menu.noDate": "Ohne Termin"
+  "calendar.menu.noDate": "Ohne Termin",
+  "details.properties": "Eigenschaften",
+  "details.property.name": "Name",
+  "details.property.value": "Wert",
+  "details.property.newName": "Name der neuen Eigenschaft",
+  "details.property.newValue": "Wert der neuen Eigenschaft",
+  "details.property.add": "Eigenschaft hinzufügen",
+  "calendar.new": "Neue Aufgabe",
+  "calendar.new.hint": "Doppelklick: neue Aufgabe an diesem Tag",
+  "calendar.new.refused": "Für eine neue Aufgabe braucht das Dokument ein Mindmap-Blatt mit einem Thema."
 }

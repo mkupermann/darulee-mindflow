@@ -411,7 +411,7 @@ fn archimate_round_trip_and_rule() {
     b.edge("archimate.Realization", node, app, "");
     let _ = group;
     let sizes = Sizes::new();
-    let xml = archimate_xml::export("Modell", &[(&b.sheet, &sizes)]);
+    let xml = archimate_xml::export("Modell", &[(&b.sheet, &sizes)], "en");
     for must in [
         "<model xmlns=\"http://www.opengroup.org/xsd/archimate/3.0/\"",
         "xsi:type=\"BusinessActor\"",
@@ -459,4 +459,144 @@ fn archimate_round_trip_and_rule() {
     let (_, sheets) = archimate_xml::import(bare, "Blatt").unwrap();
     assert_eq!((sheets[0].nodes.len(), sheets[0].edges.len()), (2, 1));
     assert!(archimate_xml::import("<model/>", "x").is_err());
+}
+
+/// What issue 1 reports, with a file of our own: a property on both elements,
+/// a free label, a container around elements and an empty one.
+#[test]
+fn archimate_properties_labels_and_containers_survive_the_exchange() {
+    let sample = include_str!("data/archimate_properties.xml");
+    let (title, sheets) = archimate_xml::import(sample, "Blatt").unwrap();
+    assert_eq!(title, "Rechnungseingang");
+    let sheet = &sheets[0];
+    let by_text = |sheet: &Sheet, text: &str| {
+        sheet
+            .nodes
+            .values()
+            .find(|n| n.text == text)
+            .unwrap_or_else(|| panic!("no node {text}"))
+            .clone()
+    };
+    let props = |sheet: &Sheet, text: &str| -> Vec<(String, String)> {
+        by_text(sheet, text)
+            .properties
+            .iter()
+            .map(|p| (p.name.clone(), p.value.clone()))
+            .collect()
+    };
+    // Properties carry the name of their definition.
+    assert_eq!(
+        props(sheet, "Rechnung prüfen"),
+        [("Reifegrad".to_string(), "produktiv".to_string())]
+    );
+    assert_eq!(
+        props(sheet, "Belegerkennung"),
+        [("Reifegrad".to_string(), "geplant".to_string())]
+    );
+    // A label is a topic without a notation type, where the file has it.
+    let label = by_text(sheet, "Überblick Rechnungseingang");
+    assert_eq!(label.kind, None);
+    assert_eq!(
+        (label.position.x, label.position.y, label.size.unwrap().x),
+        (150.0, 35.0, 240.0)
+    );
+    // A container is a frame around the elements it holds.
+    assert_eq!(sheet.frames.len(), 1);
+    let frame = sheet.frames.values().next().unwrap();
+    assert_eq!(frame.title, "Buchhaltung");
+    let mut members: Vec<String> = frame
+        .members
+        .iter()
+        .map(|id| sheet.nodes[id].text.clone())
+        .collect();
+    members.sort();
+    assert_eq!(members, ["Belegerkennung", "Rechnung prüfen"]);
+    // An empty container has nothing to frame: a box of its size with its label.
+    let legend = by_text(sheet, "Legende");
+    assert_eq!(
+        (legend.kind, legend.size.map(|s| (s.x, s.y))),
+        (None, Some((180.0, 90.0)))
+    );
+    assert_eq!((sheet.nodes.len(), sheet.edges.len()), (4, 1));
+
+    // Written back: definitions after the relationships and before the views,
+    // properties on the elements, the frame as a container, the label as a
+    // label, and the language that was asked for.
+    let sizes = Sizes::new();
+    let xml = archimate_xml::export(&title, &[(sheet, &sizes)], "de");
+    for must in [
+        "<propertyDefinitions>",
+        "type=\"string\"",
+        "<name xml:lang=\"de\">Reifegrad</name>",
+        "<value xml:lang=\"de\">produktiv</value>",
+        "<value xml:lang=\"de\">geplant</value>",
+        "xsi:type=\"Container\"",
+        "<label xml:lang=\"de\">Buchhaltung</label>",
+        "xsi:type=\"Label\"",
+        "<label xml:lang=\"de\">Überblick Rechnungseingang</label>",
+        "<name xml:lang=\"de\">Rechnung prüfen</name>",
+    ] {
+        assert!(xml.contains(must), "missing {must}\n{xml}");
+    }
+    assert!(!xml.contains("xml:lang=\"en\""), "{xml}");
+    // One definition for the two uses of "Reifegrad".
+    assert_eq!(xml.matches("<propertyDefinition ").count(), 1);
+    assert_eq!(xml.matches("propertyDefinitionRef=").count(), 2);
+    let pos = |s: &str| xml.find(s).unwrap();
+    assert!(
+        pos("</relationships>") < pos("<propertyDefinitions>")
+            && pos("</propertyDefinitions>") < pos("<views>")
+    );
+    // In an element: name, documentation, properties.
+    let element = &xml[pos("<name xml:lang=\"de\">Rechnung prüfen</name>")..];
+    let element = &element[..element.find("</element>").unwrap()];
+    assert!(
+        element.contains("<properties>") && element.contains("produktiv"),
+        "{element}"
+    );
+    roxmltree::Document::parse(&xml).unwrap();
+
+    // And read again it is the same model.
+    let (_, again) = archimate_xml::import(&xml, "Blatt").unwrap();
+    let again = &again[0];
+    assert_eq!(
+        props(again, "Rechnung prüfen"),
+        props(sheet, "Rechnung prüfen")
+    );
+    assert_eq!(
+        props(again, "Belegerkennung"),
+        props(sheet, "Belegerkennung")
+    );
+    assert_eq!(by_text(again, "Überblick Rechnungseingang").kind, None);
+    assert_eq!(again.frames.len(), 1);
+    let frame = again.frames.values().next().unwrap();
+    assert_eq!(
+        (frame.title.as_str(), frame.members.len()),
+        ("Buchhaltung", 2)
+    );
+    assert_eq!((again.nodes.len(), again.edges.len()), (4, 1));
+    for text in [
+        "Rechnung prüfen",
+        "Belegerkennung",
+        "Überblick Rechnungseingang",
+        "Legende",
+    ] {
+        let (a, b) = (by_text(sheet, text), by_text(again, text));
+        assert_eq!((a.position, a.size), (b.position, b.size), "{text}");
+    }
+
+    // A value without a known definition keeps the reference as its name;
+    // a model without properties writes no definitions.
+    let loose = sample
+        .replace("<propertyDefinitions>", "<x>")
+        .replace("</propertyDefinitions>", "</x>")
+        .replace("<propertyDefinition ", "<y ")
+        .replace("</propertyDefinition>", "</y>");
+    let (_, s) = archimate_xml::import(&loose, "Blatt").unwrap();
+    assert_eq!(props(&s[0], "Belegerkennung")[0].0, "pd-state");
+    let mut plain = sheet.clone();
+    for n in plain.nodes.values_mut() {
+        n.properties.clear();
+    }
+    assert!(!archimate_xml::export("M", &[(&plain, &sizes)], "de").contains("propertyDefinition"));
 }

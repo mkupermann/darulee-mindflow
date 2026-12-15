@@ -11,7 +11,7 @@ import type { TaskStatus } from '../generated/TaskStatus'
 import { locale, t } from '../i18n'
 import { initials, personColor } from '../knowledge/context'
 import { isClosed } from '../knowledge/tasks'
-import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView } from './calendar'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, newTask, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView } from './calendar'
 
 interface Props {
   doc: Document
@@ -23,6 +23,10 @@ interface Props {
   onSelect: (sheet: string, node: string) => void
   /** Shows the task's topic on its map. */
   onOpen: (sheet: string, node: string) => void
+  /** The sheet shown behind the calendar: new tasks go there. */
+  sheet: string
+  /** Says why no task could be made. */
+  onRefused: (message: string) => void
 }
 
 const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
@@ -43,13 +47,25 @@ const remembered = (): CalView => {
   }
 }
 
-export function CalendarView({ doc, exec, today, selected, onSelect, onOpen }: Props) {
+export function CalendarView({ doc, exec, today, selected, onSelect, onOpen, sheet, onRefused }: Props) {
   const [view, setViewState] = useState<CalView>(remembered)
   const [anchor, setAnchor] = useState(today)
   const [filter, setFilter] = useState<CalFilter>(NO_FILTER)
   const [dragging, setDragging] = useState<string | null>(null)
   const [over, setOver] = useState<string | null>(null)
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+  /** The day a new task is being typed for. */
+  const [adding, setAdding] = useState<string | null>(null)
+
+  /** Makes a task due on the day and shows its details. */
+  const create = (day: string, text: string) => {
+    setAdding(null)
+    if (!text.trim()) return
+    const made = newTask(doc, sheet, day, text, crypto.randomUUID())
+    if (!made) return onRefused(t('calendar.new.refused'))
+    exec(made.command)
+    onSelect(made.sheet, made.node)
+  }
 
   const setView = (v: CalView) => {
     setViewState(v)
@@ -176,7 +192,17 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen }: P
     const limit = view === 'month' ? MONTH_ROWS : Infinity
     const outside = view === 'month' && day.slice(0, 7) !== anchor.slice(0, 7)
     return (
-      <div key={day} className={`cal-day ${day === today ? 'today' : ''} ${outside ? 'outside' : ''} ${over === day ? 'drop' : ''}`} data-day={day} role="gridcell" aria-label={fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })} {...dropProps(day)}>
+      <div
+        key={day}
+        className={`cal-day ${day === today ? 'today' : ''} ${outside ? 'outside' : ''} ${over === day ? 'drop' : ''}`}
+        data-day={day}
+        role="gridcell"
+        aria-label={fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })}
+        title={t('calendar.new.hint')}
+        // A double click on the free part of a day starts a new task there.
+        onDoubleClick={(e) => !(e.target as Element).closest('button, input') && setAdding(day)}
+        {...dropProps(day)}
+      >
         <button
           className="cal-date"
           title={t('calendar.view.day')}
@@ -203,8 +229,29 @@ export function CalendarView({ doc, exec, today, selected, onSelect, onOpen }: P
               </button>
             </li>
           )}
-          {view === 'day' && list.length === 0 && <li className="muted cal-none">{t('calendar.none')}</li>}
+          {view === 'day' && list.length === 0 && adding !== day && <li className="muted cal-none">{t('calendar.none')}</li>}
+          {adding === day && (
+            <li>
+              <input
+                className="cal-new"
+                autoFocus
+                aria-label={t('calendar.new')}
+                placeholder={t('calendar.new')}
+                onKeyDown={(e) => {
+                  // Leaving the field makes the task; Escape leaves it empty, which makes none.
+                  if (e.key === 'Escape') e.currentTarget.value = ''
+                  if (e.key === 'Enter' || e.key === 'Escape') e.currentTarget.blur()
+                }}
+                onBlur={(e) => create(day, e.target.value)}
+              />
+            </li>
+          )}
         </ul>
+        {adding !== day && (
+          <button className="cal-add" aria-label={`${t('calendar.new')}: ${fmt(day, { day: 'numeric', month: 'long' })}`} title={t('calendar.new')} onClick={() => setAdding(day)}>
+            +
+          </button>
+        )}
       </div>
     )
   }

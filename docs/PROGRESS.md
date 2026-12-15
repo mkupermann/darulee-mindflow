@@ -310,6 +310,22 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Nicht geprüft: das echte App-Fenster (Ziehen in WKWebView), Dokumente mit sehr vielen Aufgaben, englische Oberfläche nur über den Schlüsseltest.
 - Offen: kein Bild im README, Hilfe und Tutorials nennen den Kalender nicht; die Hinweiszeile unten zeigt weiter die Tasten der Map; Aufgaben werden nur am Fälligkeitstag gezeigt, nicht als Balken von Beginn bis Fälligkeit; der Filter wird nicht gemerkt.
 
+## ArchiMate-Austausch: Eigenschaften, Textfelder, Container, Sprache (2026-12-15, Vorgang 1 auf GitHub)
+
+- Themen haben `properties` (Name, Wert), Befehl `set_properties`, in der Leiste im Reiter „Element“ unter „Eigenschaften“ zu sehen und zu ändern (nur bei Elementen einer Notation oder wenn schon Eigenschaften da sind).
+- Import liest `propertyDefinitions` und `properties` je Element; ein Wert ohne bekannte Definition behält die Referenz als Namen. Export schreibt je Name eine Definition (`type="string"`) nach den Beziehungen und die Werte am Element.
+- Sichtknoten ohne `elementRef`: `Label` wird ein Kasten ohne Notationstyp, `Container` mit Inhalt ein Rahmen um seine Elemente, ein leerer `Container` ein gestrichelter Kasten. Zurück: Rahmen werden `Container`, typlose Themen auf ArchiMate-Blättern `Label`.
+- `xml:lang` folgt der Sprache der Oberfläche; über die Assistenten-Schnittstelle (MCP) bleibt es `en`, sie kennt keine Sprache.
+- Geprüft: 1 Kerntest, 1 Austauschtest mit eigener Beispieldatei (`crates/notation/tests/data/archimate_properties.xml`), 10 Browser-Prüfungen (`properties_scenario`).
+- Nicht geprüft: Öffnen der exportierten Datei in Archi; Prüfung gegen das XSD der Open Group (die Reihenfolge der Elemente folgt der Beispieldatei aus dem Vorgang und meiner Kenntnis des Schemas); die Datei aus dem Vorgang selbst (nicht ins Projekt übernommen).
+- Offen: Eigenschaften an Beziehungen und am Modell werden nicht gelesen; Tabellen und Schlagworte werden nicht exportiert (kein Gegenstück im Format); die Lage eines importierten Containers ergibt sich aus seinen Elementen, seine eigene Größe geht verloren; verschachtelte Container werden zu einzelnen Rahmen.
+
+## Aufgaben-Kalender: neue Aufgabe am Tag (2026-12-15, Wunsch des Auftraggebers)
+
+- Doppelklick auf die freie Fläche eines Tages oder das Plus dort öffnet ein Eingabefeld; Enter legt ein Thema mit Aufgabe und dieser Fälligkeit an (ein Rückgängig-Schritt), Escape nichts.
+- Ziel: das gezeigte Blatt, bei einem Diagramm das erste Mindmap-Blatt; auf einem Board die Spalte für „Offen“, sonst unter dem ersten Zentralthema. Ohne Mindmap-Blatt sagt eine Meldung, was fehlt.
+- Geprüft: 3 Unit-Tests, 5 Browser-Prüfungen. Nicht geprüft: echtes App-Fenster.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

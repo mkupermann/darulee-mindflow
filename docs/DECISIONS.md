@@ -676,3 +676,17 @@ Anlass: Vorgabe des Auftraggebers: eine Ansicht „Aufgaben Kalender“ mit Tage
 - **Filter mit eigenen Chips statt der Abfragesprache der Suche:** Die Suche kennt keine Priorität und trifft Schlagworte am Wortanfang. Die Regel ist dieselbe wie auf dem Board: innerhalb einer Art ODER, zwischen den Arten UND.
 - **Verantwortliche sind die der Aufgabe** (`task.assignees`), nicht die „verantwortliche Person“ des Themas.
 
+## 2026-12-15 – ArchiMate-Austausch: Eigenschaften, Textfelder, Container (Vorgang 1)
+
+Anlass: Vorgang 1 auf GitHub (gemeldet von außen), vom Auftraggeber zur Behebung freigegeben.
+- **Eigener Code, eigene Testdatei.** Aus dem Vorgang ist nur die Fehlerbeschreibung übernommen. Die Beispieldatei dort steht nicht im Projekt; die Testdatei ist neu geschrieben und deckt dieselben Fälle ab.
+- **Eigenschaften als Liste am Thema** (`properties: [{ name, value }]`), nicht als Verzeichnis im Dokument: Die Definition im Austauschformat trägt nur den Namen, und so bleibt das Dateiformat ohne neue Version (Feld darf fehlen). Beim Export entsteht je Name eine Definition vom Typ `string`.
+- **Label und leerer Container werden Themen ohne Notationstyp**, mit festem hellem Aussehen, damit sie in jedem Farbschema lesbar sind. **Container mit Inhalt werden Rahmen**, weil ein Rahmen in MindFlow seine Lage aus den Mitgliedern bezieht.
+- **Label nur auf ArchiMate-Blättern exportiert:** Auf einer Mindmap mit einzelnen ArchiMate-Elementen würden sonst alle Themen als Textfelder in der Datei landen.
+- **Tabellen und Schlagworte werden nicht exportiert:** Das Format hat dafür kein Element; sie als Eigenschaften zu verkleiden wäre eine erfundene Abbildung.
+- **Sprache:** `xml:lang` kommt aus der Sprache der Oberfläche, weil das Dokument keine eigene Sprache kennt.
+
+## 2026-12-15 – Kalender: neue Aufgabe per Doppelklick
+
+Vorgabe des Auftraggebers: Ein Doppelklick im Kalender legt eine Aufgabe an diesem Tag an. Wohin das Thema kommt, war nicht vorgegeben; meine Festlegung: gezeigtes Blatt, auf einem Board die Spalte für offene Aufgaben, sonst unter dem ersten Zentralthema. Dazu ein Plus je Tag, weil ein Doppelklick allein nicht zu finden ist.
+

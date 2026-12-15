@@ -27,6 +27,7 @@ const node = (id: string, parent: string | null, children: string[], text = id):
   note: 'n',
   table: null,
   tags: ['t'],
+  properties: [],
   template: null,
   style: {},
 })

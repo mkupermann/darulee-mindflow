@@ -1236,5 +1236,14 @@
   "calendar.menu.tomorrow": "Due: tomorrow",
   "calendar.menu.plusDay": "One day later",
   "calendar.menu.plusWeek": "One week later",
-  "calendar.menu.noDate": "No due date"
+  "calendar.menu.noDate": "No due date",
+  "details.properties": "Properties",
+  "details.property.name": "Name",
+  "details.property.value": "Value",
+  "details.property.newName": "Name of the new property",
+  "details.property.newValue": "Value of the new property",
+  "details.property.add": "Add property",
+  "calendar.new": "New task",
+  "calendar.new.hint": "Double-click: new task on this day",
+  "calendar.new.refused": "A new task needs a mind map sheet with a topic in the document."
 }
