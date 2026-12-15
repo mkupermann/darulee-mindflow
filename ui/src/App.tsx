@@ -108,6 +108,8 @@ import { copyBranches, outlineToClip, parseOutline, pasteBranches, type Clip } f
 import { LANGUAGE_KEY, locale, storedLanguage, translate, type MessageKey } from './i18n'
 import { shortcutLabel } from './shortcutLabel'
 import { AiPanel, type AiRequest, type AiTarget } from './ai/AiPanel'
+import { CalendarView } from './calendar/CalendarView'
+import { today as queryToday } from './knowledge/query'
 import { topicsToClip, type AiAction } from './ai/actions'
 import { fileContext, mapContext, noteContext, NO_CONTEXT, type Gathered } from './ai/context'
 import { AI_PRESETS, askItems } from './ai/menu'
@@ -277,7 +279,7 @@ export default function App() {
     })
   }
   const [routes, setRoutes] = useState<Record<string, Point[]>>({})
-  const [view, setView] = useState<'map' | 'outline'>('map')
+  const [view, setView] = useState<'map' | 'outline' | 'calendar'>('map')
   const [sideTab, setSideTab] = useState<SideTab>('format')
   // The AI chat: what the notes view shows, and a question handed over from a menu.
   const [notesShown, setNotesShown] = useState<NotesShown | null>(null)
@@ -2729,7 +2731,7 @@ export default function App() {
       // A slider has no undo of its own: ⌘Z there takes back the change in the document.
       const sliderUndo = target instanceof HTMLInputElement && target.type === 'range' && isMod(e) && ['z', 'y'].includes(e.key.toLowerCase())
       if (!sliderUndo && target.closest('input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog]')) return
-      if (view === 'outline') return
+      if (view !== 'map') return
       // The keys of the map (Tab, Enter, typing, arrows, Delete) act only while the map
       // has the focus. On a button, Tab moves on and Enter presses it; Escape returns to the map.
       const onMap = target === document.body || !!target.closest('.canvas')
@@ -3009,6 +3011,7 @@ export default function App() {
     { id: 'delete', label: plain('toolbar.delete'), shortcut: '⌫', disabled: !selection.nodes.length && !selection.edges.length && !selection.frames.length, run: removeSelected },
     { id: 'search', label: t('search.label'), shortcut: '⌘F', run: () => searchRef.current?.focus() },
     { id: 'outline', label: plain('toolbar.outline'), shortcut: '⇧⌘O', run: () => setView((v) => (v === 'map' ? 'outline' : 'map')) },
+    { id: 'calendar', label: t('toolbar.calendar'), keywords: 'kalender aufgaben fällig termin tag woche monat calendar tasks due', run: () => (notesOpen && setNotesOpen(false), setView((v) => (v === 'calendar' ? 'map' : 'calendar'))) },
     { id: 'sidebar', label: plain('toolbar.sidebar'), shortcut: '⌘\\', run: () => setPanelOpen((o) => !o) },
     ...SIDE_TABS.map((tab) => ({ id: `tab-${tab}`, label: `${t('palette.show')}: ${t(`side.${tab}`)}`, run: () => (setPanelOpen(true), setSideTab(tab)) })),
     { id: 'ai-ask', label: `${t('ai.ask')} …`, keywords: 'ki ai chat assistent claude codex ollama opencode fragen ask', run: () => askAi(null) },
@@ -3202,6 +3205,19 @@ export default function App() {
             <Icon name={view === 'outline' ? 'map' : 'outline'} />
             <span className="tool-label">{view === 'outline' ? t('toolbar.map.short') : short('toolbar.outline')}</span>
           </button>
+          <button
+            className={`tool ${view === 'calendar' ? 'on' : ''}`}
+            title={t('toolbar.calendar')}
+            aria-label={t('toolbar.calendar')}
+            aria-pressed={view === 'calendar'}
+            onClick={() => {
+              if (notesOpen) setNotesOpen(false)
+              setView((v) => (v === 'calendar' ? 'map' : 'calendar'))
+            }}
+          >
+            <Icon name="calendar" />
+            <span className="tool-label">{short('toolbar.calendar')}</span>
+          </button>
         </div>
         {button('target', 'toolbar.present', startPresenting, false, true)}
         {button('clock', 'toolbar.time', () => (time ? closeTime() : void openTime()), false, true)}
@@ -3326,6 +3342,24 @@ export default function App() {
       <main className="stage" ref={stageRef} style={notesOpen ? { display: 'none' } : undefined}>
         {view === 'outline' ? (
           <Outline ctx={knowledge} selected={focused} onSelect={(id) => setSelection({ nodes: [id], edges: [], frames: [] })} filter={canvasFilter} />
+        ) : view === 'calendar' ? (
+          <CalendarView
+            doc={doc.document}
+            exec={exec}
+            today={queryToday()}
+            selected={focused ? { sheet: sheet.id, node: focused } : null}
+            onSelect={(sheetOf, node) => {
+              // The details of the task open beside the calendar, which stays.
+              if (sheetOf !== sheet.id) setSheetId(sheetOf)
+              setSelection({ nodes: [node], edges: [], frames: [] })
+              setPanelOpen(true)
+              setSideTab('details')
+            }}
+            onOpen={(sheetOf, node) => {
+              setView('map')
+              goTo(sheetOf, node)
+            }}
+          />
         ) : (
         <>
         <Canvas
@@ -3648,7 +3682,7 @@ export default function App() {
             {...layerActions}
           />
         )}
-        {sheet && catalog && present === null && (
+        {sheet && catalog && present === null && view !== 'calendar' && (
           <NotationPanel
             // Re-created when opened from the toolbar, so it starts open.
             key={`${sheet.id}-${elementsOpen}`}

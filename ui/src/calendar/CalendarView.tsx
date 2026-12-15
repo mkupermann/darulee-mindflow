@@ -1,0 +1,291 @@
+// The task calendar: the tasks of the whole document on the days they are
+// due, as a day, a week or a month. Filters narrow them down by person,
+// status, priority and tag; dragging a task to another day changes its due
+// date (a command like any other, so undo takes it back).
+
+import { useMemo, useState } from 'react'
+import { ContextMenu, type MenuItem } from '../commands/CommandPalette'
+import type { Command } from '../generated/Command'
+import type { Document } from '../generated/Document'
+import type { TaskStatus } from '../generated/TaskStatus'
+import { locale, t } from '../i18n'
+import { initials, personColor } from '../knowledge/context'
+import { isClosed } from '../knowledge/tasks'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, NO_FILTER, optionsOf, shift, type CalFilter, type CalTask, type CalView } from './calendar'
+
+interface Props {
+  doc: Document
+  exec: (command: Command) => unknown
+  /** Today as `YYYY-MM-DD`. */
+  today: string
+  /** The task whose details the sidebar shows. */
+  selected: { sheet: string; node: string } | null
+  onSelect: (sheet: string, node: string) => void
+  /** Shows the task's topic on its map. */
+  onOpen: (sheet: string, node: string) => void
+}
+
+const STATUSES: TaskStatus[] = ['open', 'in_progress', 'blocked', 'done', 'cancelled']
+const VIEWS: CalView[] = ['day', 'week', 'month']
+/** How many tasks a day of the month view lists before "more". */
+const MONTH_ROWS = 4
+
+const lang = () => (locale === 'de' ? 'de-DE' : 'en-GB')
+const date = (day: string) => new Date(`${day}T00:00:00Z`)
+const fmt = (day: string, options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat(lang(), { ...options, timeZone: 'UTC' }).format(date(day))
+
+const remembered = (): CalView => {
+  try {
+    const v = localStorage.getItem('calendar.view') as CalView
+    return VIEWS.includes(v) ? v : 'week'
+  } catch {
+    return 'week'
+  }
+}
+
+export function CalendarView({ doc, exec, today, selected, onSelect, onOpen }: Props) {
+  const [view, setViewState] = useState<CalView>(remembered)
+  const [anchor, setAnchor] = useState(today)
+  const [filter, setFilter] = useState<CalFilter>(NO_FILTER)
+  const [dragging, setDragging] = useState<string | null>(null)
+  const [over, setOver] = useState<string | null>(null)
+  const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null)
+
+  const setView = (v: CalView) => {
+    setViewState(v)
+    try {
+      localStorage.setItem('calendar.view', v)
+    } catch {
+      // Without storage the choice lasts for this session.
+    }
+  }
+
+  const all = useMemo(() => collectTasks(doc), [doc])
+  const options = useMemo(() => optionsOf(all, doc), [all, doc])
+  const tasks = useMemo(() => filterTasks(all, filter), [all, filter])
+  const days = daysOf(view, anchor)
+  const unscheduled = dayOf(tasks, null)
+  const filtered = filter.people.length + filter.statuses.length + filter.priorities.length + filter.tags.length > 0
+  const key = (task: CalTask) => `${task.sheet}/${task.node}`
+
+  const title =
+    view === 'day'
+      ? fmt(anchor, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
+      : view === 'week'
+        ? `${t('calendar.week')} ${isoWeek(anchor)} · ${fmt(days[0], { day: 'numeric', month: 'short' })} – ${fmt(days[6], { day: 'numeric', month: 'short', year: 'numeric' })}`
+        : fmt(anchor, { month: 'long', year: 'numeric' })
+
+  const toggle = <K extends keyof CalFilter>(kind: K, value: CalFilter[K][number]) =>
+    setFilter((f) => {
+      const list = f[kind] as (typeof value)[]
+      return { ...f, [kind]: list.includes(value) ? list.filter((x) => x !== value) : [...list, value] }
+    })
+
+  /** Sets the day a task is due; null takes it off the calendar. */
+  const move = (task: CalTask, day: string | null) => {
+    const moved = movedTask(task.task, day)
+    if (moved !== task.task) exec({ type: 'set_task', sheet: task.sheet, node: task.node, task: moved })
+  }
+
+  const dropProps = (day: string | null) => {
+    const id = day ?? 'none'
+    return {
+      onDragOver: (e: React.DragEvent) => {
+        if (!dragging) return
+        e.preventDefault()
+        e.dataTransfer.dropEffect = 'move'
+        if (over !== id) setOver(id)
+      },
+      onDragLeave: (e: React.DragEvent) => {
+        if (!(e.currentTarget as Element).contains(e.relatedTarget as Element | null)) setOver((o) => (o === id ? null : o))
+      },
+      onDrop: (e: React.DragEvent) => {
+        e.preventDefault()
+        const task = all.find((x) => key(x) === dragging)
+        setDragging(null)
+        setOver(null)
+        if (task) move(task, day)
+      },
+    }
+  }
+
+  const menuFor = (task: CalTask): MenuItem[] => [
+    { label: t('calendar.menu.open'), icon: 'map', run: () => onOpen(task.sheet, task.node) },
+    { label: '', separator: true, run: () => {} },
+    { label: t('calendar.menu.today'), run: () => move(task, today) },
+    { label: t('calendar.menu.tomorrow'), run: () => move(task, addDays(today, 1)) },
+    { label: t('calendar.menu.plusDay'), disabled: !task.task.due, run: () => task.task.due && move(task, addDays(task.task.due, 1)) },
+    { label: t('calendar.menu.plusWeek'), disabled: !task.task.due, run: () => task.task.due && move(task, addDays(task.task.due, 7)) },
+    { label: t('calendar.menu.noDate'), disabled: !task.task.due, run: () => move(task, null) },
+  ]
+
+  const chip = (task: CalTask, detailed: boolean) => {
+    const overdue = !!task.task.due && task.task.due < today && !isClosed(task.task.status)
+    const people = task.task.assignees.map((id) => doc.people[id]).filter(Boolean)
+    const isSelected = selected?.sheet === task.sheet && selected.node === task.node
+    return (
+      <li key={key(task)}>
+        <button
+          className={`cal-task st-${task.task.status} ${overdue ? 'overdue' : ''} ${isSelected ? 'selected' : ''} ${dragging === key(task) ? 'dragging' : ''}`}
+          data-task={task.node}
+          draggable
+          aria-keyshortcuts="Alt+ArrowLeft Alt+ArrowRight Shift+F10"
+          title={`${task.title} · ${t(`status.${task.task.status}`)}${overdue ? ` · ${t('calendar.overdue')}` : ''} · ${task.sheetName}`}
+          onDragStart={(e) => {
+            e.dataTransfer.setData('text/plain', task.title)
+            e.dataTransfer.effectAllowed = 'move'
+            setDragging(key(task))
+          }}
+          onDragEnd={() => (setDragging(null), setOver(null))}
+          onClick={() => onSelect(task.sheet, task.node)}
+          onDoubleClick={() => onOpen(task.sheet, task.node)}
+          onContextMenu={(e) => (e.preventDefault(), setMenu({ x: e.clientX, y: e.clientY, items: menuFor(task) }))}
+          onKeyDown={(e) => {
+            // Without a mouse: ⌥← and ⌥→ move the task a day, the menu key or ⇧F10 opens its menu.
+            if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && task.task.due) {
+              e.preventDefault()
+              move(task, addDays(task.task.due, e.key === 'ArrowRight' ? 1 : -1))
+            } else if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) {
+              e.preventDefault()
+              const box = e.currentTarget.getBoundingClientRect()
+              setMenu({ x: box.left + 12, y: box.bottom, items: menuFor(task) })
+            }
+          }}
+        >
+          <span className="cal-dot" aria-hidden />
+          <span className="cal-text">{task.title}</span>
+          {task.task.priority !== null && <span className="cal-prio">P{task.task.priority}</span>}
+          {people.map((p) => (
+            <span key={p.id} className="cal-person" style={{ background: personColor(p.id, p.color) }} title={p.name}>
+              {initials(p.name)}
+            </span>
+          ))}
+          {detailed && (
+            <span className="cal-meta muted">
+              {t(`status.${task.task.status}`)}
+              {task.tags.length ? ` · ${task.tags.map((x) => `#${x}`).join(' ')}` : ''} · {task.sheetName}
+            </span>
+          )}
+        </button>
+      </li>
+    )
+  }
+
+  const cell = (day: string) => {
+    const list = dayOf(tasks, day)
+    const limit = view === 'month' ? MONTH_ROWS : Infinity
+    const outside = view === 'month' && day.slice(0, 7) !== anchor.slice(0, 7)
+    return (
+      <div key={day} className={`cal-day ${day === today ? 'today' : ''} ${outside ? 'outside' : ''} ${over === day ? 'drop' : ''}`} data-day={day} role="gridcell" aria-label={fmt(day, { weekday: 'long', day: 'numeric', month: 'long' })} {...dropProps(day)}>
+        <button
+          className="cal-date"
+          title={t('calendar.view.day')}
+          onClick={() => {
+            setAnchor(day)
+            setView('day')
+          }}
+        >
+          {view === 'month' ? fmt(day, day.endsWith('-01') ? { day: 'numeric', month: 'short' } : { day: 'numeric' }) : fmt(day, { weekday: 'short', day: 'numeric', month: 'numeric' })}
+          {list.length > 0 && <span className="cal-count">{list.length}</span>}
+        </button>
+        <ul>
+          {list.slice(0, limit).map((x) => chip(x, view === 'day'))}
+          {list.length > limit && (
+            <li>
+              <button
+                className="cal-more"
+                onClick={() => {
+                  setAnchor(day)
+                  setView('day')
+                }}
+              >
+                {t('calendar.more').replace('{n}', String(list.length - limit))}
+              </button>
+            </li>
+          )}
+          {view === 'day' && list.length === 0 && <li className="muted cal-none">{t('calendar.none')}</li>}
+        </ul>
+      </div>
+    )
+  }
+
+  const chipGroup = <T extends string | number>(label: string, values: T[], chosen: T[], name: (v: T) => string, onToggle: (v: T) => void) =>
+    values.length > 0 && (
+      <div className="cal-filter" role="group" aria-label={label}>
+        <span className="muted">{label}</span>
+        {values.map((v) => (
+          <button key={String(v)} className={`cal-chip ${chosen.includes(v) ? 'on' : ''}`} aria-pressed={chosen.includes(v)} onClick={() => onToggle(v)}>
+            {name(v)}
+          </button>
+        ))}
+      </div>
+    )
+
+  return (
+    <div className="calendar" onKeyDown={(e) => e.stopPropagation()}>
+      <header className="cal-head">
+        <h2>{t('calendar.title')}</h2>
+        <div className="segmented cal-views" role="group" aria-label={t('calendar.title')}>
+          {VIEWS.map((v) => (
+            <button key={v} className={view === v ? 'on' : ''} aria-pressed={view === v} onClick={() => setView(v)}>
+              {t(`calendar.view.${v}`)}
+            </button>
+          ))}
+        </div>
+        <button className="mini" aria-label={t('calendar.prev')} title={t('calendar.prev')} onClick={() => setAnchor(shift(view, anchor, -1))}>
+          ‹
+        </button>
+        <button className="mini" onClick={() => setAnchor(today)}>
+          {t('calendar.today')}
+        </button>
+        <button className="mini" aria-label={t('calendar.next')} title={t('calendar.next')} onClick={() => setAnchor(shift(view, anchor, 1))}>
+          ›
+        </button>
+        <strong className="cal-title" aria-live="polite">
+          {title}
+        </strong>
+        <span className="spacer" />
+        <span className="muted small">
+          {tasks.length} {t(tasks.length === 1 ? 'calendar.task' : 'calendar.tasks')}
+          {filtered ? ` ${t('calendar.of')} ${all.length}` : ''}
+        </span>
+      </header>
+
+      <div className="cal-filters">
+        {chipGroup(t('calendar.filter.people'), options.people.map((p) => p.id), filter.people, (id) => doc.people[id]?.name ?? id, (v) => toggle('people', v))}
+        {chipGroup(t('calendar.filter.status'), STATUSES, filter.statuses, (s) => t(`status.${s}`), (v) => toggle('statuses', v))}
+        {chipGroup(t('calendar.filter.priority'), options.priorities, filter.priorities, (p) => (p ? `P${p}` : t('calendar.priority.none')), (v) => toggle('priorities', v))}
+        {chipGroup(t('calendar.filter.tags'), options.tags, filter.tags, (tag) => `#${tag}`, (v) => toggle('tags', v))}
+        {filtered && (
+          <button className="mini" onClick={() => setFilter(NO_FILTER)}>
+            {t('calendar.clear')}
+          </button>
+        )}
+      </div>
+
+      {all.length === 0 ? (
+        <p className="muted cal-empty">{t('calendar.empty')}</p>
+      ) : (
+        <div className="cal-body">
+          <div className={`cal-grid ${view}`} role="grid" aria-label={title}>
+            {view === 'month' &&
+              days.slice(0, 7).map((d) => (
+                <div key={`h${d}`} className="cal-weekday muted" role="columnheader">
+                  {fmt(d, { weekday: 'short' })}
+                </div>
+              ))}
+            {days.map(cell)}
+          </div>
+          <aside className={`cal-unscheduled ${over === 'none' ? 'drop' : ''}`} aria-label={t('calendar.unscheduled')} {...dropProps(null)}>
+            <h3>
+              {t('calendar.unscheduled')} <span className="cal-count">{unscheduled.length}</span>
+            </h3>
+            <p className="muted small">{t('calendar.unscheduled.hint')}</p>
+            <ul>{unscheduled.map((x) => chip(x, false))}</ul>
+          </aside>
+        </div>
+      )}
+      {menu && <ContextMenu x={menu.x} y={menu.y} items={menu.items} onClose={() => setMenu(null)} />}
+    </div>
+  )
+}

@@ -31,6 +31,7 @@ export const ICON_PATHS = {
   check: 'M5 12l4 4 10-10',
   clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18zM12 7v5l3 2',
   pencil: 'M4 20l1-5L16.5 3.5a2.1 2.1 0 0 1 3 3L8 18zM14 6l3 3',
+  calendar: 'M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2',
   chat: 'M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5',
   brush: 'M14.5 4.5l5 5L10 19H5v-5zM12 7l5 5',
 } as const

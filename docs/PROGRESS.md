@@ -300,6 +300,16 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Tests: Vitest +4 (254), Ende-zu-Ende +6 (227). Im Browser belegt sind die deutsche Auswahl, Besprechungs- und Risiko-Notiz; die übrigen Vorlagen und die englischen Fassungen nur über die Unit-Tests (vorhanden, eigener Text, gleiche Zahl von Abschnitten).
 - Angepasst: `scripts/tutorial_shots.py` wählt nach „+“ jetzt „Blank“; das Skript lief danach nicht.
 
+## Aufgaben-Kalender (2026-12-15, Wunsch des Auftraggebers)
+
+- Neue Ansicht „Aufgaben-Kalender“ neben Map und Gliederung: Werkzeugleiste „Kalender“ und ⌘K. Zeigt die Aufgaben aller Blätter am Tag ihrer Fälligkeit, als Tag, Woche (Montag bis Sonntag, mit Kalenderwoche) oder Monat.
+- Filter als Chips: Verantwortliche, Status, Priorität, Schlagworte. Mehrere Werte einer Art heißen „einer davon“, verschiedene Arten grenzen weiter ein.
+- Ziehen auf einen anderen Tag ändert die Fälligkeit über den vorhandenen Befehl `set_task` (ein Rückgängig-Schritt); ein Beginn wandert mit. Aufgaben ohne Termin stehen in der Spalte „Ohne Termin“; dorthin ziehen nimmt den Termin weg. Dieselben Schritte stehen im Rechtsklick-Menü einer Aufgabe.
+- Klick öffnet die Details in der Seitenleiste, Doppelklick zeigt das Thema auf der Map.
+- Logik in `ui/src/calendar/calendar.ts` (9 Unit-Tests), Ansicht in `CalendarView.tsx`, 29 Browser-Prüfungen in `ui_check.py` (`calendar_scenario`).
+- Nicht geprüft: das echte App-Fenster (Ziehen in WKWebView), Dokumente mit sehr vielen Aufgaben, englische Oberfläche nur über den Schlüsseltest.
+- Offen: kein Bild im README, Hilfe und Tutorials nennen den Kalender nicht; die Hinweiszeile unten zeigt weiter die Tasten der Map; Aufgaben werden nur am Fälligkeitstag gezeigt, nicht als Balken von Beginn bis Fälligkeit; der Filter wird nicht gemerkt.
+
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.
 - keine

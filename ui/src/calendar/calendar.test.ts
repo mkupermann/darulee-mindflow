@@ -1,0 +1,120 @@
+import { describe, expect, it } from 'vitest'
+import type { Document } from '../generated/Document'
+import type { Node } from '../generated/Node'
+import type { Task } from '../generated/Task'
+import { addDays, collectTasks, dayOf, daysOf, filterTasks, isoWeek, movedTask, optionsOf, shift, weekStart, type CalFilter } from './calendar'
+
+const task = (extra: Partial<Task> = {}): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees: [], ...extra })
+const node = (id: string, extra: Partial<Node> = {}): Node => ({
+  id, parent: null, children: [], text: id, position: { x: 0, y: 0 }, collapsed: false, pinned: false, kind: null, size: null, note_ref: null, ink: [], page: null, note_ink: [], study: false, cards: [], reviews: {}, task: null, column_status: null, people: [], owners: [],
+  links: [], attachments: [], spans: [], note: '', table: null, tags: [], template: null, style: {}, ...extra,
+})
+const sheet = (id: string, nodes: Node[]) => ({ id, name: id.toUpperCase(), kind: 'mindmap', style: {}, layout: 'tree_right', edges: {}, frames: {}, strokes: [], layers: [], roots: nodes.map((n) => n.id), nodes: Object.fromEntries(nodes.map((n) => [n.id, n])) })
+const doc = {
+  title: '', theme: 'classic', templates: {}, default_templates: {}, people: { p1: { id: 'p1', name: 'Anna' }, p2: { id: 'p2', name: 'Ben' } },
+  sheets: [
+    sheet('a', [
+      node('kein'),
+      node('angebot', { text: 'Angebot\neinholen', task: task({ due: '2026-12-16', priority: 1, assignees: ['p1'], status: 'in_progress' }), tags: ['einkauf'] }),
+      node('vertrag', { task: task({ due: '2026-12-18', start: '2026-12-14', priority: 5, assignees: ['p2'] }), tags: ['recht', 'einkauf'] }),
+      node('offen', { task: task() }),
+    ]),
+    sheet('b', [node('fertig', { task: task({ due: '2026-12-16', status: 'done', assignees: ['p1', 'p2'] }) })]),
+  ],
+} as unknown as Document
+
+const none: CalFilter = { people: [], statuses: [], priorities: [], tags: [] }
+
+describe('days of a view', () => {
+  it('counts days without minding time zones or month ends', () => {
+    expect(addDays('2026-12-31', 1)).toBe('2027-01-01')
+    expect(addDays('2026-03-01', -1)).toBe('2026-02-28')
+    expect(addDays('2028-02-28', 1)).toBe('2028-02-29')
+  })
+
+  it('starts the week on Monday and numbers it the ISO way', () => {
+    expect(weekStart('2026-12-15')).toBe('2026-12-14')
+    expect(weekStart('2026-12-20')).toBe('2026-12-14')
+    expect(weekStart('2026-12-14')).toBe('2026-12-14')
+    expect(isoWeek('2026-12-15')).toBe(51)
+    expect(isoWeek('2027-01-01')).toBe(53)
+    expect(isoWeek('2027-01-04')).toBe(1)
+  })
+
+  it('gives one day, the seven of a week, or whole weeks around a month', () => {
+    expect(daysOf('day', '2026-12-15')).toEqual(['2026-12-15'])
+    expect(daysOf('week', '2026-12-17')).toEqual(['2026-12-14', '2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20'])
+    const month = daysOf('month', '2026-12-15')
+    expect(month[0]).toBe('2026-11-30')
+    expect(month[month.length - 1]).toBe('2027-01-03')
+    expect(month).toHaveLength(35)
+    // February 2027 begins on a Monday and takes exactly four weeks.
+    expect(daysOf('month', '2027-02-10')).toHaveLength(28)
+  })
+
+  it('steps by a day, a week or a month', () => {
+    expect(shift('day', '2026-12-31', 1)).toBe('2027-01-01')
+    expect(shift('week', '2026-12-15', -1)).toBe('2026-12-08')
+    expect(shift('month', '2026-12-15', 1)).toBe('2027-01-15')
+    // The 31st has no counterpart in a shorter month: the last day of that month.
+    expect(shift('month', '2027-01-31', 1)).toBe('2027-02-28')
+  })
+})
+
+describe('tasks on the calendar', () => {
+  const all = collectTasks(doc)
+
+  it('are the topics with a task from every sheet, on the day they are due', () => {
+    expect(all.map((t) => [t.sheet, t.node, t.title])).toEqual([
+      ['a', 'angebot', 'Angebot einholen'],
+      ['a', 'vertrag', 'vertrag'],
+      ['a', 'offen', 'offen'],
+      ['b', 'fertig', 'fertig'],
+    ])
+    expect(all[0].sheetName).toBe('A')
+    expect(dayOf(all, '2026-12-16').map((t) => t.node)).toEqual(['angebot', 'fertig'])
+    // Without a due date a task is on no day.
+    expect(dayOf(all, null).map((t) => t.node)).toEqual(['offen'])
+  })
+
+  it('are sorted within a day: open before closed, then by priority', () => {
+    const day = dayOf([...all].reverse(), '2026-12-16')
+    expect(day.map((t) => t.node)).toEqual(['angebot', 'fertig'])
+  })
+
+  it('offer the people, priorities and tags that occur', () => {
+    const o = optionsOf(all, doc)
+    expect(o.people.map((p) => p.name)).toEqual(['Anna', 'Ben'])
+    expect(o.priorities).toEqual([1, 5, 0])
+    expect(o.tags).toEqual(['einkauf', 'recht'])
+  })
+
+  it('are filtered: any of one kind, all kinds together', () => {
+    const ids = (f: Partial<CalFilter>) => filterTasks(all, { ...none, ...f }).map((t) => t.node)
+    expect(ids({})).toEqual(['angebot', 'vertrag', 'offen', 'fertig'])
+    expect(ids({ people: ['p1'] })).toEqual(['angebot', 'fertig'])
+    expect(ids({ people: ['p1', 'p2'] })).toEqual(['angebot', 'vertrag', 'fertig'])
+    expect(ids({ statuses: ['open'] })).toEqual(['vertrag', 'offen'])
+    expect(ids({ people: ['p1'], statuses: ['done'] })).toEqual(['fertig'])
+    expect(ids({ priorities: [1] })).toEqual(['angebot'])
+    // 0 stands for "no priority".
+    expect(ids({ priorities: [0, 5] })).toEqual(['vertrag', 'offen', 'fertig'])
+    expect(ids({ tags: ['recht'] })).toEqual(['vertrag'])
+    expect(ids({ tags: ['einkauf'], people: ['p2'] })).toEqual(['vertrag'])
+  })
+
+  it('get a new due date when moved, and keep their length', () => {
+    expect(movedTask(task({ due: '2026-12-16' }), '2026-12-20').due).toBe('2026-12-20')
+    // Start and due move together.
+    expect(movedTask(task({ start: '2026-12-14', due: '2026-12-18' }), '2026-12-21')).toMatchObject({ start: '2026-12-17', due: '2026-12-21' })
+    // A first due date before the start: the start gives way.
+    expect(movedTask(task({ start: '2026-12-14' }), '2026-12-10')).toMatchObject({ start: '2026-12-10', due: '2026-12-10' })
+    expect(movedTask(task({ start: '2026-12-14' }), '2026-12-20')).toMatchObject({ start: '2026-12-14', due: '2026-12-20' })
+    // Taken off the calendar.
+    expect(movedTask(task({ start: '2026-12-14', due: '2026-12-18' }), null)).toMatchObject({ start: '2026-12-14', due: null })
+    // Nothing else changes, and the same day changes nothing at all.
+    const t = task({ due: '2026-12-16', priority: 3, assignees: ['p1'], status: 'blocked' })
+    expect(movedTask(t, '2026-12-17')).toEqual({ ...t, due: '2026-12-17' })
+    expect(movedTask(t, '2026-12-16')).toBe(t)
+  })
+})

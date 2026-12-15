@@ -665,3 +665,14 @@ Anlass: Vorgabe des Auftraggebers: „MindFlow KI soll die Erlaubnis haben auf a
 - **Anhänge:** Büroklammer in der Leiste. Textdateien bis 200.000 Bytes liest der Kern und sie gehen mit ihrem Text mit; alles andere mit dem Pfad, den ein Assistent mit Zugriff selbst liest.
 - **Verlauf:** Chats liegen im lokalen Speicher der App (höchstens 50, älteste fallen weg), benannt nach der ersten Frage. Der Kontext einer Frage wird nicht mitgespeichert; offene Vorschläge eines alten Chats gelten deshalb als verworfen.
 - **Rechtsklick auf Notizen** (Wunsch des Auftraggebers): Öffnen, Umbenennen, Duplizieren, Verschieben nach, Verweis kopieren, Text kopieren, Frag die KI, Löschen mit Rückfrage.
+
+## 2026-12-15 – Aufgaben-Kalender
+
+Anlass: Vorgabe des Auftraggebers: eine Ansicht „Aufgaben Kalender“ mit Tages-, Wochen- und Monatssicht, Filtern nach Verantwortlichen, Status, Priorität und Schlagwort, und Ziehen einer Aufgabe zum Ändern der Fälligkeit.
+- **Eine dritte Ansicht derselben Daten**, wie die Gliederung, kein eigener Blatttyp und kein neues Feld im Dateiformat. Der Kalender liest die Aufgaben aller Blätter und ändert sie nur über `set_task`.
+- **Der Tag einer Aufgabe ist ihre Fälligkeit.** Aufgaben ohne Fälligkeit stehen in einer Spalte daneben, damit man sie einplanen kann.
+- **Beim Verschieben wandert der Beginn mit**, die Aufgabe behält ihre Dauer. Bekommt eine Aufgabe erstmals eine Fälligkeit vor ihrem Beginn, rückt der Beginn auf diesen Tag. Meine Festlegung, nicht vorgegeben.
+- **Woche beginnt am Montag**, Kalenderwoche nach ISO 8601, in beiden Sprachen. Tage werden als `JJJJ-MM-TT` in UTC gerechnet, damit keine Zeitzone ein Datum verschiebt.
+- **Filter mit eigenen Chips statt der Abfragesprache der Suche:** Die Suche kennt keine Priorität und trifft Schlagworte am Wortanfang. Die Regel ist dieselbe wie auf dem Board: innerhalb einer Art ODER, zwischen den Arten UND.
+- **Verantwortliche sind die der Aufgabe** (`task.assignees`), nicht die „verantwortliche Person“ des Themas.
+

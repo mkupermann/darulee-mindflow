@@ -222,6 +222,14 @@ def main() -> int:
         ai_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[calendar] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[calendar] {e}"))
+        calendar_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1703,6 +1711,130 @@ def files_scenario(page, errors):
     check(tree_rows() == ["Woanders"], f"with a project open the chosen note folder is kept at the next start: {tree_rows()}")
     page.evaluate("fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_close', params: null }) }).then(r => r.json())")
     page.evaluate("localStorage.removeItem('project.path')")
+
+
+def calendar_scenario(page, errors):
+    """The task calendar: tasks on the day they are due, as day, week and month; filters; dragging changes the due date."""
+    from datetime import date, timedelta
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[calendar] {what}")
+
+    def task(text):
+        return next(n for s in core_state(page)["document"]["sheets"] for n in s["nodes"].values() if n["text"] == text)["task"]
+
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+    day = lambda n: (monday + timedelta(days=n)).isoformat()
+    cell = lambda d: page.locator(f'.cal-day[data-day="{d}"]')
+    chip = lambda text: page.locator(".cal-task", has=page.locator(".cal-text", has_text=re.compile(f"^{re.escape(text)}$")))
+    in_cell = lambda d: cell(d).locator(".cal-text").all_inner_texts()
+    unscheduled = lambda: page.locator(".cal-unscheduled .cal-text").all_inner_texts()
+
+    page.on("dialog", lambda d: d.accept())
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Kanban-Board").click()
+    page.wait_for_timeout(500)
+
+    # The calendar is a view of its own, reached from the toolbar.
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector(".calendar")
+    check(page.locator(".calendar h2").inner_text() == "Aufgaben-Kalender" and page.locator(".cal-views button.on").inner_text() == "Woche", "the task calendar opens from the toolbar, on the week")
+    check([c.get_attribute("data-day") for c in page.locator(".cal-day").all()] == [day(i) for i in range(7)], "the week runs from Monday to Sunday and holds today")
+    check(page.locator(".cal-day.today").get_attribute("data-day") == today.isoformat(), "today is marked")
+    head = page.locator(".calendar h2").bounding_box()
+    covered = page.evaluate("([x, y]) => !document.elementFromPoint(x, y).closest('.calendar')", [head["x"] + 4, head["y"] + head["height"] / 2])
+    check(not covered, "nothing of the map lies over the calendar's heading")
+    check(sorted(unscheduled()) == ["Anforderungen sammeln", "Angebote einholen", "Auftakt abhalten", "Budget freigeben", "Entwurf schreiben"], f"tasks without a due date wait beside the calendar: {unscheduled()}")
+
+    # Dragging a task onto a day sets its due date, onto another day changes it.
+    chip("Budget freigeben").drag_to(cell(day(0)))
+    page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(0)}\"] .cal-task')")
+    check(task("Budget freigeben")["due"] == day(0) and in_cell(day(0)) == ["Budget freigeben"] and len(unscheduled()) == 4, "dropping a task on a day makes it due that day")
+    chip("Entwurf schreiben").drag_to(cell(day(2)))
+    chip("Anforderungen sammeln").drag_to(cell(day(2)))
+    page.wait_for_function(f"document.querySelectorAll('.cal-day[data-day=\"{day(2)}\"] .cal-task').length === 2")
+    chip("Budget freigeben").drag_to(cell(day(4)))
+    page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(4)}\"] .cal-task')")
+    check(task("Budget freigeben")["due"] == day(4) and in_cell(day(0)) == [], "dragging it to another day changes the due date")
+    page.get_by_role("button", name="Rückgängig (⌘Z)").click()
+    page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(0)}\"] .cal-task')")
+    check(task("Budget freigeben")["due"] == day(0), "undo takes the move back")
+    page.screenshot(path=str(OUT / "calendar-01-week.png"))
+
+    # A click shows the task's details beside the calendar; priority set there shows on the task.
+    chip("Entwurf schreiben").click()
+    page.wait_for_selector(".sidebar select")
+    check(page.locator(".calendar").count() == 1 and page.locator(".sidebar").get_by_text("Priorität").count() >= 1, "a click opens the task's details and the calendar stays")
+    page.locator(".sidebar label", has_text="Priorität").locator("select").select_option("1")
+    page.wait_for_function("[...document.querySelectorAll('.cal-prio')].some(e => e.textContent === 'P1')")
+    check(task("Entwurf schreiben")["priority"] == 1, "a priority set in the details shows on the task")
+
+    # Filters: by person, status, priority and tag; any of one kind, all kinds together.
+    shown = lambda: sorted(page.locator(".cal-grid .cal-text, .cal-unscheduled .cal-text").all_inner_texts())
+    group = lambda label: page.get_by_role("group", name=label, exact=True)
+    check([g for g in ["Verantwortlich", "Status", "Priorität", "Schlagworte"] if group(g).count() != 1] == [], "there are filters for person, status, priority and tag")
+    group("Verantwortlich").get_by_role("button", name="Anna").click()
+    check(shown() == ["Anforderungen sammeln", "Budget freigeben"], f"a person shows the tasks they are responsible for: {shown()}")
+    check("2 Aufgaben von 5" in page.locator(".cal-head").inner_text(), "the head says how many of the tasks are shown")
+    group("Status").get_by_role("button", name="Blockiert").click()
+    check(shown() == ["Budget freigeben"], f"person and status together narrow further: {shown()}")
+    group("Verantwortlich").get_by_role("button", name="Ben").click()
+    group("Status").get_by_role("button", name="In Arbeit").click()
+    check(shown() == ["Budget freigeben", "Entwurf schreiben"], f"two people and two statuses: anyone of them with any of those: {shown()}")
+    page.get_by_role("button", name="Filter aufheben").click()
+    check(len(shown()) == 5, "clearing the filters shows all tasks again")
+    group("Priorität").get_by_role("button", name="P1").click()
+    check(shown() == ["Entwurf schreiben"], f"a priority shows the tasks that have it: {shown()}")
+    group("Priorität").get_by_role("button", name="P1").click()
+    group("Schlagworte").get_by_role("button", name="#konzept").click()
+    check(shown() == ["Anforderungen sammeln", "Entwurf schreiben"], f"a tag shows the tasks that carry it: {shown()}")
+    group("Schlagworte").get_by_role("button", name="#konzept").click()
+
+    # Month and day.
+    page.locator(".cal-views button", has_text="Monat").click()
+    cells = page.locator(".cal-day").count()
+    check(cells in (28, 35, 42) and page.locator(".cal-weekday").count() == 7 and in_cell(day(0)) == ["Budget freigeben"], f"the month shows whole weeks with the tasks on their days ({cells} days)")
+    page.screenshot(path=str(OUT / "calendar-02-month.png"))
+    cell(day(2)).locator(".cal-date").click()
+    check(page.locator(".cal-views button.on").inner_text() == "Tag" and page.locator(".cal-day").count() == 1 and in_cell(day(2)) == ["Entwurf schreiben", "Anforderungen sammeln"], f"a click on a date shows that day, tasks by priority: {in_cell(day(2))}")
+    check("In Arbeit" in cell(day(2)).inner_text() and "#konzept" in cell(day(2)).inner_text(), "the day view says status and tags of each task")
+    page.screenshot(path=str(OUT / "calendar-03-day.png"))
+    page.get_by_role("button", name="Weiter", exact=True).click()
+    check(page.locator(".cal-day").get_attribute("data-day") == day(3), "the arrows step a day on")
+    page.get_by_role("button", name="Heute", exact=True).click()
+    check(page.locator(".cal-day").get_attribute("data-day") == today.isoformat(), "“Heute” comes back to today")
+
+    # Without the mouse: the menu of a task moves it as well; dropped beside the calendar it loses its date.
+    page.locator(".cal-views button", has_text="Woche").click()
+    chip("Entwurf schreiben").click(button="right")
+    page.get_by_role("menuitem", name="Eine Woche später").click()
+    page.wait_for_function(f"document.querySelectorAll('.cal-day[data-day=\"{day(2)}\"] .cal-task').length === 1")
+    check(task("Entwurf schreiben")["due"] == day(9), "“Eine Woche später” in the menu of a task moves it seven days")
+    page.get_by_role("button", name="Weiter", exact=True).click()
+    check(in_cell(day(9)) == ["Entwurf schreiben"], "the next week shows it")
+    chip("Entwurf schreiben").focus()
+    page.keyboard.press("Alt+ArrowRight")
+    page.wait_for_function(f"document.querySelector('.cal-day[data-day=\"{day(10)}\"] .cal-task')")
+    check(task("Entwurf schreiben")["due"] == day(10), "⌥→ on a task moves it a day on, without the mouse")
+    chip("Entwurf schreiben").focus()
+    page.keyboard.press("Shift+F10")
+    page.get_by_role("menuitem", name="Fällig: heute").click()
+    page.wait_for_timeout(300)
+    check(task("Entwurf schreiben")["due"] == today.isoformat(), "⇧F10 opens the task's menu from the keyboard")
+    page.get_by_role("button", name="Zurück", exact=True).click()
+    chip("Budget freigeben").drag_to(page.locator(".cal-unscheduled"))
+    page.wait_for_function("document.querySelectorAll('.cal-unscheduled .cal-task').length === 3")
+    check(task("Budget freigeben")["due"] is None, "dropped on “Ohne Termin” a task loses its due date")
+
+    # A double click leads to the topic on its map.
+    chip("Anforderungen sammeln").dblclick()
+    page.wait_for_selector("[data-node]")
+    check(page.locator(".calendar").count() == 0, "a double click on a task shows its topic on the map")
 
 
 def ai_scenario(page, errors):

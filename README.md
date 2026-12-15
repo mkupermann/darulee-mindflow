@@ -192,6 +192,8 @@ The filter bar above a board shows the people and tags found on it as chips. Cli
 
 <img src="docs/readme/img/kanban.png" alt="The Kanban board template with the columns Backlog, In progress, Blocked and Done; the filter bar above it has the chip Anna switched on, her two cards stand out and the rest is dimmed" width="100%">
 
+**Task calendar.** *Calendar* in the toolbar (or ⌘K) shows the tasks of the whole document on the days they are due, as a day, a week or a month. Chips filter by responsible person, status, priority and tag: several of one kind mean any of them, different kinds narrow further. Drag a task onto another day and its due date changes (a start date moves along); tasks without a due date wait in a column beside the calendar, and dropping a task there takes its date away. The same moves are in the right-click menu of a task. A click opens the task's details beside the calendar, a double click shows its topic on the map. Every move is one undo step.
+
 ### Time machine
 
 Every step of the session and the last 30 saved states lie on one slider. Slide back to look at an earlier state — the sheet is read-only while you look — play the history like a film, or **compare** any point with now: new, changed and moved topics are marked, removed ones appear as struck-out ghosts where they were. **Restore** makes that state current in one step, and ⌘Z takes it back.
@@ -251,6 +253,7 @@ Click **+ ETVX** in the tab bar for a sheet with an empty step and a filled exam
 - Drag a topic onto another to move it there; copy, cut, paste and duplicate whole branches.
 - Search (⌘F) over titles, notes, tags and table cells, with filters such as `#tag`, `@name`, `owner:name`, `is:open`, `due:week`. Commas give alternatives (`#a,b`, `@anna,ben`). Topics that do not match are dimmed or hidden.
 - **Kanban board** template: columns that set the task status and show how many cards they hold, cards that follow their status, and a filter bar with chips for people and tags.
+- **Task calendar**: day, week and month view of all tasks by due date, filters for person, status, priority and tag, drag and drop to change the due date.
 - Outline view (⇧⌘O) as a second view of the same data, editable in both directions.
 - Tabs for every sheet and every open note; ⌃Tab and ⌃⇧Tab move through them.
 - Connections between any two topics, frames around groups, several sheets per document.
@@ -416,7 +419,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (272 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (301 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

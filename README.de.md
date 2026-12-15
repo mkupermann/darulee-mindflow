@@ -60,6 +60,8 @@ Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README]
 
 <img src="docs/readme/img/kanban.png" alt="Die Vorlage Kanban-Board mit vier Spalten; in der Filterleiste ist Anna gewählt, ihre zwei Karten sind hervorgehoben, der Rest ist abgeblendet" width="100%">
 
+**Aufgaben-Kalender.** *Kalender* in der Werkzeugleiste (oder ⌘K) zeigt die Aufgaben des ganzen Dokuments an dem Tag, an dem sie fällig sind, als Tag, Woche oder Monat. Chips filtern nach Verantwortlichen, Status, Priorität und Schlagwort. Eine Aufgabe auf einen anderen Tag ziehen ändert ihre Fälligkeit; Aufgaben ohne Termin stehen in einer Spalte daneben. Ein Klick öffnet die Details der Aufgabe, ein Doppelklick zeigt das Thema auf der Map.
+
 **Skizze → Struktur.** Kästen, Kreise und Rauten zeichnen, Linien dazwischen, *Struktur* drücken: daraus werden Themen und Verbindungen, auf BPMN-Blättern Ereignisse, Aufgaben und Gateways. Erkennung über die Umrissform, ohne KI.
 
 <a href="docs/readme/video/sketch.mp4"><img src="docs/readme/video/sketch.gif" alt="Eine Skizze wird zu drei Themen mit Verbindungen" width="100%"></a>
