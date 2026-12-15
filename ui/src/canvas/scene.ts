@@ -81,6 +81,8 @@ export type Badge =
   | { kind: 'attachments'; count: number }
   | { kind: 'note'; preview: string }
   | { kind: 'tags'; count: number }
+  /** On a board column: how many cards it holds. */
+  | { kind: 'cards'; count: number }
 
 export interface SceneNode {
   id: string
@@ -138,7 +140,7 @@ export function baseText(style: Full): BaseText {
   }
 }
 
-function badges(node: Node, sub: { done: number; total: number } | null = null): { prefix: Badge[]; suffix: Badge[] } {
+function badges(node: Node, sub: { done: number; total: number } | null = null, cards: number | null = null): { prefix: Badge[]; suffix: Badge[] } {
   const prefix: Badge[] = []
   const suffix: Badge[] = []
   if (node.task) {
@@ -154,6 +156,7 @@ function badges(node: Node, sub: { done: number; total: number } | null = null):
   if (node.attachments.length) suffix.push({ kind: 'attachments', count: node.attachments.length })
   if (node.note.trim() || node.note_ref || node.note_ink.length) suffix.push({ kind: 'note', preview: node.note.trim().slice(0, 280) || (node.note_ref ? `[[${node.note_ref}]]` : '✍') })
   if (node.tags.length) suffix.push({ kind: 'tags', count: node.tags.length })
+  if (cards != null) suffix.push({ kind: 'cards', count: cards })
   return { prefix, suffix }
 }
 
@@ -270,7 +273,7 @@ export function layoutTable(table: NonNullable<Node['table']>, style: Full, meas
   return { header: table.header, columns, rowH, w: columns.reduce((a, b) => a + b, 0), h: y, fontSize, rows, tops, heights, lineH }
 }
 
-export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { done: number; total: number } | null = null) {
+export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { done: number; total: number } | null = null, cards: number | null = null) {
   // A table sets the size of its node; a fixed size would cut it off.
   const table = node.table ? layoutTable(node.table, style, measure) : null
   const fixed = table ? null : (node.size ?? null)
@@ -281,7 +284,7 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { 
   const lineHeight = style.font_size * style.line_height
   const textW = Math.max(MIN_TEXT_WIDTH, text.width)
   const textH = Math.max(1, text.lines.length) * lineHeight
-  const { prefix, suffix } = badges(node, sub)
+  const { prefix, suffix } = badges(node, sub, cards)
   const badgeSize = Math.round(style.font_size * 0.95)
   const iconWidth = style.icon ? measure(style.icon, cssFont(style.font_family, style.font_size, 400, false)) + BADGE_GAP : 0
   const badgeW = (n: number) => (n ? n * (badgeSize + BADGE_GAP) : 0)
@@ -405,7 +408,7 @@ export function buildScene(sheet: Sheet, resolved: ResolvedSheet | undefined, me
       style,
       hidden,
       descendants: 0,
-      ...measureNode(node, style, measure, node.task ? subtasks(sheet, id) : null),
+      ...measureNode(node, style, measure, node.task ? subtasks(sheet, id) : null, node.column_status ? node.children.filter((c) => sheet.nodes[c]).length : null),
     }
     nodes.set(id, scene)
     order.push(scene)

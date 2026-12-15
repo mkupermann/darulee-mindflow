@@ -596,11 +596,18 @@ def kanban_scenario(page, errors):
     check(not overlaps(node_boxes(page)), "no card lies on another")
     shot("01-template")
 
+    def count_on(text):
+        # The ring on a column head; its tooltip says how many cards there are.
+        return at(text).locator("title").all_text_contents()
+
+    check(count_on("Backlog") == ["2 Karten"] and count_on("In Arbeit") == ["1 Karte"], f"every column shows how many cards it holds ({count_on('Backlog')}, {count_on('In Arbeit')})")
+
     # Dragging a card into a column sets its status; one undo takes both back.
     drag(page, at("Angebote einholen"), at("In Arbeit"))
     page.wait_for_timeout(500)
     card = nodes()["Angebote einholen"]
     check(column_of("Angebote einholen") == "In Arbeit" and card["task"]["status"] == "in_progress", "a card dropped on a column takes its status")
+    check(count_on("Backlog") == ["1 Karte"] and count_on("In Arbeit") == ["2 Karten"], "the counts follow the card")
     check(not overlaps(node_boxes(page)), "the board is tidy after the drop")
     page.locator(".canvas").click(position={"x": 900, "y": 600})
     page.keyboard.press(f"{MOD}+z")
@@ -642,6 +649,19 @@ def kanban_scenario(page, errors):
     page.get_by_label("Board-Spalte für Status").select_option("cancelled")
     page.wait_for_timeout(400)
     check(nodes()["Verworfen"]["column_status"] == "cancelled", "a topic is marked as a column in the details")
+    check(count_on("Verworfen") == ["0 Karten"], "an empty column shows a zero")
+    # The same from the context menu: off and on again.
+    at("Verworfen").click(button="right")
+    page.get_by_role("menuitem", name="Board-Spalte für Status").click()
+    check(page.get_by_role("menuitem", name="✓ Abgebrochen").count() == 1, "the context menu ticks the column's status")
+    page.get_by_role("menuitem", name="keine Spalte").click()
+    page.wait_for_timeout(400)
+    check(nodes()["Verworfen"]["column_status"] is None and count_on("Verworfen") == [], "the context menu takes the column mark away")
+    at("Verworfen").click(button="right")
+    page.get_by_role("menuitem", name="Board-Spalte für Status").click()
+    page.get_by_role("menuitem", name="Abgebrochen", exact=True).click()
+    page.wait_for_timeout(400)
+    check(nodes()["Verworfen"]["column_status"] == "cancelled", "the context menu makes a topic a column")
     at("Entwurf schreiben").click()
     page.get_by_label("Status", exact=True).select_option("open")
     page.wait_for_timeout(300)

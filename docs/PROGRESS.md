@@ -252,7 +252,8 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - Tests: Kern +3 (Befehl, Board-Regel), Sitzung +1 und ein erweiterter, MCP +1, Vitest +9 (insgesamt 236), Ende-zu-Ende +26 (insgesamt 183).
 - Geprüft unter macOS (Chromium gegen den echten Kern): `./scripts/check.sh` grün, `scripts/ui_check.py` 183/183 ohne Konsolenfehler, PNG- und SVG-Export des Boards angesehen, App gebaut und gestartet.
 - Nicht geprüft: das Board in der echten App per Hand (WKWebView), Windows und Linux, Boards mit sehr vielen Karten, ein Board mit zwei Spalten für denselben Status (die erste gewinnt).
-- Offen: Tutorials und Hilfe-Dialog nennen das Board noch nicht. Ein Chip trifft wie die Suche auf den Wortanfang, `#test` nimmt also `#testplan` mit.
+- Nachtrag am selben Tag: Kartenzahl am Spaltenkopf (Marke `cards` in `ui/src/canvas/scene.ts`), „Board-Spalte für Status“ im Kontextmenü und über ⌘K, Hinweis im Hilfe-Dialog, Abschnitt 8 in `docs/tutorials/02-notes-tasks-people.md`. Vitest +1 (237), Ende-zu-Ende +6 (189). Das Tutorial-Bild `02-kanban.png` entstand mit den Schritten, die jetzt in `scripts/tutorial_shots.py` stehen; das ganze Skript lief dafür nicht, die übrigen Bilder sind unverändert.
+- Offen: Ein Chip trifft wie die Suche auf den Wortanfang, `#test` nimmt also `#testplan` mit. Die ⌘K-Einträge für Spalten sind nicht im Browser durchgeklickt. Kein Limit je Spalte.
 
 ## Bekannte Fehler
 - Behoben 2026-12-03: Absturz der App beim Löschen des letzten Themas eines Mindmap-Blatts (Ausweich-Durchgang des Layouts). Programmfehler in einem Aufruf beenden die App nicht mehr, sondern erscheinen als Meldung.

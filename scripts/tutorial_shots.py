@@ -399,6 +399,21 @@ def t02(p):
     page.get_by_label("Person").select_option(label="Anna Keller")
     app.wait(500)
     app.shot("02-task-list", clip={**SIDEBAR, "height": 280})
+
+    # A Kanban board: a card moved to another column, then filtered by person.
+    app.new_from("Kanban board")
+    a, b = app.node("Get quotes").bounding_box(), app.node("In progress").bounding_box()
+    page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
+    page.mouse.down()
+    for i in range(1, 11):
+        page.mouse.move(a["x"] + a["width"] / 2 + (b["x"] - a["x"]) * i / 10, a["y"] + a["height"] / 2 + (b["y"] - a["y"]) * i / 10)
+    page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
+    page.mouse.up()
+    app.wait(700)
+    app.tab("Topic")
+    page.get_by_role("toolbar", name="Filter the board").get_by_role("button", name="Anna", exact=True).click()
+    app.wait(500)
+    app.shot("02-kanban")
     app.close()
 
 

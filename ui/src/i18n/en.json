@@ -1075,5 +1075,8 @@
   "filter.clear": "Clear filter",
   "filter.showBar": "Show filter bar (people and tags)",
   "filter.hideBar": "Hide filter bar",
-  "search.example.any": "#purchasing,concept — either will do (also @anna,ben)"
+  "search.example.any": "#purchasing,concept — either will do (also @anna,ben)",
+  "kanban.card": "card",
+  "kanban.cards": "cards",
+  "help.tipBoard": "Tasks as a board: New → Kanban board, or “+ Kanban” at the bottom. Dropping a card on a column sets its status; the bar above filters by people and tags."
 }

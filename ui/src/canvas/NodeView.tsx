@@ -445,6 +445,17 @@ function BadgeGlyph({ badge, x, y, size, neutral }: { badge: Badge; x: number; y
         </g>
       )
     }
+    case 'cards':
+      // The number of cards in a board column, in a quiet ring.
+      return (
+        <g transform={`translate(${x + r},${y + r})`}>
+          <title>{`${badge.count} ${t(badge.count === 1 ? 'kanban.card' : 'kanban.cards')}`}</title>
+          <circle r={r - 0.5} fill="none" stroke={stroke} strokeOpacity={0.45} strokeWidth={1.2} />
+          <text textAnchor="middle" y={r * 0.36} fontSize={size * (badge.count > 99 ? 0.42 : badge.count > 9 ? 0.54 : 0.62)} fontWeight={600} fill={stroke} fontFamily={fontStack('Inter')}>
+            {badge.count > 99 ? '99+' : badge.count}
+          </text>
+        </g>
+      )
     case 'priority':
       return (
         <g transform={`translate(${x + r},${y + r})`}>

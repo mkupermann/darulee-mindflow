@@ -176,7 +176,7 @@ Any topic can be a task with status, priority, progress, start and due date. Mar
 
 <img src="docs/readme/img/tasks.png" alt="A project plan with task symbols on the milestones and the details of the task Delivery in the sidebar" width="100%">
 
-**Kanban board.** The template *Kanban board* (New, or **+ Kanban** for a sheet in the open document) lays tasks out in columns: Backlog, In progress, Blocked, Done. A column sets the status: drop a card on it and the task takes that status, change the status and the card moves to its column. Both are one undo step. Any topic can be made a column in its details (*Board column for status*), so a board can have other columns or sit inside a larger map.
+**Kanban board.** The template *Kanban board* (New, or **+ Kanban** for a sheet in the open document) lays tasks out in columns: Backlog, In progress, Blocked, Done. A column sets the status: drop a card on it and the task takes that status, change the status and the card moves to its column. Both are one undo step. Each column shows how many cards it holds. Any topic can be made a column from its context menu or its details (*Board column for status*), so a board can have other columns or sit inside a larger map.
 
 The filter bar above a board shows the people and tags found on it as chips. Click *Anna* to see her cards, add *Ben* to see the cards of either, add a tag to narrow them down. The rest is dimmed or hidden. The chips only write into the search (`@anna,ben #purchasing`), so the search field, the bar and the task list always show the same filter.
 
@@ -240,7 +240,7 @@ Click **+ ETVX** in the tab bar for a sheet with an empty step and a filled exam
 
 - Drag a topic onto another to move it there; copy, cut, paste and duplicate whole branches.
 - Search (⌘F) over titles, notes, tags and table cells, with filters such as `#tag`, `@name`, `owner:name`, `is:open`, `due:week`. Commas give alternatives (`#a,b`, `@anna,ben`). Topics that do not match are dimmed or hidden.
-- **Kanban board** template: columns that set the task status, cards that follow their status, and a filter bar with chips for people and tags.
+- **Kanban board** template: columns that set the task status and show how many cards they hold, cards that follow their status, and a filter bar with chips for people and tags.
 - Outline view (⇧⌘O) as a second view of the same data, editable in both directions.
 - Tabs for every sheet and every open note; ⌃Tab and ⌃⇧Tab move through them.
 - Connections between any two topics, frames around groups, several sheets per document.
@@ -392,7 +392,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (183 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (189 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

@@ -162,8 +162,9 @@ Eigene Durchsicht nach den Heuristiken von Nielsen an Bildschirmfotos (Chromium,
 | Die Filterleiste lag über dem Knopf „Elemente“ oben links | 8 Ästhetik, 3 Kontrolle | 3 | behoben: die Leiste beginnt rechts daneben |
 | Eine neue Karte in einer Spalte sah aus wie ein gewöhnliches Unterthema, nicht wie die anderen Karten | 4 Konsistenz | 2 | behoben: sie übernimmt die Formatierung einer Karte des Boards |
 | Die Vorlage war beim ersten Öffnen mit geschätzten Kartenbreiten angeordnet, eine breite Karte ragte über ihre Linie | 8 Ästhetik | 2 | behoben: ein neues Board wird sofort mit gemessenen Größen angeordnet |
-| Dass ein Thema Spalte werden kann, stand nur in den Details („Board-Spalte für Status“) | 6 Erkennen statt Erinnern | 2 | entschärft: auch über ⌘K („Board-Spalte für Status: …“); im Kontextmenü fehlt es weiter |
-| Spalten zeigen nicht, wie viele Karten sie enthalten; ein Limit je Spalte gibt es nicht | 1 Sichtbarkeit des Zustands | 1 | offen |
+| Dass ein Thema Spalte werden kann, stand nur in den Details („Board-Spalte für Status“) | 6 Erkennen statt Erinnern | 2 | behoben: auch über ⌘K und im Kontextmenü des Themas, mit Haken am geltenden Status |
+| Spalten zeigten nicht, wie viele Karten sie enthalten | 1 Sichtbarkeit des Zustands | 1 | behoben: Ring mit der Kartenzahl am Spaltenkopf, auch im Export. Ein Limit je Spalte gibt es weiter nicht |
+| Hilfe und Tutorials nannten das Board nicht | 10 Hilfe | 2 | behoben: Hinweis im Hilfe-Dialog, Abschnitt 8 in Tutorial 2 |
 | Karten haben die Astfarbe des Farbschemas, die Spaltenköpfe feste Statusfarben; im Schema „Klassisch“ passt das bei „Backlog“ nicht zusammen | 4 Konsistenz | 1 | offen |
 
 ## Offen vor einer Veröffentlichung

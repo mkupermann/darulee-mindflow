@@ -1075,5 +1075,8 @@
   "filter.clear": "Filter aufheben",
   "filter.showBar": "Filterleiste einblenden (Personen und Schlagworte)",
   "filter.hideBar": "Filterleiste ausblenden",
-  "search.example.any": "#einkauf,konzept — eines davon genügt (auch @anna,ben)"
+  "search.example.any": "#einkauf,konzept — eines davon genügt (auch @anna,ben)",
+  "kanban.card": "Karte",
+  "kanban.cards": "Karten",
+  "help.tipBoard": "Aufgaben als Board: Neu → Kanban-Board oder „+ Kanban“ unten. Eine Karte auf eine Spalte ziehen setzt ihren Status; die Leiste darüber filtert nach Personen und Schlagworten."
 }

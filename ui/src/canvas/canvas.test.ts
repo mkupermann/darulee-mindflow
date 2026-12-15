@@ -254,6 +254,19 @@ describe('scene', () => {
     expect(n.label!.y).toBeGreaterThan(n.h)
   })
 
+  it('shows on a board column how many cards it holds', () => {
+    const s = sheet()
+    const plain = scene0(s).nodes.get('a')!
+    expect(plain.suffix.map((x) => x.kind)).not.toContain('cards')
+    s.nodes.a.column_status = 'open'
+    const column = scene0(s).nodes.get('a')!
+    expect(column.suffix).toEqual([{ kind: 'cards', count: s.nodes.a.children.length }])
+    expect(column.w).toBeGreaterThan(plain.w)
+    // An empty column says so.
+    s.nodes.a.children = []
+    expect(scene0(s).nodes.get('a')!.suffix).toEqual([{ kind: 'cards', count: 0 }])
+  })
+
   it('makes room for task and indicator badges', () => {
     const s = sheet()
     const plain = scene0(s).nodes.get('b')!.w

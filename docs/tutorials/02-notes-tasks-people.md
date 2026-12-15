@@ -73,6 +73,23 @@ Open the "Tasks" tab. It lists the tasks of the "Document", the current "Sheet" 
 
 ![The task list filtered by person](img/02-task-list.png)
 
+## 8. Tasks as a Kanban board
+
+A board shows the same tasks in columns, one per status.
+
+1. Click "New" and choose "Kanban board". To add a board to the document you have open, click "+ Kanban" in the bar at the bottom instead.
+2. Drag the card "Get quotes" onto the column "In progress". The card moves there and its status is now "In progress". ⌘Z takes both back in one step.
+3. Select a card, open the "Topic" tab and change "Status" to "Done". The card moves to the column "Done".
+4. Select a column, press Tab and type a title. The new card is a task with the status of its column.
+
+The ring on each column shows how many cards it holds.
+
+The bar above the board lists the people and tags found on it. Click "Anna" to see her cards; the rest fades. Click "Ben" as well to see the cards of either, and a tag to narrow them down. "Hide others" removes the rest instead of fading it, "Clear filter" shows the whole board again. The bar only writes into the search field (`@anna,ben #purchasing`), so you can type the same there.
+
+![The Kanban board with "Get quotes" in the column "In progress" and the filter set to Anna](img/02-kanban.png)
+
+A board is an ordinary sheet in the layout "Tree downwards". Any topic can become a column: right-click it and choose "Board column for status", or set the same field in the "Topic" tab. A status without a column, such as "Cancelled" in the template, leaves the card where it is.
+
 ## What next
 
 - Change how topics look: [tutorial 3](03-format-and-present.md).

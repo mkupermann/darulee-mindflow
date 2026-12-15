@@ -2354,6 +2354,21 @@ export default function App() {
         if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: blankTask() })
         openDetails(node, 'task')
       } },
+      ...(sheet?.kind === 'mindmap' && n
+        ? [
+            {
+              label: t('kanban.column'),
+              run: () => {},
+              children: [
+                ...(['open', 'in_progress', 'blocked', 'done', 'cancelled'] as const).map((status) => ({
+                  label: `${n.column_status === status ? '✓ ' : ''}${t(`status.${status}`)}`,
+                  run: () => void exec({ type: 'set_column_status', sheet: sheet.id, node, status }),
+                })),
+                { label: `${n.column_status ? '' : '✓ '}${t('kanban.noColumn')}`, run: () => void exec({ type: 'set_column_status', sheet: sheet.id, node, status: null }) },
+              ],
+            },
+          ]
+        : []),
       {
         label: n?.study ? t('learn.unmark') : t('learn.mark'),
         topicOnly: true,
