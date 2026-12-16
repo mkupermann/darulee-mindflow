@@ -29,7 +29,7 @@ and turning the good parts into real BPMN processes, ArchiMate views and audit-r
 
 ## Why another business, workshop, activity management, process and mind map app?
 
-Most business tools stop where the real work starts. You collect ideas in one app, draw the process in a second, the architecture in a third, and keep the notes in a fourth. D'arulee MindFlow keeps that path in one place:
+Most business tools stop where the real work starts. This app is in production use and the requirements / usability are based on IT Program Management, Developers, Product Owners, SCRUM Masters, Line Managers, Coachs, Project Manager and people who need to immerse themself into a topic. I'm thankful and happy to receive those feedbacks. Hence, you collect ideas in one app, draw the process in a second, the architecture in a third, and keep the notes in a fourth. D'arulee MindFlow keeps that path in one place:
 
 - **Capture** at the speed of typing — Tab, Enter, or paste a whole outline.
 - **Enrich** each topic with notes, tasks, people, links, pictures, recordings and tables.
