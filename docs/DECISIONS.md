@@ -732,3 +732,7 @@ Vorgabe des Auftraggebers: Standardort neuer Kalender-Aufgaben ist der Eingang; 
 ## Filter chips: tags combine, tags of one kind are alternatives (16.12.2026)
 
 Vorgabe des Auftraggebers: clicking two tag chips shows the cards that carry both ("Bug" and "Blocker" → blocker bugs). Until now a second tag chip was added as an alternative. People stay alternatives (Anna or Ben), as decided with the filter bar. One exception, decided here: tags written "Kind: value" with the same kind ("Status: Offen", "Status: Geschlossen") are alternatives of each other, because a card carries one of them at most and combining them would always give nothing. The search syntax is unchanged (`#a #b` both, `#a,b` either); only what a chip writes changed.
+
+## Filter bar: pick lists instead of chips side by side (16.12.2026)
+
+Vorgabe des Auftraggebers. Each kind of filter is one chip that opens a list of its values. Decided here: tags written "Kind: value" get a list of their own per kind, since they are alternatives of each other anyway (see the entry above), and the list shows the value without the kind.

@@ -1072,6 +1072,8 @@
   "filter.label": "Filter the board",
   "filter.people": "People",
   "filter.tags": "Tags",
+  "filter.find": "Narrow the list …",
+  "filter.none": "Nothing found",
   "filter.clear": "Clear filter",
   "filter.showBar": "Show filter bar (people and tags)",
   "filter.hideBar": "Hide filter bar",

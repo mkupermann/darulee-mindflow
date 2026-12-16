@@ -757,10 +757,24 @@ def kanban_scenario(page, errors):
 
     # The filter bar: people and tags of the board as chips.
     bar = page.get_by_role("toolbar", name="Board filtern")
-    chips = bar.get_by_role("button").all_inner_texts()
-    check(chips == ["Anna", "Ben", "#einkauf", "#konzept", "#termin"], f"filter bar offers the people and tags of the board ({chips})")
+
+    def offered(title):
+        """Opens the pick list with this title (if it is closed) and returns its values."""
+        if bar.get_by_role("listbox", name=title).count() == 0:
+            bar.locator(f'.filter-pick[data-list="{title}"]').click()
+        return [x.strip() for x in bar.get_by_role("listbox", name=title).get_by_role("option").all_inner_texts()]
+
+    def pick(title, value):
+        offered(title)
+        bar.get_by_role("listbox", name=title).get_by_role("option", name=value, exact=True).click()
+
+    lists = bar.locator(".filter-pick").evaluate_all("els => els.map(e => e.dataset.list)")
+    check(lists == ["Personen", "Schlagworte"], f"the filter bar has one pick list per kind of filter ({lists})")
+    check(bar.get_by_role("option").count() == 0, "no values are spread out in the bar")
+    check(offered("Personen") == ["Anna", "Ben"] and offered("Schlagworte") == ["#einkauf", "#konzept", "#termin"], "the lists offer the people and tags of the board")
+    check(bar.get_by_role("listbox").count() == 1, "one list is open at a time")
     check(faded() == 0, "nothing is faded without a filter")
-    bar.get_by_role("button", name="Anna", exact=True).click()
+    pick("Personen", "Anna")
     page.wait_for_timeout(300)
     check(search.input_value() == "@anna", "a chip writes its term into the search")
     ns = nodes()
@@ -769,14 +783,19 @@ def kanban_scenario(page, errors):
     check(annas == {"Anforderungen sammeln", "Budget freigeben"}, f"Anna has two cards ({annas})")
     check(faded() == len(ns) - len(annas), f"everything but Anna's cards is faded ({faded()} of {len(ns)})")
     shot("03-filter-person")
-    bar.get_by_role("button", name="Ben", exact=True).click()
+    check(bar.get_by_role("listbox", name="Personen").count() == 1, "the list stays open for a second pick")
+    pick("Personen", "Ben")
     page.wait_for_timeout(300)
+    check(bar.locator('.filter-pick[data-list="Personen"]').inner_text().split() == ["Personen", "Anna", "+1", "▾"], f"the closed list names what is picked ({bar.locator('.filter-pick[data-list=Personen]').inner_text().split()})")
     check(search.input_value() == "@anna,ben", "a second person is an alternative")
     check(faded() == len(ns) - 4, f"cards of Anna or Ben stay ({faded()} faded)")
-    bar.get_by_role("button", name="#einkauf", exact=True).click()
+    pick("Schlagworte", "#einkauf")
     page.wait_for_timeout(300)
     check(search.input_value() == "@anna,ben #einkauf", "a tag narrows the people's cards down")
     check(faded() == len(ns) - 1, f"only the purchasing card with a person stays ({faded()} faded)")
+    page.mouse.click(700, 700)
+    page.wait_for_timeout(200)
+    check(bar.get_by_role("listbox").count() == 0, "a click beside the bar closes the list")
     bar.get_by_label("Rest ausblenden").check()
     page.wait_for_timeout(300)
     shown = set(page.locator("[data-node]").evaluate_all("els => els.map(e => e.getAttribute('data-node'))"))
@@ -789,12 +808,11 @@ def kanban_scenario(page, errors):
     bar.get_by_label("Rest ausblenden").uncheck()
 
     # Tags combine: a second tag narrows the cards down instead of adding more.
-    chips = bar.locator(".filter-chip.tag")
-    names = chips.all_inner_texts()
-    chips.nth(0).click()
+    names = offered("Schlagworte")
+    pick("Schlagworte", names[0])
     page.wait_for_timeout(200)
     one = faded()
-    chips.nth(1).click()
+    pick("Schlagworte", names[1])
     page.wait_for_timeout(300)
     check(search.input_value() == f"{names[0]} {names[1]}", f"two tags are two terms that both have to fit ({search.input_value()})")
     check(faded() >= one, f"a second tag never shows more cards ({one} then {faded()} faded)")
@@ -2391,8 +2409,13 @@ def note_tasks_scenario(page, errors):
     task = node("Entwurf schreiben")["task"]
     check((task["project"], task["subject"]) == ("Haus am See", "Konzept"), f"project and subject are set on a task of the map: {task['project']}, {task['subject']}")
     bar = page.locator(".filter-bar")
-    check(bar.locator(".filter-chip.project").all_inner_texts() == ["Haus am See"] and bar.locator(".filter-chip.subject").all_inner_texts() == ["Konzept"], "the board's filter bar offers the project and the subject")
-    bar.locator(".filter-chip.project").click()
+    bar.locator('.filter-pick[data-list="Projekt"]').click()
+    projects = [x.strip() for x in bar.get_by_role("option").all_inner_texts()]
+    bar.locator('.filter-pick[data-list="Thema"]').click()
+    subjects = [x.strip() for x in bar.get_by_role("option").all_inner_texts()]
+    check(projects == ["Haus am See"] and subjects == ["Konzept"], f"the board's filter bar offers the project and the subject ({projects}, {subjects})")
+    bar.locator('.filter-pick[data-list="Projekt"]').click()
+    bar.get_by_role("option", name="Haus am See").click()
     page.wait_for_timeout(300)
     faded = page.locator("[data-node][opacity]").count()
     check(page.get_by_label("Suchen", exact=True).input_value() == 'projekt:"haus am see"' and faded >= 4, f"the chip filters the board by project ({faded} cards dimmed)")

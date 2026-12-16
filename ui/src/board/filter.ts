@@ -58,6 +58,22 @@ function fieldTerm(token: string): { kind: 'project' | 'subject'; value: string 
   return kind && value ? { kind, value } : null
 }
 
+/**
+ * The tags as pick lists: one for plain tags, one per kind of tag written
+ * "Kind: value" (in the order given). Inside a kind the value is the label.
+ */
+export function tagGroups(tags: string[]): { kind: string | null; tags: { tag: string; label: string }[] }[] {
+  const groups = new Map<string, { kind: string | null; tags: { tag: string; label: string }[] }>()
+  for (const tag of tags) {
+    const at = tag.indexOf(':')
+    const kind = at > 0 && tag.slice(at + 1).trim() ? tag.slice(0, at).trim() : null
+    const id = kind === null ? '' : normalize(kind)
+    if (!groups.has(id)) groups.set(id, { kind, tags: [] })
+    groups.get(id)!.tags.push({ tag, label: kind === null ? tag : tag.slice(at + 1).trim() })
+  }
+  return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([, g]) => g)
+}
+
 /** The search text with the chip switched: taken out where it is named, added otherwise. */
 export function toggleChip(query: string, kind: ChipKind, value: string, word: string = kind): string {
   const wanted = key(value)

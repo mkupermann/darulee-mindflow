@@ -3,7 +3,7 @@ import type { Document } from '../generated/Document'
 import type { Node } from '../generated/Node'
 import type { Task } from '../generated/Task'
 import { matches, parseQuery } from '../knowledge/query'
-import { activeChips, boardChips, clearChips, isBoard, toggleChip } from './filter'
+import { activeChips, boardChips, clearChips, isBoard, tagGroups, toggleChip } from './filter'
 
 const task = (assignees: string[]): Task => ({ status: 'open', priority: null, progress: null, start: null, due: null, completed: null, assignees, project: '', subject: '' })
 
@@ -142,5 +142,17 @@ describe('chips for project and subject', () => {
     expect(toggleChip('project:umzug @ben', 'project', 'Umzug', 'projekt')).toBe('@ben')
     expect(toggleChip(one, 'subject', 'Finanzen', 'thema')).toBe('projekt:"haus am see" thema:finanzen')
     expect(clearChips('wort #a @b projekt:x thema:"y z" ist:offen')).toBe('wort ist:offen')
+  })
+})
+
+describe('pick lists of the filter bar', () => {
+  it('gives tags of one kind their own list, named after the kind', () => {
+    expect(tagGroups(['Bug', 'Prio: High', 'Status: Offen', 'prio: Low', 'Task', 'Status: Test Dispatch'])).toEqual([
+      { kind: null, tags: [{ tag: 'Bug', label: 'Bug' }, { tag: 'Task', label: 'Task' }] },
+      { kind: 'Prio', tags: [{ tag: 'Prio: High', label: 'High' }, { tag: 'prio: Low', label: 'Low' }] },
+      { kind: 'Status', tags: [{ tag: 'Status: Offen', label: 'Offen' }, { tag: 'Status: Test Dispatch', label: 'Test Dispatch' }] },
+    ])
+    expect(tagGroups(['a'])).toEqual([{ kind: null, tags: [{ tag: 'a', label: 'a' }] }])
+    expect(tagGroups([])).toEqual([])
   })
 })

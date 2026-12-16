@@ -190,7 +190,7 @@ Any topic can be a task with status, priority, progress, start and due date. Mar
 
 **Kanban board.** The template *Kanban board* (New, or **+ Kanban** for a sheet in the open document) lays tasks out in columns: Backlog, In progress, Blocked, Done. A column sets the status: drop a card on it and the task takes that status, change the status and the card moves to its column. Both are one undo step. Each column shows how many cards it holds. Any topic can be made a column from its context menu or its details (*Board column for status*), so a board can have other columns or sit inside a larger map.
 
-The filter bar above a board shows the people and tags found on it as chips. Click *Anna* to see her cards, add *Ben* to see the cards of either, add a tag to narrow them down. Tags combine: *Bug* and *Blocker* show the cards that carry both. Only tags of one kind, written `Kind: value` (`Status: Open`, `Status: Closed`), are alternatives. The rest is dimmed or hidden. The chips only write into the search (`@anna,ben #purchasing`), so the search field, the bar and the task list always show the same filter.
+The filter bar above a board has one pick list per kind of filter: people, tags, project, subject, and one for each kind of tag written `Kind: value` (*Status*, *Prio* …). Open *People* and tick *Anna* to see her cards, tick *Ben* as well to see the cards of either, pick a tag to narrow them down. Tags combine: *Bug* and *Blocker* show the cards that carry both. Only tags of one kind, written `Kind: value` (`Status: Open`, `Status: Closed`), are alternatives. The rest is dimmed or hidden. The chips only write into the search (`@anna,ben #purchasing`), so the search field, the bar and the task list always show the same filter.
 
 <img src="docs/readme/img/kanban.png" alt="The Kanban board template with the columns Backlog, In progress, Blocked and Done; the filter bar above it has the chip Anna switched on, her two cards stand out and the rest is dimmed" width="100%">
 
@@ -433,7 +433,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (414 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (420 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

@@ -1072,6 +1072,8 @@
   "filter.label": "Board filtern",
   "filter.people": "Personen",
   "filter.tags": "Schlagworte",
+  "filter.find": "Liste eingrenzen …",
+  "filter.none": "Nichts gefunden",
   "filter.clear": "Filter aufheben",
   "filter.showBar": "Filterleiste einblenden (Personen und Schlagworte)",
   "filter.hideBar": "Filterleiste ausblenden",
