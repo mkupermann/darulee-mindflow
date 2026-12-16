@@ -68,7 +68,7 @@ interface Props {
   /** A table cell was double-clicked. */
   onEditCell?: (node: string, row: number, column: number) => void
   /** Right click; `node` is set when it was on a topic. */
-  onContextMenu: (at: { x: number; y: number; node: string | null; world: Vec }) => void
+  onContextMenu: (at: { x: number; y: number; node: string | null; frame?: string | null; world: Vec }) => void
   /** Files dropped on a topic (`node`) or on empty canvas (`world`). */
   onDropFiles: (files: File[], node: string | null, world: Vec) => void
   /** A line drawn from an anchor; `target` is null when released on empty canvas. */
@@ -388,7 +388,12 @@ export function Canvas(props: Props) {
     const under = document.elementsFromPoint(x, y)
     const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean) ?? null
     const rect = containerRef.current!.getBoundingClientRect()
-    props.onContextMenu({ x, y, node, world: toWorld(vp, { x: x - rect.left, y: y - rect.top }) })
+    // A frame under the pointer: its title, or the free room inside it (the innermost one when frames nest).
+    const title = under.map((el) => el.closest('[data-frame]')?.getAttribute('data-frame')).find(Boolean) ?? null
+    const p = { x: x - rect.left, y: y - rect.top }
+    const around = frames.filter(({ screen }) => p.x >= screen.x && p.x <= screen.x + screen.w && p.y >= screen.y && p.y <= screen.y + screen.h).sort((a, b) => a.screen.w * a.screen.h - b.screen.w * b.screen.h)[0]
+    const frame = node ? null : (title ?? around?.f.id ?? null)
+    props.onContextMenu({ x, y, node, frame, world: toWorld(vp, p) })
   }
 
   const onPointerDown = (e: ReactPointerEvent) => {

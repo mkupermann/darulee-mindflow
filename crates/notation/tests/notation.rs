@@ -600,3 +600,25 @@ fn archimate_properties_labels_and_containers_survive_the_exchange() {
     }
     assert!(!archimate_xml::export("M", &[(&plain, &sizes)], "de").contains("propertyDefinition"));
 }
+
+/// The label of a diagram element stands in the middle of its shape; only
+/// the text annotation is written from the left.
+#[test]
+fn labels_of_elements_are_centred() {
+    use mindmap_core::TextAlign;
+    use mindmap_notation::kind_style;
+    for kind in [
+        "archimate.Capability",
+        "archimate.BusinessProcess",
+        "bpmn.task",
+        "bpmn.task.user",
+        "bpmn.subprocess",
+    ] {
+        let style = kind_style(kind, false).unwrap_or_else(|| panic!("{kind} has a style"));
+        assert_eq!(style.text_align, Some(TextAlign::Center), "{kind}");
+    }
+    assert_eq!(
+        kind_style("bpmn.annotation", false).unwrap().text_align,
+        Some(TextAlign::Left)
+    );
+}

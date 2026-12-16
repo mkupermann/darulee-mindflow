@@ -67,6 +67,8 @@ fn base(shape: ShapeKind, fill: &str) -> Style {
         padding_x: Some(8.0),
         padding_y: Some(6.0),
         max_text_width: Some(160.0),
+        // A label stands in the middle of its shape, as the notations draw it.
+        text_align: Some(mindmap_core::TextAlign::Center),
         shadow: Some(false),
         label_position: Some(LabelPosition::Inside),
         ..Style::default()

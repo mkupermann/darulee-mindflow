@@ -1334,5 +1334,9 @@
   "drop.column": "In die Spalte „{topic}“",
   "drop.under": "Unter „{topic}“ hängen",
   "drop.done": "„{task}“: {what}",
-  "places.undo": "Rückgängig"
+  "places.undo": "Rückgängig",
+  "frame.removeKeep": "Rahmen entfernen (Inhalt bleibt)",
+  "frame.rename": "Rahmen umbenennen",
+  "frame.removeAll": "Rahmen mit Inhalt löschen ({n} Themen)",
+  "frame.removedAll": "Rahmen mit Inhalt gelöscht."
 }

@@ -1132,7 +1132,10 @@ export default function App() {
   const removeSelected = useCallback(async () => {
     if (!sheet) return
     const nodeEdge = deleteSelection(sheet, selection.nodes, selection.edges)
-    const frames: Command[] = selection.frames.map((frame) => ({ type: 'remove_frame', sheet: sheet.id, frame }))
+    // A frame all of whose topics are deleted goes with them: an empty frame would stay behind unseen.
+    const gone = new Set(withDescendants(sheet, selection.nodes))
+    const emptied = Object.values(sheet.frames).filter((f) => !selection.frames.includes(f.id) && f.members.some((id) => sheet.nodes[id]) && f.members.every((id) => !sheet.nodes[id] || gone.has(id))).map((f) => f.id)
+    const frames: Command[] = [...selection.frames, ...emptied].map((frame) => ({ type: 'remove_frame', sheet: sheet.id, frame }))
     const commands = [...frames, ...(nodeEdge?.type === 'batch' ? nodeEdge.commands : [])]
     if (!commands.length) return
     const next = selectionAfterDelete(sheet, selection.nodes)
@@ -2610,6 +2613,28 @@ export default function App() {
     return diagram ? items.filter((i) => !i.topicOnly) : items
   }
 
+  /** What can be done with a frame: take it away and keep what is in it, rename it, or delete it with its content. */
+  const frameMenu = (frame: string): MenuItem[] => {
+    const f = sheet?.frames[frame]
+    if (!sheet || !f) return []
+    const members = f.members.filter((id) => sheet.nodes[id])
+    return [
+      { label: t('frame.removeKeep'), run: () => void exec({ type: 'remove_frame', sheet: sheet.id, frame }).then((d) => d && setSelection(EMPTY_SELECTION)) },
+      { label: t('frame.rename'), run: () => setEditingFrame(frame) },
+      {
+        label: t('frame.removeAll').replace('{n}', String(members.length)),
+        run: () => {
+          const content = deleteSelection(sheet, members, [])
+          const commands: Command[] = [{ type: 'remove_frame', sheet: sheet.id, frame }, ...(content?.type === 'batch' ? content.commands : [])]
+          void exec({ type: 'batch', commands }).then((d) => {
+            if (!d) return
+            setSelection(EMPTY_SELECTION)
+            toast(t('frame.removedAll'), undefined, { action: t('toast.undo'), run: () => apply(api.undo) })
+          })
+        },
+      },
+    ]
+  }
   const canvasMenu = (world: Vec): MenuItem[] => [
     { label: sheet && sheet.kind !== 'mindmap' ? t('menu.newElementHere') : t('menu.newTopicHere'), run: () => createAt(world) },
     { label: t('clip.paste'), shortcut: '⌘V', run: pasteFromMenu },
@@ -3602,9 +3627,11 @@ export default function App() {
               return sh && status ? setStatus(sh, node, status === 'done' ? 'open' : 'done', today()) : null
             })
           }
-          onContextMenu={({ x, y, node, world }) => {
+          onContextMenu={({ x, y, node, frame, world }) => {
             if (node && !selection.nodes.includes(node)) setSelection({ nodes: [node], edges: [], frames: [] })
-            setMenu({ x, y, items: node ? nodeMenu(node) : canvasMenu(world) })
+            // On a frame: what can be done with the frame first, then the menu of the sheet.
+            if (!node && frame && sheet.frames[frame]) setSelection({ nodes: [], edges: [], frames: [frame] })
+            setMenu({ x, y, items: node ? nodeMenu(node) : frame && sheet.frames[frame] ? [...frameMenu(frame), { label: '', separator: true, run: () => {} }, ...canvasMenu(world)] : canvasMenu(world) })
           }}
           onDropFiles={(files, node, world) => (node ? attachFiles(sheet.id, node, files) : attachToNewTopic(files, world))}
           onPointerAt={(at) => {

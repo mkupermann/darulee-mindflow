@@ -1774,9 +1774,11 @@ label.inline {
 .search-results {
   position: absolute;
   top: 36px;
-  left: 0;
+  /* The search field stands at the right end of the toolbar: the list hangs
+     from its right edge and opens to the left, so it stays inside the window. */
+  right: 0;
   z-index: 6;
-  width: 300px;
+  width: min(300px, calc(100vw - 24px));
   max-height: 360px;
   margin: 0;
   padding: 4px;
@@ -3192,6 +3194,17 @@ summary:focus-visible,
 
 .app.presenting .canvas {
   pointer-events: none;
+}
+
+/* The tabs go too, and the map takes the whole height: with the tabs shown the
+   app has four grid rows, and hiding toolbar and sheet bar alone moved the map
+   into a row of no height. */
+.app.presenting .tabbar {
+  display: none;
+}
+.app.presenting,
+.app.presenting:has(> .tabbar) {
+  grid-template-rows: minmax(0, 1fr);
 }
 
 .present-bar {

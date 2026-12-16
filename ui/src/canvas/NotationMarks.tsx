@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { fontStack } from './fonts'
-import { BAND, type SceneNode } from './scene'
+import { BAND, symbolBox, type SceneNode } from './scene'
 
 /** Markers that make a shape a BPMN or ArchiMate element: triggers, task types, gateway symbols, layer icons. */
 export function NotationMarks({ n, ink, paper }: { n: SceneNode; ink: string; paper: string }) {
@@ -12,7 +12,9 @@ export function NotationMarks({ n, ink, paper }: { n: SceneNode; ink: string; pa
 
   if (notation === 'archimate') {
     const icon = archimateIcon(a, ink, paper)
-    return icon ? <g transform={`translate(${w - 20},4)`}>{icon}</g> : null
+    // Inside the shape also when it is not a box (a hexagon's top edge is shorter).
+    const at = symbolBox(kind, n.style.shape, w, h)
+    return icon ? <g transform={`translate(${at ? at.x : w - 20},${at ? at.y : 4})`}>{icon}</g> : null
   }
 
   if (a === 'pool' || a === 'lane') {

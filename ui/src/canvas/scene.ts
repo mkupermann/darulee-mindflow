@@ -334,7 +334,25 @@ export function measureNode(node: Node, style: Full, measure: MeasureFn, sub: { 
       }[style.label_position]
       label = { ...pos, w: lw, h: lh }
     }
-    return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w: fixed.x, h: fixed.y, dy: 0, label, image, table }
+    // The size set is the least size: an element whose text sits inside grows
+    // in height until the text with its padding fits and no line lies over
+    // the element's symbol.
+    let h = fixed.y
+    if (!label && !image) {
+      h = Math.max(h, Math.ceil(textH + 2 * style.padding_y))
+      const symbol = symbolBox(node.kind, style.shape, fixed.x, h)
+      if (symbol) {
+        const top = (h - textH) / 2
+        const hits = text.lines.some((line, i) => {
+          const y0 = top + i * lineHeight
+          const left = style.text_align === 'left' ? style.padding_x : style.text_align === 'right' ? fixed.x - style.padding_x - line.width : (fixed.x - line.width) / 2
+          return y0 < symbol.y + symbol.h && y0 + lineHeight > symbol.y && left < symbol.x + symbol.w && left + line.width > symbol.x
+        })
+        // The text starts below the symbol; the room is kept on both sides so it stays in the middle.
+        if (hits) h = Math.max(h, Math.ceil(textH + 2 * (symbol.y + symbol.h + 2)))
+      }
+    }
+    return { text, lineHeight, prefix, suffix, badgeSize, iconWidth, content, w: fixed.x, h, dy: 0, label, image, table }
   }
   // Handwriting lies around the centre; the topic grows until it all fits inside.
   const ink = inkReach(node)
@@ -574,4 +592,23 @@ function fitSticky(node: Node, style: Full, measure: MeasureFn): Full {
     font = Math.max(9, Math.floor(font * 0.92 * 10) / 10)
   }
   return font === style.font_size ? style : { ...style, font_size: font }
+}
+
+/** Size of the symbol that marks a diagram element's type. */
+const SYMBOL = 16
+
+/**
+ * Where the type symbol of a diagram element sits, relative to its top-left
+ * corner: ArchiMate elements carry it top right, typed BPMN tasks top left.
+ * In a hexagon it moves in to the end of the top edge. Null for topics,
+ * containers and elements without a symbol.
+ */
+export function symbolBox(kind: string | null | undefined, shape: string, w: number, h: number): Rect | null {
+  if (!kind || isBanded(kind) || isTitledContainer(kind)) return null
+  if (kind.startsWith('archimate.')) {
+    const inset = shape === 'hexagon' ? Math.min(h * 0.35, w / 3) : 0
+    return { x: w - inset - SYMBOL - 4, y: 4, w: SYMBOL, h: SYMBOL }
+  }
+  if (/^bpmn\.task\.\w+/.test(kind)) return { x: 6, y: 6, w: SYMBOL, h: SYMBOL }
+  return null
 }

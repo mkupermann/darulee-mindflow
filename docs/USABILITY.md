@@ -225,6 +225,15 @@ Befund des Auftraggebers: Es ist nicht zu erkennen, wohin Aufgaben gehören und 
 - Offen (Schwere 1): „+“ in der Aufgabenliste erscheint erst beim Überfahren der Zeile; mit der Tastatur ist es erreichbar.
 - Offen (Schwere 1): Eingeklapptes in der Notiz-Vorschau gilt nur, solange die Notiz offen ist.
 
+## Meldungen des Auftraggebers vom 16.12.2026
+
+| Befund | Heuristik | Schwere | Stand |
+|---|---|---|---|
+| Lange Beschriftung in Notationselementen lief über den Rand, linksbündig, das Typsymbol lag im Text bzw. außerhalb des Sechsecks | 8 Ästhetik, 4 Konsistenz | 3 | behoben: Element wächst in der Höhe, Text mittig, Symbol innerhalb der Form und frei vom Text |
+| Suchergebnisse rechts zur Hälfte abgeschnitten | 1 Sichtbarkeit | 3 | behoben: Liste hängt an der rechten Kante des Suchfelds und öffnet nach links |
+| Rahmen ließ sich nicht löschen, ohne den Inhalt zu löschen; Entfernen nur über den Detailbereich auffindbar | 3 Kontrolle, 6 Wiedererkennen | 3 | behoben: Rechtsklick auf Rahmen (Titel oder freie Fläche) bietet „Rahmen entfernen (Inhalt bleibt)“, „umbenennen“, „mit Inhalt löschen (n Themen)“; ein durch Löschen geleerter Rahmen geht mit |
+| „Präsentation starten“ zeigte eine leere Fläche, sobald Reiter sichtbar waren | 1 Sichtbarkeit, 9 Fehler | 4 | behoben: Reiter werden beim Präsentieren ausgeblendet, die Fläche nimmt die ganze Höhe |
+
 ## Offen vor einer Veröffentlichung
 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.

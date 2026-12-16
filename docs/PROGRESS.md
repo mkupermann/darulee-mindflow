@@ -229,6 +229,12 @@
 - Geprüft: alle Sprunganker und Dateiverweise in beiden READMEs und den Leitfäden (Skript), jede Funktion der Tabelle am Code, die Werkzeugzahl 41 über einen Test mit Gegenprobe. Nicht geprüft: Darstellung der Tabelle auf GitHub im schmalen Fenster und auf dem Handy.
 - Offen: Das deutsche README heißt „Kurzfassung“, führt die Aufgaben aber weiter ausführlich; seine Tabelle hat keine Sprunglinks, weil der deutsche Rundgang keine Zwischenüberschriften hat. Der Satz „in production use“ ist entfallen (Widerspruch zu „in development“); Entscheidung des Auftraggebers.
 
+### Vier Meldungen vom 16.12.2026
+- Notationselemente: Mindestgröße statt fester Größe, wenn der Text nicht passt; Beschriftung mittig (Katalog, `text_align: Center`, Anmerkung bleibt links); Typsymbol über `symbolBox` innerhalb der Form (Sechseck: am Ende der Oberkante), Text weicht ihm aus.
+- Suchergebnisse innerhalb des Fensters; Rahmen-Kontextmenü; Präsentation mit sichtbaren Reitern.
+- Geprüft: Vitest (Wachsen, Symbol frei, Sechseck), Rust (Ausrichtung), Browser WebKit und Chromium für jeden Punkt; `scripts/ui_check.py` um `board_scenario` erweitert (441 Prüfungen grün, jetzt auch mit `UI_URL`/`RPC_PORT` gegen andere Ports lauffähig). Nachgestellt mit einer Kopie der Datei des Auftraggebers, die Datei selbst nicht verändert.
+- Nicht geprüft: im echten App-Fenster. Bestehende Elemente, deren Ausrichtung der Nutzer selbst auf „links“ gesetzt hat, bleiben links (Überschreibung am Objekt).
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

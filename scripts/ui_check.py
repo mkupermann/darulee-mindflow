@@ -20,7 +20,21 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
-URL = "http://localhost:5173/"
+# Where the UI and the core run; the defaults are those of `tauri dev`.
+URL = os.environ.get("UI_URL", "http://localhost:5173/")
+RPC_PORT = os.environ.get("RPC_PORT", "5174")
+
+if RPC_PORT != "5174":
+    # The scenarios call the core at the port of `tauri dev`; send those calls to the one in use.
+    from playwright.sync_api import Page
+
+    def _to_port(original):
+        def call(self, expression, *args, **kwargs):
+            return original(self, expression.replace("127.0.0.1:5174", f"127.0.0.1:{RPC_PORT}"), *args, **kwargs)
+        return call
+
+    for _name in ("evaluate", "wait_for_function"):
+        setattr(Page, _name, _to_port(getattr(Page, _name)))
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/mindmap-ui-check")
 OUT.mkdir(parents=True, exist_ok=True)
 ENGINE = os.environ.get("ENGINE", "chromium")
@@ -30,8 +44,8 @@ MOD = "Meta" if sys.platform == "darwin" else "Control"
 def main() -> int:
     # Snapshots left by earlier runs would open the recovery dialog over every scenario.
     import shutil, tempfile
-    shutil.rmtree(Path(tempfile.gettempdir()) / "mindmap-recovery-5174", ignore_errors=True)
-    (Path(tempfile.gettempdir()) / "mindmap-recovery-5174").mkdir(exist_ok=True)
+    shutil.rmtree(Path(tempfile.gettempdir()) / f"mindmap-recovery-{RPC_PORT}", ignore_errors=True)
+    (Path(tempfile.gettempdir()) / f"mindmap-recovery-{RPC_PORT}").mkdir(exist_ok=True)
     errors: list[str] = []
     with sync_playwright() as p:
         for scheme in ("light", "dark"):
@@ -115,6 +129,14 @@ def main() -> int:
         page.on("console", lambda m: m.type == "error" and errors.append(f"[mouse] {m.text}"))
         page.on("pageerror", lambda e: errors.append(f"[mouse] {e}"))
         mouse_scenario(page, errors)
+        browser.close()
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1280, "height": 800}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[board] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[board] {e}"))
+        board_scenario(page, errors)
         browser.close()
 
         browser = getattr(p, ENGINE).launch()
@@ -322,6 +344,56 @@ def drag(page, src, dst):
         page.mouse.move(x, y)
     page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2)
     page.mouse.up()
+
+
+def board_scenario(page, errors):
+    """Presenting with tabs shown, the frame menu, the search results inside the window."""
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[board] {what}")
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.wait_for_timeout(400)
+    root = page.locator("[data-node]").first
+    root.click()
+    for text in ["Eins", "Zwei"]:
+        page.keyboard.press("Tab"); page.keyboard.type(text); page.keyboard.press("Enter"); page.keyboard.press("Escape"); root.click()
+    # A second sheet: the tabs appear, which once squeezed the presentation to nothing.
+    page.locator(".sheet-tab.add", has_text="BPMN").first.click()
+    page.wait_for_timeout(600)
+    page.locator(".sheet-tab").first.click()
+    page.wait_for_timeout(600)
+    check(page.locator(".tabbar").count() == 1, "tabs shown with two sheets")
+    page.keyboard.press("Meta+Shift+p" if sys.platform == "darwin" else "Control+Shift+p")
+    page.wait_for_timeout(900)
+    canvas = page.evaluate("() => document.querySelector('.canvas').getBoundingClientRect().height")
+    bar = page.evaluate("() => { const r = document.querySelector('.present-bar').getBoundingClientRect(); return [r.top, r.bottom] }")
+    check(canvas > 700, f"presenting with tabs: the map has the window's height ({canvas:.0f})")
+    check(bar[0] >= 0 and bar[1] <= 800, "presenting with tabs: the control bar is inside the window")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(400)
+    # A frame around the two subtopics, removed from its menu: the topics stay.
+    a = page.locator("[data-node]", has_text="Eins").first
+    b = page.locator("[data-node]", has_text="Zwei").first
+    a.click(); b.click(modifiers=["Shift"])
+    page.keyboard.press("Meta+g" if sys.platform == "darwin" else "Control+g")
+    page.wait_for_timeout(500)
+    page.keyboard.press("Escape")
+    title = page.locator("[data-frame]").first.bounding_box()
+    page.mouse.click(title["x"] + title["width"] - 12, title["y"] + title["height"] / 2, button="right")
+    page.wait_for_timeout(300)
+    page.get_by_role("menuitem", name="Rahmen entfernen (Inhalt bleibt)").click()
+    page.wait_for_timeout(500)
+    check(page.locator("[data-frame]").count() == 0 and page.locator("[data-node]", has_text="Eins").count() == 1, "removing a frame from its menu keeps its topics")
+    # The search results hang from the search field and stay inside the window.
+    page.keyboard.press("Meta+f" if sys.platform == "darwin" else "Control+f")
+    page.keyboard.type("Ein")
+    page.wait_for_timeout(500)
+    right = page.evaluate("() => { const e = document.querySelector('.search-results'); return e ? e.getBoundingClientRect().right : null }")
+    check(right is not None and right <= page.viewport_size["width"], f"search results inside the window ({right})")
+    page.keyboard.press("Escape")
 
 
 def mouse_scenario(page, errors):
@@ -1302,7 +1374,7 @@ def mcp_scenario(page, errors):
         msg = {"jsonrpc": "2.0", "method": method, "params": params or {}}
         if id is not None:
             msg["id"] = id
-        req = urllib.request.Request("http://127.0.0.1:5174/mcp", data=_json.dumps(msg).encode(), headers={"content-type": "application/json"})
+        req = urllib.request.Request(f"http://127.0.0.1:{RPC_PORT}/mcp", data=_json.dumps(msg).encode(), headers={"content-type": "application/json"})
         with urllib.request.urlopen(req) as r:
             body = r.read().decode()
             return _json.loads(body) if body else None
@@ -1342,7 +1414,7 @@ def mcp_scenario(page, errors):
     page.keyboard.type("Assistenten")
     page.keyboard.press("Enter")
     page.wait_for_selector(".mcp-dialog")
-    check("http://127.0.0.1:5174/mcp" in page.locator(".mcp-dialog").inner_text(), "dialog shows how to connect")
+    check(f"http://127.0.0.1:{RPC_PORT}/mcp" in page.locator(".mcp-dialog").inner_text(), "dialog shows how to connect")
     page.screenshot(path=str(OUT / "mcp-02-dialog.png"))
     page.keyboard.press("Escape")
 
@@ -3127,7 +3199,7 @@ def learn_scenario(page, errors):
     import json as _json, urllib.request
     def tool(name, args):
         msg = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": args}}
-        req = urllib.request.Request("http://127.0.0.1:5174/mcp", data=_json.dumps(msg).encode(), headers={"content-type": "application/json"})
+        req = urllib.request.Request(f"http://127.0.0.1:{RPC_PORT}/mcp", data=_json.dumps(msg).encode(), headers={"content-type": "application/json"})
         return _json.loads(urllib.request.urlopen(req).read())["result"]
     tool("propose_cards", {"topic": ids[2], "cards": [{"front": "Wer unterschreibt?", "back": "Zwei Personen"}]})
     page.wait_for_selector("[data-section=proposed] .learn-card", timeout=6000)

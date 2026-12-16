@@ -751,3 +751,10 @@ Vorgabe des Auftraggebers: Das README soll jede Buyer Persona ansprechen.
 - **Rundgang gekürzt, nichts gelöscht.** Die langen Absätze zu Notizen und Aufgaben stehen wortgleich in `docs/guide/notes.md` und `docs/guide/tasks.md`; der Rundgang hat dafür eigene kurze Abschnitte für Kanban-Board, Aufgaben-Kalender (mit neuem Bild aus `scripts/readme_media.py calendar`) und KI-Chat.
 - **Korrigiert:** „40 tools“ der Assistenten-Schnittstelle sind 41 (belegt über `tools/list`, ein Test hält die Zahl im README jetzt aktuell); der Status-Punkt „Fremdlizenzen noch nicht erzeugt“ war überholt; ein Sprunganker im deutschen README führte ins Leere.
 - **Offen:** Der Satz „in production use“ ist entfallen, weil er dem Abzeichen „in development“ und dem Hinweis auf den kaum geprüften Windows-Installer widersprach. Ob und wie er zurückkommt, entscheidet der Auftraggeber.
+
+## 2026-12-16 – Feste Größe von Notationselementen ist eine Mindestgröße
+Meldung des Auftraggebers mit Bildschirmfoto: Text lief aus den Elementen, stand links, das Symbol lag im Text.
+- Passt der Text bei der gesetzten Breite nicht in die Höhe, wächst das Element in der Höhe (Breite bleibt, damit Diagramme nicht auseinanderlaufen). Liegt eine Zeile unter dem Typsymbol, wächst es so weit, dass der Text unter dem Symbol beginnt und mittig bleibt.
+- Beschriftungen von Notationselementen stehen standardmäßig mittig, wie BPMN und ArchiMate sie zeichnen; die Textanmerkung bleibt linksbündig. Eine vom Nutzer gesetzte Ausrichtung gilt weiter (Kaskade).
+- Das Typsymbol sitzt in einem Sechseck am Ende der Oberkante statt in der Ecke des umschreibenden Rechtecks (dort lag es außerhalb der Form). Lage an einer Stelle (`symbolBox`) für Zeichnen und Platzbedarf.
+- Rahmen: Löschen über Entf entfernt weiterhin nur den gewählten Rahmen; neu ist das Kontextmenü mit „Inhalt bleibt“ und „mit Inhalt löschen“. Ein Rahmen, dessen Themen alle gelöscht werden, wird mit entfernt (sonst bliebe er leer und unsichtbar zurück).

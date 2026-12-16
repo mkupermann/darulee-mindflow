@@ -5,7 +5,7 @@ import { deleteSelection, indexAfter, moveNodes, selectionAfterDelete } from '..
 import { clipToRect, crossEdge, treeConnector } from './geometry'
 import { neighbour, placeChild, placeSiblingBelow } from './navigation'
 import type { ResolvedSheet } from '../generated/ResolvedSheet'
-import { buildScene, contentBounds, FALLBACK_STYLE, measureNode, nodeRect, resizable, topmost, withDescendants, type Full } from './scene'
+import { buildScene, contentBounds, FALLBACK_STYLE, measureNode, nodeRect, resizable, symbolBox, topmost, withDescendants, type Full } from './scene'
 import { layoutText, type BaseText } from './richtext'
 import { outerSize, shapePath } from './shapes'
 import type { MeasureFn } from './text'
@@ -366,5 +366,54 @@ describe('commands built by the UI', () => {
     expect(indexAfter(s, 'a')).toEqual({ parent: 'root', index: 1 })
     expect(selectionAfterDelete(s, ['a1'])).toBe('a')
     expect(selectionAfterDelete(s, ['root'])).toBeNull()
+  })
+})
+
+describe('diagram elements with text that does not fit their fixed size', () => {
+  // An ArchiMate capability as the palette places it: 130 × 60, 13 pt, centred text.
+  const style: Full = { ...FALLBACK_STYLE, shape: 'rounded_rectangle', font_size: 13, line_height: 1.35, padding_x: 8, padding_y: 6, text_align: 'center', max_text_width: 160 }
+  const el = (text: string, extra: object = {}) => ({ ...node('e', null, [], 0, 0, text), kind: 'archimate.Capability', size: { x: 130, y: 60 }, ...extra })
+  /** True when a line of the text lies over the element's symbol. */
+  const overSymbol = (text: string, extra: object = {}) => {
+    const n = el(text, extra)
+    const m = measureNode(n, style, measure)
+    const box = symbolBox(n.kind, (extra as { shape?: string }).shape ?? style.shape, m.w, m.h)!
+    const lineH = style.font_size * style.line_height
+    const top = (m.h - m.text.lines.length * lineH) / 2
+    return m.text.lines.some((line, i) => {
+      const y0 = top + i * lineH
+      const x1 = m.w / 2 + line.width / 2
+      return y0 < box.y + box.h && y0 + lineH > box.y && x1 > box.x
+    })
+  }
+
+  it('a short label leaves the element as it is', () => {
+    const m = measureNode(el('Status'), style, measure)
+    expect([m.w, m.h]).toEqual([130, 60])
+  })
+
+  it('the element grows in height until the text and its padding fit', () => {
+    const m = measureNode(el('Migration will continue parallely to fixing'), style, measure)
+    const textH = m.text.lines.length * 13 * 1.35
+    expect(m.text.lines.length).toBeGreaterThanOrEqual(3)
+    expect(m.w).toBe(130)
+    expect(m.h).toBeGreaterThanOrEqual(textH + 2 * 6)
+  })
+
+  it('no line of the text lies over the symbol in the corner', () => {
+    // Two lines whose first is wide: at 60 high it would run under the symbol.
+    expect(overSymbol('Hansen fix any issues')).toBe(false)
+    expect(overSymbol('Michael to Compare and Check')).toBe(false)
+  })
+
+  it('in a hexagon the symbol sits inside the shape, on its top edge', () => {
+    const box = symbolBox('archimate.Capability', 'hexagon', 172, 85)!
+    const inset = Math.min(85 * 0.35, 172 / 3)
+    expect(box.x + box.w).toBeLessThanOrEqual(172 - inset)
+    expect(box.x).toBeGreaterThan(172 / 2)
+    // A plain box keeps it in the top right corner; topics and containers have none.
+    expect(symbolBox('archimate.Capability', 'rounded_rectangle', 130, 60)).toEqual({ x: 110, y: 4, w: 16, h: 16 })
+    expect(symbolBox(null, 'rounded_rectangle', 130, 60)).toBeNull()
+    expect(symbolBox('archimate.Grouping', 'rectangle', 300, 200)).toBeNull()
   })
 })

@@ -1334,5 +1334,9 @@
   "drop.column": "Into the column “{topic}”",
   "drop.under": "Put below “{topic}”",
   "drop.done": "“{task}”: {what}",
-  "places.undo": "Undo"
+  "places.undo": "Undo",
+  "frame.removeKeep": "Remove frame (content stays)",
+  "frame.rename": "Rename frame",
+  "frame.removeAll": "Delete frame with its content ({n} topics)",
+  "frame.removedAll": "Frame deleted with its content."
 }
