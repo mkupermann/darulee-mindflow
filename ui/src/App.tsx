@@ -186,6 +186,10 @@ export default function App() {
   const [backendMissing, setBackendMissing] = useState(false)
   const [sheetId, setSheetId] = useState<string | null>(null)
   const [viewport, setViewport] = useState<Viewport>({ cx: 0, cy: 0, zoom: 1, width: 800, height: 600 })
+  /** Zoom and position each sheet was left with. */
+  const sheetViews = useRef(new Map<string, { cx: number; cy: number; zoom: number }>())
+  /** Set when one goes to a sheet that exists: its remembered view is shown instead of fitting it. */
+  const restoreView = useRef(false)
   const [rawSelection, setSelection] = useState<Selection>(EMPTY_SELECTION)
   // Key handlers read `editingStore.get()`: it changes immediately, React state only after a render.
   const [editingStore] = useState(() => createStore<Editing | null>(null))
@@ -799,9 +803,17 @@ export default function App() {
     const b = contentBounds(scene)
     // Fitting needs the measured stage size, so it cannot be derived during render.
     // oxlint-disable-next-line react/set-state-in-effect
-    setViewport((vp) => (b ? fitClear(vp, b, paletteWidth, minimap && scene.order.length > 1) : { ...vp, cx: 0, cy: 0, zoom: 1 }))
+    // Coming back to a sheet shows it as it was left; only a sheet not seen yet is fitted.
+    const seen = restoreView.current ? sheetViews.current.get(sheet?.id ?? '') : undefined
+    restoreView.current = false
+    setViewport((vp) => (seen ? { ...vp, ...seen } : b ? fitClear(vp, b, paletteWidth, minimap && scene.order.length > 1) : { ...vp, cx: 0, cy: 0, zoom: 1 }))
     setFitPending(false)
-  }, [scene, viewport.width, fitPending, paletteWidth, minimap])
+  }, [scene, sheet?.id, viewport.width, fitPending, paletteWidth, minimap])
+
+  // Each sheet remembers where one was on it: zoom and position, for this session.
+  useEffect(() => {
+    if (sheet && !fitPending && viewport.width >= 50) sheetViews.current.set(sheet.id, { cx: viewport.cx, cy: viewport.cy, zoom: viewport.zoom })
+  }, [sheet, fitPending, viewport])
 
 
   // Centre a topic once its sheet is shown (after goTo).
@@ -1169,6 +1181,8 @@ export default function App() {
 
   const showDocument = (d: DocState | null) => {
     if (!d) return
+    // Another document: nothing of its sheets was seen yet.
+    sheetViews.current.clear()
     setFitPending(true)
     setSheetId(d.document.sheets[0].id)
     setSelection(EMPTY_SELECTION)
@@ -1898,6 +1912,7 @@ export default function App() {
     setNotesOpen(false)
     setView('map')
     if (tab.id !== sheet?.id) {
+      restoreView.current = true
       setFitPending(true)
       setSheetId(tab.id)
       setSelection(EMPTY_SELECTION)
@@ -2170,6 +2185,7 @@ export default function App() {
       setNotesOpen(false)
       setView('map')
       if (place.kind === 'topic') return goTo(place.sheet, place.node)
+      restoreView.current = true
       setFitPending(true)
       setSheetId(place.sheet)
       setSelection(EMPTY_SELECTION)
@@ -2671,6 +2687,7 @@ export default function App() {
 
   const showSheet = (id: string) => {
     if (!sheet || id === sheet.id) return
+    restoreView.current = true
     setFitPending(true)
     setSheetId(id)
     setSelection(EMPTY_SELECTION)

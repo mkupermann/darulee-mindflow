@@ -270,6 +270,14 @@ def main() -> int:
         places_scenario(page, errors)
         browser.close()
 
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[sheet view] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[sheet view] {e}"))
+        sheet_view_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1751,6 +1759,84 @@ def files_scenario(page, errors):
     check(tree_rows() == ["Woanders"], f"with a project open the chosen note folder is kept at the next start: {tree_rows()}")
     page.evaluate("fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_close', params: null }) }).then(r => r.json())")
     page.evaluate("localStorage.removeItem('project.path')")
+
+
+def sheet_view_scenario(page, errors):
+    """A sheet keeps its zoom and position while another sheet, the calendar or a note is shown."""
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[sheet view] {what}")
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Kanban-Board").click()
+    page.wait_for_timeout(500)
+    page.locator(".sheet-tab.add").first.click()
+    page.wait_for_function("document.querySelectorAll('.sheet-tab:not(.add)').length === 2")
+    tabs = page.locator(".sheet-tab:not(.add)")
+    tabs.first.click()
+    page.wait_for_function("document.querySelectorAll('[data-node]').length > 5")
+    page.wait_for_timeout(400)
+
+    def view():
+        box = page.locator("[data-node]").first.bounding_box()
+        return page.locator(".zoom-value").inner_text().strip(), round(box["x"]), round(box["y"])
+
+    same = lambda a, b: a[0] == b[0] and abs(a[1] - b[1]) <= 1 and abs(a[2] - b[2]) <= 1
+    fitted = view()
+    stage = page.locator(".canvas").bounding_box()
+    page.mouse.move(stage["x"] + stage["width"] / 2, stage["y"] + stage["height"] / 2)
+    page.keyboard.down("Meta")
+    page.mouse.wheel(0, -40)
+    page.keyboard.up("Meta")
+    page.mouse.wheel(180, 140)
+    page.wait_for_timeout(300)
+    mine = view()
+    check(not same(mine, fitted), f"zooming and moving changes the view: {fitted} -> {mine}")
+
+    tabs.nth(1).click()
+    page.wait_for_timeout(500)
+    tabs.first.click()
+    page.wait_for_function("document.querySelectorAll('[data-node]').length > 5")
+    page.wait_for_timeout(500)
+    check(same(view(), mine), f"back from another sheet, zoom and position are as they were left: {view()} (left {mine})")
+
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_selector(".calendar")
+    page.get_by_role("button", name="Aufgaben-Kalender", exact=True).click()
+    page.wait_for_function("document.querySelectorAll('[data-node]').length > 5")
+    page.wait_for_timeout(400)
+    check(same(view(), mine), f"and back from the calendar: {view()}")
+
+    # The other sheet, an empty one, keeps a view of its own.
+    zoom = lambda: page.locator(".zoom-value").inner_text().strip()
+    tabs.nth(1).click()
+    page.wait_for_timeout(500)
+    other = zoom()
+    page.mouse.move(stage["x"] + stage["width"] / 2, stage["y"] + stage["height"] / 2)
+    page.keyboard.down("Meta")
+    page.mouse.wheel(0, 60)
+    page.keyboard.up("Meta")
+    page.wait_for_timeout(300)
+    left = zoom()
+    tabs.first.click()
+    page.wait_for_timeout(500)
+    check(same(view(), mine), f"the first sheet is still as it was left: {view()}")
+    tabs.nth(1).click()
+    page.wait_for_timeout(500)
+    check(left != other and zoom() == left, f"each sheet keeps its own view: {zoom()} (left {left}, at first {other})")
+
+    # Asking for it still fits the sheet into the window.
+    tabs.first.click()
+    page.wait_for_timeout(400)
+    page.keyboard.press("Meta+k")
+    page.keyboard.type("An Fenster anpassen")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(500)
+    check(same(view(), fitted), f"“An Fenster anpassen” shows the whole sheet again: {view()} (fitted {fitted})")
 
 
 def places_scenario(page, errors):

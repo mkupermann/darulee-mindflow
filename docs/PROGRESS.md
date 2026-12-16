@@ -344,6 +344,12 @@ Nicht geprüft: alles davon in der echten Tauri-App (Chromium und WebKit über P
 - **Hilfe und Tutorial:** zwei Hinweise im Hilfe-Dialog; Tutorial 2 hat die Abschnitte 9 (Kalender) und 10 (Aufgaben in Notizen, Projekt und Thema) mit zwei Bildern (`calendar_shots` in `scripts/tutorial_shots.py`, einzeln ausgeführt; das ganze Skript lief nicht).
 - Geprüft: 1 Rust-Test der Schnittstelle, 6 Unit-Tests, 7 Browser-Prüfungen (KI gegen den Mock-Assistenten). Nicht geprüft: ein echter Assistent mit `set_task`; die Werkzeuge über einen echten MCP-Client; die englische Hilfe im Bild.
 
+## Blatt merkt sich Zoom und Position (2026-12-16, Fehlermeldung des Auftraggebers)
+
+Ursache: Jeder Wechsel zu einem Blatt passte es neu ins Fenster ein. Behoben: Die Oberfläche merkt sich je Blatt Zoom und Position und zeigt sie beim Zurückkommen wieder (Blattleiste, Reiter, Blattwechsel per Tastatur, Verweis auf ein Blatt). Ein Blatt, das noch nicht gezeigt wurde, wird eingepasst; „An Fenster anpassen“ passt weiter ein. Gemerkt wird für die Sitzung, nicht in der Datei: Nach dem Öffnen eines Dokuments wird wieder eingepasst.
+
+Geprüft: Szenario `sheet_view` mit 6 Prüfungen in Chromium und WebKit; `ui_check.py` gesamt 405 (Chromium).
+
 ## Ortswahl schloss sich in der App (2026-12-15, Fehlermeldung des Auftraggebers)
 
 Ursache: WebKit (die Web-Ansicht der App) gibt einem angeklickten Knopf keinen Fokus. Das Eingabefeld der neuen Kalender-Aufgabe verlor ihn deshalb „an nichts“ und das Formular schloss sich, bevor die Ortswahl aufging. In Chromium trat das nicht auf, dort liefen bisher alle Browser-Prüfungen. Behoben: Knöpfe im Formular nehmen den Fokus nicht; nach der Ortswahl geht er zurück ins Feld.

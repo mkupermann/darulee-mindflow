@@ -203,6 +203,11 @@ Durchgesehen im Browser gegen den echten Kern, nicht im App-Fenster.
 | Aufgaben-Kalender: Die Hinweiszeile unten zeigt die Tasten der Map | 1 Sichtbarkeit des Systemstatus | 1 | offen |
 | Aufgaben-Kalender: Filter und gezeigter Zeitraum gehen beim Verlassen der Ansicht verloren | 7 Flexibilität | 1 | offen |
 
+## Blattwechsel (2026-12-16)
+
+- Behoben (Schwere 3, Kontrolle und Freiheit): Beim Zurückkommen auf ein Blatt gingen Zoom und Position verloren; jedes Blatt zeigt sich jetzt, wie es verlassen wurde.
+- Offen (Schwere 1): Nach dem erneuten Öffnen eines Dokuments beginnt jedes Blatt eingepasst.
+
 ## Wohin eine Aufgabe gehört (2026-12-15)
 
 Befund des Auftraggebers: Es ist nicht zu erkennen, wohin Aufgaben gehören und wohin man sie verschieben kann.
