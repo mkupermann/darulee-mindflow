@@ -27,18 +27,20 @@ and turning the good parts into real BPMN processes, ArchiMate views and audit-r
 
 ---
 
-## Why another mind map app?
+## Why another business, workshop, activity management, process and mind map app?
 
-Most mind map tools stop where the real work starts. You collect ideas in one app, draw the process in a second, the architecture in a third, and keep the notes in a fourth. D'arulee MindFlow keeps that path in one place:
+Most business tools stop where the real work starts. You collect ideas in one app, draw the process in a second, the architecture in a third, and keep the notes in a fourth. D'arulee MindFlow keeps that path in one place:
 
 - **Capture** at the speed of typing — Tab, Enter, or paste a whole outline.
 - **Enrich** each topic with notes, tasks, people, links, pictures, recordings and tables.
+- **AI** work with your local or frontline AI tools inside the app or via MCP.
+- **Activity Management** collect all your activities and manage them via calendar or list view. 
 - **Write and sketch by hand** with seven pressure-sensitive pens, nibs you can turn, pages and a zoom window — on topics, on pages or as handwritten notes.
 - **Lay it out on a board** with sticky notes, shapes, text, connections and frames, as on a whiteboard.
-- **Model** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints — or let a branch or a sketch turn itself into one.
+- **Model or import** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints — or let a branch or a sketch turn itself into one.
 - **Make processes auditable** with the SIPOC-R / ETVX template: every step checks its input and its output, and the app points out gaps at the handovers.
 - **Go back in time** to any saved state or step, compare it with now, and restore it.
-- **Hand over** as PDF, PNG, SVG, PowerPoint, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
+- **Hand over and easy export** as PDF, PNG, SVG, PowerPoint, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
 
 It is written for people who think on paper first and formalise later: knowledge workers, consultants, business analysts and enterprise architects.
 
