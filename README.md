@@ -27,22 +27,39 @@ and turning the good parts into real BPMN processes, ArchiMate views and audit-r
 
 ---
 
-## Why another business, workshop, activity management, process and mind map app?
+## Why D'arulee MindFlow?
 
-Most business tools stop where the real work starts. This app is in production use and the requirements / usability are based on IT Program Management, Developers, Product Owners, SCRUM Masters, Line Managers, Coachs, Project Manager and people who need to immerse themself into a topic. I'm thankful and happy to receive those feedbacks. Hence, you collect ideas in one app, draw the process in a second, the architecture in a third, and keep the notes in a fourth. D'arulee MindFlow keeps that path in one place:
+Most tools stop where the real work starts. You collect ideas in one app, plan the tasks in a second, draw the process in a third, the architecture in a fourth, and keep the notes in a fifth. D'arulee MindFlow keeps that path in one document:
 
 - **Capture** at the speed of typing — Tab, Enter, or paste a whole outline.
 - **Enrich** each topic with notes, tasks, people, links, pictures, recordings and tables.
-- **AI** work with your local or frontline AI tools inside the app or via MCP.
-- **Activity Management** collect all your activities and manage them via calendar or list view. 
+- **Manage your activities** — every task of the document in a list, on a Kanban board or in a calendar by day, week and month.
+- **Work with AI** — chat in the sidebar with the assistant already installed on your machine, or let assistants read and edit the map via MCP.
 - **Write and sketch by hand** with seven pressure-sensitive pens, nibs you can turn, pages and a zoom window — on topics, on pages or as handwritten notes.
 - **Lay it out on a board** with sticky notes, shapes, text, connections and frames, as on a whiteboard.
 - **Model or import** the parts that matter as proper BPMN 2.0 and ArchiMate 3 diagrams, with rule hints — or let a branch or a sketch turn itself into one.
 - **Make processes auditable** with the SIPOC-R / ETVX template: every step checks its input and its output, and the app points out gaps at the handovers.
 - **Go back in time** to any saved state or step, compare it with now, and restore it.
-- **Hand over and easy export** as PDF, PNG, SVG, PowerPoint, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
+- **Hand over** as PDF, PNG, SVG, PowerPoint, Markdown, OPML, BPMN XML, ArchiMate exchange files and more — and what you export looks exactly like the screen.
 
-It is written for people who think on paper first and formalise later: knowledge workers, consultants, business analysts and enterprise architects.
+## Who it is for
+
+The requirements and many decisions about usability come from feedback by the people in this table. Thank you for it — more is welcome as an [issue](https://github.com/mkupermann/darulee-mindflow/issues). Find your role and jump to what matters to you.
+
+| You are … | You want to … | What the app gives you | Start here |
+|---|---|---|---|
+| **IT program or project manager** | keep plan, tasks, owners and dates in one picture, and report on it | Project plan template; tasks with status, priority, progress and dates; people responsible for whole branches; the calendar by day, week and month; export as PowerPoint or PDF; the time machine to compare with an earlier state | [Tasks and people](#tasks-and-people) · [Task calendar](#task-calendar) · [Present as PowerPoint](#present-as-powerpoint) |
+| **Product owner** | turn loose ideas into an ordered backlog | Quick capture of a whole outline; any topic becomes a task; a Kanban board whose columns set the status; tags, priorities and filters | [Capture fast](#capture-fast) · [Kanban board](#kanban-board) |
+| **Scrum master** | see who works on what, and run team workshops | The board filtered by person, tag or project; subtasks with a count of what is done; sticky notes, frames and connections for a workshop | [Kanban board](#kanban-board) · [A board like a whiteboard](#a-board-like-a-whiteboard) |
+| **Developer** | think next to the code without leaving plain files | Notes as Markdown files with links and formulas; the AI chat with Claude Code, Codex, OpenCode or a local Ollama model; MCP for your own assistants; a documented file format (ZIP with JSON) and a Rust core you can read | [AI chat and assistants](#ai-chat-and-assistants) · [Notes, tabs and links](#notes-tabs-and-links) · [How it is built](#how-it-is-built) |
+| **Line manager** | know who is responsible for what, and keep meetings and follow-ups together | A people directory per document; tasks by person in list, board and calendar; a meeting note template; check boxes in a note that are real tasks (`@Anna`, due day) | [Tasks and people](#tasks-and-people) · [Notes, tabs and links](#notes-tabs-and-links) |
+| **Coach, trainer or facilitator** | work with a group on a shared surface, by hand where that is faster | A whiteboard with sticky notes in eight colours; seven pens, pages and handwritten notes; presentation mode that reveals a map branch by branch | [A board like a whiteboard](#a-board-like-a-whiteboard) · [Write by hand](#write-by-hand-pages-and-the-zoom-window) |
+| **Consultant or business analyst** | get from workshop notes to a process the client can read | A branch becomes a BPMN process with one right-click; a hand-drawn sketch becomes topics and connections; BPMN 2.0 XML, PDF and PowerPoint to hand over | [From mind map to model](#from-mind-map-to-model) · [Sketch to structure](#sketch-to-structure) |
+| **Enterprise architect** | model a landscape properly, not just draw boxes | ArchiMate 3 with all layers and relationship types, hints where the standard rules a relationship out, the Open Group exchange format, and a branch turned into a layered view | [BPMN and ArchiMate](#bpmn-and-archimate) |
+| **Process or quality manager** | make every handover between process steps checkable | The SIPOC-R / ETVX template with entry and exit gates per step, and hints for gaps at the interfaces, criteria without a check method and vague wording | [Process template SIPOC-R / ETVX](#process-template-sipoc-r--etvx) |
+| **Anyone working into a new subject** | read, connect and remember | Linked notes with backlinks; pictures, recordings and files on every topic; learning cards with spaced repetition and export for Anki; handwriting where typing gets in the way | [Notes, tabs and links](#notes-tabs-and-links) · [Handwritten notes](#handwritten-notes) · [All features](#all-features) |
+
+**Licence in one line:** free for personal use, study, research, charities, educational institutions and public bodies. Use in a business needs a commercial licence, on request — see [Licence](#licence).
 
 > [!NOTE]
 > **Windows preview:** download the [MSI installer for Windows (x64)](https://github.com/mkupermann/darulee-mindflow/releases/tag/windows-0.1.0-preview). It is unsigned and barely tested. There is no release for macOS or Linux yet. You can [build the app from source](#build-from-source) on macOS and Windows. The Linux build is prepared but untested. See [Status and limitations](#status-and-limitations) before relying on it.
@@ -51,8 +68,9 @@ It is written for people who think on paper first and formalise later: knowledge
 
 ## Contents
 
+- [Who it is for](#who-it-is-for)
 - [A tour in pictures](#a-tour-in-pictures)
-  - [From mind map to model](#from-mind-map-to-model) · [Capture fast](#capture-fast) · [Seven layouts, no overlaps](#seven-layouts-no-overlaps) · [A board like a whiteboard](#a-board-like-a-whiteboard) · [Draw with real pens](#draw-with-real-pens) · [Write by hand: pages and the zoom window](#write-by-hand-pages-and-the-zoom-window) · [Handwritten notes](#handwritten-notes) · [Sketch to structure](#sketch-to-structure) · [Notes, tabs and links](#notes-tabs-and-links) · [Tasks and people](#tasks-and-people) · [Time machine](#time-machine) · [BPMN and ArchiMate](#bpmn-and-archimate) · [Process template SIPOC-R / ETVX](#process-template-sipoc-r--etvx) · [Present as PowerPoint](#present-as-powerpoint)
+  - [From mind map to model](#from-mind-map-to-model) · [Capture fast](#capture-fast) · [Seven layouts, no overlaps](#seven-layouts-no-overlaps) · [A board like a whiteboard](#a-board-like-a-whiteboard) · [Draw with real pens](#draw-with-real-pens) · [Write by hand: pages and the zoom window](#write-by-hand-pages-and-the-zoom-window) · [Handwritten notes](#handwritten-notes) · [Sketch to structure](#sketch-to-structure) · [Notes, tabs and links](#notes-tabs-and-links) · [Tasks and people](#tasks-and-people) · [Kanban board](#kanban-board) · [Task calendar](#task-calendar) · [AI chat and assistants](#ai-chat-and-assistants) · [Time machine](#time-machine) · [BPMN and ArchiMate](#bpmn-and-archimate) · [Process template SIPOC-R / ETVX](#process-template-sipoc-r--etvx) · [Present as PowerPoint](#present-as-powerpoint)
 - [All features](#all-features)
 - [How it is built](#how-it-is-built)
 - [Build from source](#build-from-source)
@@ -164,15 +182,7 @@ Draw boxes, circles and diamonds with lines or arrows between them, press **Stru
 
 Your notes are plain **Markdown files** in a folder of your choice — the same folder works in Obsidian. Every open note and every sheet gets a **tab** under the toolbar; ⌃Tab moves through them.
 
-The list on the left shows the folder as a **tree**: folders with their subfolders and what is in them, empty folders included, each with the number of entries below it. Click a folder to close or open it; *List* shows all notes in one flat list instead. Searching always lists the matches flat, whatever folder they are in.
-
-The path of the notes folder stands below the list, with **Change folder …** beside it to pick another one; the choice is kept, also while a project is open.
-
-**"+" offers templates** for the new note: blank, meeting note, planning note, prompt note, skill note, risk note, idea note and task note. Each starts with its sections and the date of the day, in the language of the interface; the note is made at once and its name is ready to be typed.
-
-**Folders** are managed right there. The folder button beside "+" makes a new one; a right-click on a folder (or the "⋯" beside it) offers *New note here*, *New subfolder*, *Rename* (also F2), *Move to* and *Delete*. Notes and folders can also be dragged onto a folder. When a folder moves, links that name a note with its folder follow, in other notes and on the topics of the open map. Deleting a folder asks first and says how many notes and other files go with it; it removes them from disk for good, not into the trash.
-
-**Other files** in the folder are shown too: text (`.txt`, `.log`, `.csv`), PDF, pictures, video and sound appear in the tree after the notes, marked with their kind. A click shows the file in place of the editor: text as text, a picture, a player for video and sound, the PDF in the viewer of the system's web view. Which video and sound formats play depends on that web view (on macOS: MP4, MOV, MP3, M4A, WAV and more). Files of other kinds and hidden files are left out, and so are `node_modules` and folders a build tool marked as its cache (`CACHEDIR.TAG`, as in cargo's `target`), so a notes folder that holds a code project stays fast.
+The list on the left shows the folder as a **tree** of folders, notes and other files; text, PDF, pictures, video and sound open in place. **“+”** offers templates for a new note (meeting, planning, risk, idea, task and more), both sides of a note carry a **format bar**, and folders are made, renamed, moved and deleted right in the tree — links follow when a folder moves.
 
 Right-click a topic or branch and choose **Add new Markdown note**: the note is created in your project or notes folder (or in a folder next to the map), starts with the topic's title and its branch as an outline, and is linked to the topic at once.
 
@@ -182,29 +192,35 @@ Links go both ways. In a note, type `[[` and the app suggests other notes **and 
 
 <img src="docs/readme/img/notes.png" alt="The notes view with tabs for a sheet and two notes; the list on the left shows folders, subfolders, notes and files as a tree; the note Budget review lists a note and a topic that link to it" width="100%">
 
+All of it in detail: [docs/guide/notes.md](docs/guide/notes.md).
+
 ### Tasks and people
 
 Any topic can be a task with status, priority, progress, start and due date. Mark it done and its parent tasks follow. A people directory per document assigns tasks and makes people responsible for whole branches; their avatars show on the map. The task list filters by person, due date or text (`@anna due:week #q1`).
 
+A Markdown check box in a note is a task too (`- [ ] Get the offer @Anna #purchasing 📅 2026-12-18`). Tasks have **subtasks**, every task can name a **project** and a **subject**, and every task says where it lies — on which board or in which note.
+
 <img src="docs/readme/img/tasks.png" alt="A project plan with task symbols on the milestones and the details of the task Delivery in the sidebar" width="100%">
 
-**Kanban board.** The template *Kanban board* (New, or **+ Kanban** for a sheet in the open document) lays tasks out in columns: Backlog, In progress, Blocked, Done. A column sets the status: drop a card on it and the task takes that status, change the status and the card moves to its column. Both are one undo step. Each column shows how many cards it holds. Any topic can be made a column from its context menu or its details (*Board column for status*), so a board can have other columns or sit inside a larger map.
+### Kanban board
 
-The filter bar above a board has one pick list per kind of filter: people, tags, project, subject, and one for each kind of tag written `Kind: value` (*Status*, *Prio* …). Open *People* and tick *Anna* to see her cards, tick *Ben* as well to see the cards of either, pick a tag to narrow them down. Tags combine: *Bug* and *Blocker* show the cards that carry both. Only tags of one kind, written `Kind: value` (`Status: Open`, `Status: Closed`), are alternatives. The rest is dimmed or hidden. The chips only write into the search (`@anna,ben #purchasing`), so the search field, the bar and the task list always show the same filter.
+The template *Kanban board* (New, or **+ Kanban** for a sheet in the open document) lays tasks out in columns: Backlog, In progress, Blocked, Done. A column sets the status: drop a card on it and the task takes that status, change the status and the card moves to its column. The filter bar above the board narrows the cards by person, tag, project and subject.
 
 <img src="docs/readme/img/kanban.png" alt="The Kanban board template with the columns Backlog, In progress, Blocked and Done; the filter bar above it has the chip Anna switched on, her two cards stand out and the rest is dimmed" width="100%">
 
-**Task calendar.** *Calendar* in the toolbar (or ⌘K) shows the tasks of the whole document on the days they are due, as a day, a week or a month. Chips filter by responsible person, status, priority and tag: several of one kind mean any of them, different kinds narrow further. Drag a task onto another day and its due date changes (a start date moves along); tasks without a due date wait in a column beside the calendar, and dropping a task there takes its date away. A double click on a day, or the plus that appears there, makes a new task due that day. The same moves are in the right-click menu of a task. A click opens the task's details beside the calendar, a double click shows its topic on the map. Every move is one undo step.
+### Task calendar
 
-**Where a task belongs.** Every task carries a line that says where it lies: “Kanban-Board › Backlog” for a topic, “Note Plan › Move” for a line in a note. The task list and the calendar's list of tasks without a day group by place, project, person or status. A new task in the calendar goes to the inbox (the board's column for open tasks, else the note “Inbox”); the field names the place before anything is typed, and a click on it offers the columns, the notes and, by name, a task to put it below. `+project @person !2 #tag` in the field sets these at once. While a task is dragged, every day shows that it takes one and a sign at the pointer says what the drop does (“Due on Thu 17/12”, on a board “Status: In progress”); afterwards a message says what happened and offers “Undo”.
+*Calendar* in the toolbar (or ⌘K) shows the tasks of the whole document on the days they are due, as a day, a week or a month. Drag a task onto another day and its due date changes; tasks without a due date wait in a column beside the calendar. A double click on a day makes a new task due that day, and chips filter by responsible person, status, priority and tag.
 
-**Subtasks.** A task has subtasks: on a map a task below a task, in a note an indented check box below a check box. The task list, the calendar and the note preview show them under their task with a handle that folds them away and a count of how many are done; on a board the subtask is a card below its card. “+” in the task list and “Add a subtask” in the calendar's menu add one, to a topic or to the note. A subtask that alone passes a filter shows on its own.
+<img src="docs/readme/img/calendar.png" alt="The task calendar in the month view for December 2026: three tasks stand on the days they are due, with priority and the person responsible; chips above filter by person, status and priority" width="100%">
 
-**Format bar in notes.** Both sides of a note carry a format bar: bold, italic, struck through, highlighted, inline code, headings 1–3, plain text, list, numbered list, check box, quote, code block, link, link to a note, table, rule and formula. It formats what is marked, also while writing in the preview on the right; a format given twice is taken away again, and ⌘B and ⌘I work from the keyboard. The text stays Markdown. The preview now also shows `~~struck~~`, `==highlighted==`, quotes, fenced code, tables and rules.
+Boards, calendar, subtasks and tasks in notes in detail: [docs/guide/tasks.md](docs/guide/tasks.md).
 
-**Tasks in notes.** A Markdown check box in a note is a task: `- [ ] Get the offer @Anna #purchasing !2 +Housebuilding ~Finance 📅 2026-12-18`. The mark in the box is the status (` ` open, `/` in progress, `!` blocked, `x` done, `-` cancelled), `@` a responsible person, `#` a tag, `!1`–`!9` the priority, `+` the project, `~` the subject, 🛫 the start, 📅 the due day, ✅ the day it was done; a name with spaces stands in brackets (`+[House by the lake]`). Such tasks show on the calendar and in the task list beside the tasks of the map, and moving, editing or ticking them off there rewrites the line in the note. In the note editor, *Make a task* turns marked lines into check boxes, and marked words into a task of their own below the sentence.
+### AI chat and assistants
 
-**Project and subject.** Every task, on the map or in a note, can name a project and a subject. Task list, calendar and the filter bar of a board filter by them; in the search they are `project:name` and `subject:name`. Tasks from notes do not appear as cards on a Kanban board, which is a sheet of the map. A name in a note (`@Anna`) is the person of the people directory when it says which one. The AI chat is given the tasks shown on the calendar and can change them (status, dates, priority, project, subject), and the assistant tools list tasks from notes (`list_tasks`) and change them (`update_note_task`).
+The **AI** tab of the sidebar chats with an assistant that is already installed on your machine: Claude Code, Codex, OpenCode or Ollama. The app brings no model and no account of its own. What you see goes along as context — the selected branch or the whole sheet, the open note — and the panel says whether the question stays on the machine (local Ollama models) or goes to the service behind the assistant. In **Ask** mode the assistant proposes changes and you apply or discard each one; in **Auto** they are made at once. Changes to the map are commands like any other, so ⌘Z takes them back.
+
+The other way round works as well: assistants that speak the Model Context Protocol (Claude Desktop, Claude Code, OpenCode, …) can read and edit the open map through 41 tools. That is off by default, listens only on `127.0.0.1` and is protected by a key.
 
 ### Time machine
 
@@ -366,7 +382,7 @@ Click **+ ETVX** in the tab bar for a sheet with an empty step and a filled exam
 <details>
 <summary><b>Assistants via MCP</b></summary>
 
-- AI assistants that speak the Model Context Protocol (Claude Desktop, Claude Code, OpenCode, …) can read and edit the open map through 40 tools: topics, tasks, people, tables, BPMN and ArchiMate diagrams, formats, sheets, exports as text.
+- AI assistants that speak the Model Context Protocol (Claude Desktop, Claude Code, OpenCode, …) can read and edit the open map through 41 tools: topics, tasks, people, tables, BPMN and ArchiMate diagrams, formats, sheets, exports as text.
 - Off by default; listens only on `127.0.0.1`, protected by a key, can be set to read-only. Every change by an assistant can be undone with ⌘Z.
 - Turn it on with ⌘K → "Connect assistants (MCP) …"; the dialog shows the configuration to copy.
 </details>
@@ -500,13 +516,13 @@ The app is in active development. These are the gaps known today, taken from [do
 - **Interchange files were not opened in the reference tools.** BPMN and ArchiMate exports pass round-trip and structure tests, but were not opened in Camunda Modeler, bpmn.io or Archi. The importers for other mind map apps were checked against sample files from other projects, not files from installed apps.
 - **Large maps.** Panning and zooming were measured with 5,000 topics; editing a map of that size has a noticeable delay per change.
 - **Accessibility.** Keyboard operation was not tested with a screen reader.
-- The full list of third-party licence texts has not been generated yet.
 
 ---
 
 ## Documentation
 
 - **Tutorials**, step by step with screenshots: [docs/tutorials](docs/tutorials/README.md) — your first map, notes, tasks and people, format and present, BPMN and ArchiMate, tables, projects and the notes folder, quick capture and the clipboard.
+- **In detail:** [notes](docs/guide/notes.md) — folder tree, templates, format bar, other files; [tasks, boards and the calendar](docs/guide/tasks.md) — Kanban, calendar, subtasks, tasks in notes, project and subject.
 - **File format:** [docs/FORMAT.md](docs/FORMAT.md) (German)
 - **Design decisions** and their reasons: [docs/DECISIONS.md](docs/DECISIONS.md) (German)
 - **Usability findings** and how they were addressed: [docs/USABILITY.md](docs/USABILITY.md) (German)
@@ -520,7 +536,6 @@ D'arulee MindFlow is licensed under the [PolyForm Noncommercial License 1.0.0](L
 The source is available, but this is not open-source software as defined by the OSI. Only the licence text itself is binding. Fonts and libraries of others keep their own licences: [docs/THIRD-PARTY.md](docs/THIRD-PARTY.md).
 
 The full licence texts of everything bundled with the app are in [THIRD-PARTY-LICENSES.md](THIRD-PARTY-LICENSES.md). The installers ship that file together with `LICENSE.md`.
-
 
 Pull requests are not accepted for now. The reason and what is welcome instead are in [CONTRIBUTING.md](CONTRIBUTING.md).
 

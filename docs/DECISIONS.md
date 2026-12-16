@@ -740,3 +740,12 @@ Vorgabe des Auftraggebers. Each kind of filter is one chip that opens a list of 
 ## A subtask is a task directly under a task (16.12.2026)
 
 Vorgabe des Auftraggebers. Task list and calendar used to hang a task under the nearest task above it, also across plain topics, while the counter on the map and the completion of the task above counted direct subtasks only. Now all four agree: a plain topic between two tasks ends the relation, and the lower task stands for itself in list and calendar. Tasks in notes are unchanged (an indented check box under a check box).
+
+## 2026-12-16 – README spricht jede Zielgruppe über eine Rollen-Tabelle an
+Vorgabe des Auftraggebers: Das README soll jede Buyer Persona ansprechen.
+- **Struktur statt Überschrift.** Die Überschrift nennt nicht mehr fünf Produktarten auf einmal. Ein Abschnitt „Who it is for“ (deutsch „Für wen“) führt je Rolle eine Zeile: was sie will, was die App dafür gibt, Sprung in den Rundgang. Die Rollen sind die vom Auftraggeber genannten (IT-Programm- und Projektmanager, Product Owner, Scrum Master, Entwickler, Führungskraft, Coach, wer sich in ein Thema einarbeitet) und die, die das README schon bediente (Berater, Business Analyst, Enterprise Architect, Prozess- und Qualitätsmanager).
+- **Nur belegte Funktionen.** Jede Zeile nennt Funktionen, die im Code stehen (geprüft: Vorlagen, acht Haftnotiz-Farben, Besprechungsnotiz, Unteraufgaben-Zähler, Lernkarten). Keine Aussagen über Zertifizierung oder Normkonformität.
+- **Lizenz oben in einem Satz**, weil fast alle Rollen geschäftliche Nutzer sind: privat frei, im Unternehmen auf Anfrage.
+- **Rundgang gekürzt, nichts gelöscht.** Die langen Absätze zu Notizen und Aufgaben stehen wortgleich in `docs/guide/notes.md` und `docs/guide/tasks.md`; der Rundgang hat dafür eigene kurze Abschnitte für Kanban-Board, Aufgaben-Kalender (mit neuem Bild aus `scripts/readme_media.py calendar`) und KI-Chat.
+- **Korrigiert:** „40 tools“ der Assistenten-Schnittstelle sind im Code 41; der Status-Punkt „Fremdlizenzen noch nicht erzeugt“ war überholt; ein Sprunganker im deutschen README führte ins Leere.
+- **Offen:** Der Satz „in production use“ ist entfallen, weil er dem Abzeichen „in development“ und dem Hinweis auf den kaum geprüften Windows-Installer widersprach. Ob und wie er zurückkommt, entscheidet der Auftraggeber.

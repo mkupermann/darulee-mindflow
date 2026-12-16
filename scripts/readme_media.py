@@ -9,7 +9,7 @@ Pillow, the dev server and a static build of the UI), plus ffmpeg with libx264.
 
   UI_URL=http://127.0.0.1:5203/ RPC_URL=http://127.0.0.1:5204/rpc scripts/readme_media.py [names …]
 
-Names: hero layouts bpmn archimate drawing notes tasks architecture
+Names: hero layouts bpmn archimate drawing notes tasks calendar architecture
        capture draw diagram links layout-switch convert
        timemachine sketch writing handnote board pens etvx pptx
 """
@@ -278,6 +278,25 @@ def shot_tasks(p):
     app.no_toast()
     page.mouse.move(1500, 1000)
     app.shot("tasks")
+    app.close()
+
+
+def shot_calendar(p):
+    """The tasks of the project plan in the month view of the task calendar."""
+    app = ts.App(p)
+    ts.build_plan(app)
+    page = app.page
+    set_tasks()
+    app.wait(800)
+    page.get_by_role("button", name="Task calendar").first.click()
+    app.wait(900)
+    month = page.get_by_role("button", name="Month", exact=True)
+    if month.count():
+        month.first.click()
+        app.wait(600)
+    app.no_toast()
+    page.mouse.move(1500, 1000)
+    app.shot("calendar")
     app.close()
 
 
@@ -944,6 +963,7 @@ JOBS = {
     "drawing": shot_drawing,
     "notes": shot_notes,
     "tasks": shot_tasks,
+    "calendar": shot_calendar,
     "architecture": shot_architecture,
     "capture": clip_capture,
     "draw": clip_draw,

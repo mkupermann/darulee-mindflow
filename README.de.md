@@ -22,7 +22,26 @@ und die guten Teile in echte BPMN-Prozesse, ArchiMate-Sichten und prüffähige P
 Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README](README.md). Hier die Kurzfassung mit allen Clips; jeder Clip führt zu einem MP4 in voller Qualität. Alle Bilder und Clips macht die App selbst ([`scripts/readme_media.py`](scripts/readme_media.py)).
 
 > [!NOTE]
-> **Windows-Vorschau:** Das [MSI-Installationspaket für Windows (x64)](https://github.com/mkupermann/darulee-mindflow/releases/tag/windows-0.1.0-preview) steht zum Laden bereit. Es ist nicht signiert und kaum geprüft. Für macOS und Linux gibt es noch kein Release. Die App lässt sich unter macOS und Windows [aus dem Quelltext bauen](#bauen-und-pruefen). Linux ist vorbereitet, aber nicht gebaut.
+> **Windows-Vorschau:** Das [MSI-Installationspaket für Windows (x64)](https://github.com/mkupermann/darulee-mindflow/releases/tag/windows-0.1.0-preview) steht zum Laden bereit. Es ist nicht signiert und kaum geprüft. Für macOS und Linux gibt es noch kein Release. Die App lässt sich unter macOS und Windows [aus dem Quelltext bauen](#bauen-und-prüfen). Linux ist vorbereitet, aber nicht gebaut.
+
+## Für wen
+
+Die Anforderungen und viele Entscheidungen zur Bedienung stammen aus Rückmeldungen der Menschen in dieser Tabelle. Danke dafür – mehr ist als [Issue](https://github.com/mkupermann/darulee-mindflow/issues) willkommen.
+
+| Du bist … | Du willst … | Was die App dir gibt |
+|---|---|---|
+| **IT-Programm- oder Projektmanager** | Plan, Aufgaben, Verantwortliche und Termine in einem Bild halten und darüber berichten | Vorlage Projektplan; Aufgaben mit Status, Priorität, Fortschritt und Terminen; Verantwortliche für ganze Äste; Kalender nach Tag, Woche, Monat; Export als PowerPoint oder PDF; Zeitmaschine zum Vergleich mit einem früheren Stand |
+| **Product Owner** | lose Ideen in ein geordnetes Backlog bringen | Schnellerfassung ganzer Gliederungen; jedes Thema wird zur Aufgabe; Kanban-Board, dessen Spalten den Status setzen; Schlagworte, Prioritäten und Filter |
+| **Scrum Master** | sehen, wer woran arbeitet, und Team-Workshops durchführen | Das Board gefiltert nach Person, Schlagwort oder Projekt; Unteraufgaben mit Zähler der erledigten; Haftnotizen, Rahmen und Verbindungen für einen Workshop |
+| **Entwickler** | neben dem Code denken, ohne einfache Dateien zu verlassen | Notizen als Markdown-Dateien mit Verknüpfungen und Formeln; KI-Chat mit Claude Code, Codex, OpenCode oder einem lokalen Ollama-Modell; MCP für eigene Assistenten; ein beschriebenes Dateiformat (ZIP mit JSON) und ein lesbarer Rust-Kern |
+| **Führungskraft** | wissen, wer wofür verantwortlich ist, und Besprechungen mit ihren Folgeaufgaben zusammenhalten | Personenverzeichnis je Dokument; Aufgaben je Person in Liste, Board und Kalender; Vorlage Besprechungsnotiz; Checkboxen in einer Notiz, die echte Aufgaben sind (`@Anna`, Fälligkeit) |
+| **Coach, Trainer oder Moderator** | mit einer Gruppe auf einer gemeinsamen Fläche arbeiten, von Hand, wo das schneller ist | Ein Whiteboard mit Haftnotizen in acht Farben; sieben Stifte, Seiten und handschriftliche Notizen; Präsentationsmodus, der eine Map Ast für Ast zeigt |
+| **Berater oder Business Analyst** | von Workshop-Notizen zu einem Prozess kommen, den der Kunde lesen kann | Ein Ast wird mit einem Rechtsklick zum BPMN-Prozess; eine Handskizze wird zu Themen und Verbindungen; BPMN-2.0-XML, PDF und PowerPoint zur Übergabe |
+| **Enterprise Architect** | eine Landschaft richtig modellieren, nicht nur Kästen zeichnen | ArchiMate 3 mit allen Schichten und Beziehungstypen, Hinweise, wo der Standard eine Beziehung ausschließt, das Austauschformat der Open Group und ein Ast als Schichtensicht |
+| **Prozess- oder Qualitätsmanager** | jede Übergabe zwischen Prozessschritten prüfbar machen | Das Template SIPOC-R / ETVX mit Entry- und Exit-Gate je Schritt und Hinweisen auf Lücken an den Schnittstellen, Kriterien ohne Prüfmethode und vage Begriffe |
+| **Alle, die sich in ein Thema einarbeiten** | lesen, verknüpfen und behalten | Verknüpfte Notizen mit Rückverweisen; Bilder, Aufnahmen und Dateien an jedem Thema; Lernkarten mit verteilter Wiederholung und Export für Anki; Handschrift, wo Tippen im Weg ist |
+
+**Lizenz in einem Satz:** frei für private Nutzung, Lernen, Forschung, gemeinnützige Organisationen, Bildungseinrichtungen und Behörden. Die Nutzung in einem Unternehmen braucht eine kommerzielle Lizenz, auf Anfrage – siehe [Lizenz](#lizenz--license).
 
 ## Rundgang
 
@@ -61,6 +80,8 @@ Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README]
 <img src="docs/readme/img/kanban.png" alt="Die Vorlage Kanban-Board mit vier Spalten; in der Filterleiste ist Anna gewählt, ihre zwei Karten sind hervorgehoben, der Rest ist abgeblendet" width="100%">
 
 **Aufgaben-Kalender.** *Kalender* in der Werkzeugleiste (oder ⌘K) zeigt die Aufgaben des ganzen Dokuments an dem Tag, an dem sie fällig sind, als Tag, Woche oder Monat. Chips filtern nach Verantwortlichen, Status, Priorität und Schlagwort. Eine Aufgabe auf einen anderen Tag ziehen ändert ihre Fälligkeit; Aufgaben ohne Termin stehen in einer Spalte daneben. Ein Doppelklick auf einen Tag oder das Plus dort legt eine neue Aufgabe mit dieser Fälligkeit an. Ein Klick öffnet die Details der Aufgabe, ein Doppelklick zeigt das Thema auf der Map.
+
+<img src="docs/readme/img/calendar.png" alt="Der Aufgaben-Kalender in der Monatsansicht Dezember 2026: drei Aufgaben stehen an ihren Fälligkeitstagen, mit Priorität und verantwortlicher Person" width="100%">
 
 **Wohin eine Aufgabe gehört.** Jede Aufgabe trägt eine Zeile, die sagt, wo sie liegt: „Kanban-Board › Backlog“ für ein Thema, „Notiz Plan › Umzug“ für eine Zeile in einer Notiz. Aufgabenliste und „Ohne Termin“ im Kalender lassen sich nach Herkunft, Projekt, Person oder Status gruppieren. Eine neue Aufgabe im Kalender geht in den Eingang (die Spalte für offene Aufgaben des Boards, sonst die Notiz „Eingang“); das Feld nennt den Ort schon vor dem Tippen, ein Klick darauf bietet Spalten, Notizen und, per Suche, eine Aufgabe als übergeordnete an. `+Projekt @Person !2 #schlagwort` im Feld setzt das gleich mit. Beim Ziehen zeigt jeder Tag, dass er eine Aufgabe annimmt, und ein Schild am Mauszeiger sagt, was das Loslassen bewirkt („Fällig am Do., 17.12.“, auf dem Board „Status: In Arbeit“); danach nennt eine Meldung das Ergebnis und bietet „Rückgängig“.
 
