@@ -278,6 +278,15 @@ def main() -> int:
         sheet_view_scenario(page, errors)
         browser.close()
 
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[right drag] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[right drag] {e}"))
+        right_drag_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1780,6 +1789,60 @@ def files_scenario(page, errors):
     check(tree_rows() == ["Woanders"], f"with a project open the chosen note folder is kept at the next start: {tree_rows()}")
     page.evaluate("fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_close', params: null }) }).then(r => r.json())")
     page.evaluate("localStorage.removeItem('project.path')")
+
+
+def right_drag_scenario(page, errors):
+    """Dragging with the right mouse button moves the view; a right click without moving opens the menu."""
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[right drag] {what}")
+
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Projektplan").click()
+    page.wait_for_timeout(500)
+    node = page.locator("[data-node]").first
+    at = lambda: (round(node.bounding_box()["x"]), round(node.bounding_box()["y"]))
+    menu = page.locator(".context-menu")
+    doc = lambda: core_state(page)["document"]
+    before, start, d0 = at(), node.bounding_box(), doc()
+    cx, cy = start["x"] + start["width"] / 2, start["y"] + start["height"] / 2
+
+    # On empty canvas.
+    page.mouse.move(cx, cy + 220)
+    page.mouse.down(button="right")
+    page.mouse.move(cx + 60, cy + 250, steps=30)
+    page.mouse.move(cx + 120, cy + 280, steps=30)
+    page.mouse.up(button="right")
+    page.wait_for_timeout(300)
+    moved = at()
+    check(abs(moved[0] - before[0] - 120) <= 2 and abs(moved[1] - before[1] - 60) <= 2, f"dragging with the right button moves the view ({before} to {moved})")
+    check(menu.count() == 0, "no menu opens after a right drag")
+
+    # Starting on a topic: the view moves, the topic stays where it is on the sheet.
+    box = node.bounding_box()
+    page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
+    page.mouse.down(button="right")
+    page.mouse.move(box["x"] + box["width"] / 2 - 80, box["y"] + box["height"] / 2 - 40, steps=40)
+    page.mouse.up(button="right")
+    page.wait_for_timeout(300)
+    check(abs(at()[0] - moved[0] + 80) <= 2 and abs(at()[1] - moved[1] + 40) <= 2 and menu.count() == 0, f"a right drag that starts on a topic moves the view too ({moved} to {at()})")
+    check(doc() == d0, "a right drag changes nothing in the document")
+
+    # A right click without moving still opens the menu, for the topic under it.
+    # Measured at another topic: the clicked one is selected and gets a ring.
+    other = page.locator("[data-node]").nth(1)
+    at = lambda: (round(other.bounding_box()["x"]), round(other.bounding_box()["y"]))
+    here = at()
+    node.click(button="right")
+    page.wait_for_timeout(300)
+    check(menu.count() == 1 and at() == here, f"a right click without moving opens the menu and leaves the view (menus {menu.count()}, {here} to {at()})")
+    page.keyboard.press("Escape")
+    page.wait_for_timeout(200)
+    check(menu.count() == 0, "Escape closes the menu")
 
 
 def sheet_view_scenario(page, errors):

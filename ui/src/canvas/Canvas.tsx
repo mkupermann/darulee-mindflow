@@ -161,7 +161,8 @@ export interface Pen {
 }
 
 type Interaction =
-  | { kind: 'pan'; last: Vec; pointer: number }
+  // A pan is reckoned from where it began: several moves may arrive before the view is drawn again.
+  | { kind: 'pan'; origin: Vec; from: Viewport; pointer: number; /** A right-button drag: where it began; a release without moving opens the menu there. */ menu?: { x: number; y: number; moved: boolean } }
   | { kind: 'connect'; source: string; anchor: Anchor; pointer: number }
   | { kind: 'reconnect'; edge: string; end: 'source' | 'target'; pointer: number }
   | { kind: 'resize'; node: string; pointer: number }
@@ -379,6 +380,17 @@ export function Canvas(props: Props) {
     return null
   }
 
+  /** When the right button was last pressed or released on the canvas. */
+  const rightAt = useRef(0)
+
+  const openMenu = (x: number, y: number) => {
+    if (props.readOnly) return
+    const under = document.elementsFromPoint(x, y)
+    const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean) ?? null
+    const rect = containerRef.current!.getBoundingClientRect()
+    props.onContextMenu({ x, y, node, world: toWorld(vp, { x: x - rect.left, y: y - rect.top }) })
+  }
+
   const onPointerDown = (e: ReactPointerEvent) => {
     // Positions are computed from the drawn view: finish a pending shift first.
     if (pending.current) return flushView()
@@ -387,17 +399,24 @@ export function Canvas(props: Props) {
     const p = local(e)
     containerRef.current!.focus({ preventScroll: true })
 
+    // The right button drags the view like a hand; released without moving it opens the menu (see `finish`).
+    if (e.button === 2 && !e.ctrlKey) {
+      rightAt.current = e.timeStamp
+      interaction.current = { kind: 'pan', origin: p, from: vp, pointer: e.pointerId, menu: { x: e.clientX, y: e.clientY, moved: false } }
+      ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
+      return
+    }
     if (props.readOnly) {
       if (e.button !== 0 && e.button !== 1) return
       e.preventDefault()
-      interaction.current = { kind: 'pan', last: p, pointer: e.pointerId }
+      interaction.current = { kind: 'pan', origin: p, from: vp, pointer: e.pointerId }
       setPanning(true)
       ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
       return
     }
     if (e.button === 1 || (e.button === 0 && props.panMode)) {
       e.preventDefault()
-      interaction.current = { kind: 'pan', last: p, pointer: e.pointerId }
+      interaction.current = { kind: 'pan', origin: p, from: vp, pointer: e.pointerId }
       setPanning(true)
       ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
       return
@@ -426,7 +445,7 @@ export function Canvas(props: Props) {
       if (e.pointerType === 'pen') penSeen.current = true
       ;(e.currentTarget as Element).setPointerCapture(e.pointerId)
       if (e.pointerType === 'touch' && penSeen.current) {
-        interaction.current = { kind: 'pan', last: p, pointer: e.pointerId }
+        interaction.current = { kind: 'pan', origin: p, from: vp, pointer: e.pointerId }
         setPanning(true)
         return
       }
@@ -811,9 +830,14 @@ export function Canvas(props: Props) {
     }
 
     if (it.kind === 'pan') {
-      const d = { x: p.x - it.last.x, y: p.y - it.last.y }
-      moveView((v) => panBy(v, d.x, d.y))
-      it.last = p
+      if (it.menu && !it.menu.moved) {
+        // A few pixels of slack, so a click with a shaky hand is still a click.
+        if (Math.hypot(e.clientX - it.menu.x, e.clientY - it.menu.y) < 4) return
+        it.menu.moved = true
+        setPanning(true)
+      }
+      const { from, origin } = it
+      moveView(() => panBy(from, p.x - origin.x, p.y - origin.y))
     } else if (it.kind === 'resize') {
       setResizeBox(resized(it.node, p))
     } else if (it.kind === 'connect' || it.kind === 'reconnect') {
@@ -882,6 +906,12 @@ export function Canvas(props: Props) {
     const it = interaction.current
     if (!it || it.pointer !== e.pointerId) return
     interaction.current = null
+    if (it.kind === 'pan' && it.menu) {
+      rightAt.current = e.timeStamp
+      setPanning(false)
+      if (!it.menu.moved && e.type !== 'pointercancel') openMenu(it.menu.x, it.menu.y)
+      return
+    }
     if (it.kind === 'place') {
       const r = placeRect
       setPlaceRect(null)
@@ -1265,10 +1295,10 @@ export function Canvas(props: Props) {
       onDragStart={(e) => e.preventDefault()}
       onContextMenu={(e) => {
         e.preventDefault()
-        if (props.readOnly) return
-        const under = document.elementsFromPoint(e.clientX, e.clientY)
-        const node = under.map((el) => el.closest('[data-node]')?.getAttribute('data-node')).find(Boolean) ?? null
-        props.onContextMenu({ x: e.clientX, y: e.clientY, node, world: toWorld(vp, local(e)) })
+        // The right button's own press and release are handled as a drag or a click.
+        // macOS sends this event on the press, Windows after the release.
+        if (e.button === 2 && e.timeStamp - rightAt.current < 700) return
+        openMenu(e.clientX, e.clientY)
       }}
       onDragOver={(e) => {
         if (!e.dataTransfer.types.includes('Files')) return

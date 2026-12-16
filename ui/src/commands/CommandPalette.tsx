@@ -83,10 +83,14 @@ export interface MenuItem {
 export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null)
   const [openGroup, setOpenGroup] = useState<number | null>(null)
+  // The right click that opened the menu may send its own context-menu event
+  // after the release (Windows); that one must not close the menu again.
+  const opened = useRef(0)
   useEffect(() => {
     const el = ref.current
     if (!el) return
     el.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus()
+    opened.current = performance.now()
   }, [])
   // Keep the menu on screen, also once a group has opened and made it longer.
   useEffect(() => {
@@ -97,7 +101,7 @@ export function ContextMenu({ x, y, items, onClose }: { x: number; y: number; it
     if (r.bottom > window.innerHeight) el.style.top = `${Math.max(4, window.innerHeight - r.height - 4)}px`
   }, [openGroup])
   return (
-    <div className="palette-backdrop transparent" onPointerDown={onClose} onContextMenu={(e) => (e.preventDefault(), onClose())}>
+    <div className="palette-backdrop transparent" onPointerDown={onClose} onContextMenu={(e) => (e.preventDefault(), e.timeStamp - opened.current > 400 && onClose())}>
       <div
         ref={ref}
         className="menu context-menu"

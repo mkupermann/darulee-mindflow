@@ -433,7 +433,7 @@ msiexec /i "D'arulee MindFlow_0.1.0_x64_en-US.msi" /qn /norestart
 
 The installer is not signed, so SmartScreen warns on a double click. The app needs the WebView2 runtime, which Windows 11 ships.
 
-**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (408 checks).
+**Checks.** `./scripts/check.sh` runs `cargo fmt --check`, `cargo clippy`, `cargo test`, and type check, linter, tests and build of the interface. `scripts/ui_check.py` drives the whole interface in a browser against the real core (414 checks).
 
 **The interface in a browser.** For working on the interface without the Tauri shell, run the core as a small development server:
 

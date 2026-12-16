@@ -232,3 +232,4 @@ Befund des Auftraggebers: Es ist nicht zu erkennen, wohin Aufgaben gehören und 
 - Kontraste aller Farbschemata messen (WCAG AA).
 
 - 16.12.2026 · Filter bar · Two tag chips widened the result instead of narrowing it (heuristic 4, user expectation; severity 3) · fixed: tags combine, tags of one kind are alternatives. Open (severity 1): the bar does not say which chips combine.
+- 16.12.2026 · Canvas · Moving the sheet needed Space or the middle button, which a mouse user does not find (heuristic 7; severity 2) · fixed: the right button drags the view, the hint line says so. Open (severity 1): the hand tool in the toolbar is still the only way with a one-button trackpad click.

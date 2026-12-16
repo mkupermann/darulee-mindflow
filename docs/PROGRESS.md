@@ -438,3 +438,9 @@ Nicht geprüft: echtes App-Fenster. Offen: Die KI-Leiste kann keine Unteraufgabe
 ## 16.12.2026 – links with an @ in the path
 
 - A web address whose path carries an @ (Teams message links: `…/19:…@thread.v2/…`) was read as an e-mail address and stored as `mailto:https://…`. `isEmail` no longer accepts a slash or colon. Unit test and one check in the knowledge scenario.
+
+## 16.12.2026 – right mouse button drags the view
+
+- Canvas: pressing the right button and dragging pans like a hand; released within 4 px it opens the context menu as before (Ctrl+click and the menu key open it directly). The menu ignores the late context-menu event of the click that opened it.
+- Found on the way: a pan added each step to the last drawn view, so steps were lost when several moves arrived before the next render (seen in WebKit: 12 of 120 px). A pan is now reckoned from where it began; this also covers Space+drag and the middle button.
+- New scenario `right_drag_scenario` (6 checks), green in Chromium and WebKit. Not tried with a real mouse in the app window.
