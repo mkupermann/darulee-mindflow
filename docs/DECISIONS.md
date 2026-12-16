@@ -736,3 +736,7 @@ Vorgabe des Auftraggebers: clicking two tag chips shows the cards that carry bot
 ## Filter bar: pick lists instead of chips side by side (16.12.2026)
 
 Vorgabe des Auftraggebers. Each kind of filter is one chip that opens a list of its values. Decided here: tags written "Kind: value" get a list of their own per kind, since they are alternatives of each other anyway (see the entry above), and the list shows the value without the kind.
+
+## A subtask is a task directly under a task (16.12.2026)
+
+Vorgabe des Auftraggebers. Task list and calendar used to hang a task under the nearest task above it, also across plain topics, while the counter on the map and the completion of the task above counted direct subtasks only. Now all four agree: a plain topic between two tasks ends the relation, and the lower task stands for itself in list and calendar. Tasks in notes are unchanged (an indented check box under a check box).

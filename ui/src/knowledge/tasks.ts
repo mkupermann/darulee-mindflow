@@ -20,10 +20,14 @@ export function withStatus(task: Task, status: TaskStatus, today: string): Task 
   return { ...task, status, completed: null, progress: task.status === 'done' && task.progress === 100 ? null : task.progress }
 }
 
-/** The key (`sheet/topic`) of the task a task is a subtask of: the nearest topic above it that is a task. */
+/**
+ * The key (`sheet/topic`) of the task a task is a subtask of: the topic
+ * directly above it, if that is a task. A plain topic in between ends it,
+ * as it does for the counter and for completing the task above.
+ */
 export function taskAbove(sheet: Sheet, id: string): string | null {
-  for (let p = sheet.nodes[id]?.parent; p; p = sheet.nodes[p]?.parent) if (sheet.nodes[p]?.task) return `${sheet.id}/${p}`
-  return null
+  const parent = sheet.nodes[id]?.parent
+  return parent && sheet.nodes[parent]?.task ? `${sheet.id}/${parent}` : null
 }
 
 /** How many of a task's direct subtasks are done (cancelled ones do not count); null without subtasks. */

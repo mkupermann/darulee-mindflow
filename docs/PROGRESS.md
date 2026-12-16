@@ -455,3 +455,7 @@ Nicht geprüft: echtes App-Fenster. Offen: Die KI-Leiste kann keine Unteraufgabe
 - The outline's text field had a fixed height of one line, so a text that wraps was cut after its first line (`height: 28px` beat `field-sizing: content`). It is as high as its lines now. Engines without `field-sizing` get the height from the app (`fitFields` in `Outline.tsx`: after every drawing, while typing, on a change of width).
 - `outline_wrap_scenario` (16 checks): a row with a tag, a person and a date beside its text; typed and stored text; narrow and wide window; reopening the outline; all of it once more with `field-sizing` switched off. Green in Chromium and WebKit. Not looked at in the app window.
 - Seen, not changed: the root row has an 18 px font on an 18 px line, so its lines sit tight when it wraps.
+
+## 16.12.2026 – a subtask is a task directly under a task
+
+- `taskAbove` (task list) and `collectTasks` (calendar) look at the direct parent only. One expectation in `calendar.test.ts` changed with the rule; new test for `taskAbove`. Subtask and calendar scenarios green in Chromium and WebKit.

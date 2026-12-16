@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Node } from '../generated/Node'
 import type { Sheet } from '../generated/Sheet'
 import type { TaskStatus } from '../generated/TaskStatus'
-import { blankTask, setStatus, statusCommands, subtasks, withStatus } from './tasks'
+import { blankTask, setStatus, statusCommands, subtasks, taskAbove, withStatus } from './tasks'
 
 const TODAY = '2026-12-02'
 
@@ -73,6 +73,15 @@ describe('tasks above follow their subtasks', () => {
     expect(setStatus(sheet(), 'a1', 'open', TODAY)).toBeNull()
     expect(setStatus(sheet(), 'a1', 'done', TODAY)?.type).toBe('set_task')
     expect(setStatus(sheet({ a1: 'done' }), 'a2', 'done', TODAY)?.type).toBe('batch')
+  })
+})
+
+describe('what a subtask is', () => {
+  it('is a task directly under a task; a plain topic in between ends it', () => {
+    expect(taskAbove(sheet(), 'a1')).toBe('s/a')
+    expect(taskAbove(sheet(), 'a')).toBe('s/plan')
+    expect(taskAbove(sheet(), 'n1')).toBeNull()
+    expect(taskAbove(sheet(), 'plan')).toBeNull()
   })
 })
 

@@ -122,7 +122,8 @@ export function collectTasks(doc: Document): CalTask[] {
           people: n.task.assignees.map((id) => doc.people[id]?.name).filter((name): name is string => !!name),
           tags: n.tags,
         })
-      const next = n.task ? `${sheet.id}/${n.id}` : above
+      // Only a task directly below a task is its subtask; a plain topic in between ends it.
+      const next = n.task ? `${sheet.id}/${n.id}` : null
       // The main topic says what the sheet's name says already.
       const below = n.parent === null ? path : [...path, line(n.text)]
       n.children.forEach((c) => walk(c, next, below))

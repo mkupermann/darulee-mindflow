@@ -207,7 +207,7 @@ describe('people named in notes', () => {
 })
 
 describe('subtasks', () => {
-  it('a task of the map belongs to the nearest task above it, a task in a note to the line it is indented under', () => {
+  it('a task of the map is a subtask of the task directly above it, a task in a note of the line it is indented under', () => {
     const tree = {
       sheets: [
         {
@@ -223,7 +223,8 @@ describe('subtasks', () => {
       ],
       people: {},
     } as never
-    expect(collectTasks(tree).map((t) => [t.key, t.parent])).toEqual([['s/a', null], ['s/a1', 's/a'], ['s/a2', 's/a']])
+    // A plain topic in between ("Hinweis") ends it: "Kartons" stands for itself.
+    expect(collectTasks(tree).map((t) => [t.key, t.parent])).toEqual([['s/a', null], ['s/a1', null], ['s/a2', 's/a']])
     const fields = { text: 'x', status: 'open' as const, priority: null, start: null, due: null, completed: null, people: [], tags: [], project: '', subject: '' }
     const inNotes = [
       { note: 'Ablage/Plan', line: 2, raw: '', fields, parent: null },
