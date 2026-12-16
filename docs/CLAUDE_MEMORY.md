@@ -61,6 +61,7 @@ Was ein Assistent über dieses Repo wissen muss, das nicht schon im Code, in `CL
 | SIPOC-R / ETVX | `crates/notation/src/etvx.rs` (Aufbau, Beispiel, Prüfung), `session/templates.rs` (`etvx_sheet`), Sitzung `insert_etvx_step`, `add_template_sheet` | Reiterleiste „+ ETVX“, ⌘K, Kontextmenü |
 | Tabellen mit Umbruch | – | `canvas/scene.ts` (`layoutTable`: `rows` als Zeilen, `tops`, `heights`) |
 | Logo | – | `docs/brand/` (Zeichen und Schriftzug, hell/dunkel) |
+| README und Leitfäden | Test `the_readme_names_the_real_number_of_tools` (`crates/mcp/tests/mcp.rs`) hält die Werkzeugzahl im README aktuell | README: Rollen-Tabelle „Who it is for“, kurzer Rundgang; Einzelheiten in `docs/guide/notes.md` und `docs/guide/tasks.md`; Bilder über `scripts/readme_media.py` |
 
 ## Offen (Stand dieses Gedächtnisses)
 

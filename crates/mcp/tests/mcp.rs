@@ -1008,3 +1008,27 @@ fn tasks_have_project_and_subject_and_notes_have_tasks() {
         assert!(err && said.contains(why), "{said}");
     }
 }
+
+/// The README names the number of tools; it must be the number the server offers.
+#[test]
+fn the_readme_names_the_real_number_of_tools() {
+    let server = Server { read_only: false };
+    let mut s = Session::new_document("", "Sheet", "Topic");
+    let tools = server
+        .handle(
+            &mut s,
+            json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }),
+        )
+        .response
+        .unwrap();
+    let count = tools["result"]["tools"].as_array().unwrap().len();
+    let readme = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../README.md");
+    let text = std::fs::read_to_string(readme).unwrap();
+    let phrase = format!("through {count} tools");
+    assert_eq!(
+        text.matches(&phrase).count(),
+        text.matches(" tools: topics").count() + text.matches(" tools. That is off").count(),
+        "README.md should say “{phrase}” wherever it counts the tools: the server offers {count}"
+    );
+    assert!(text.contains(&phrase));
+}

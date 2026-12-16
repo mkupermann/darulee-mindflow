@@ -224,6 +224,11 @@
 - Nicht geprüft: Codex. Das echte App-Fenster, darunter der Dateidialog für Anhänge und die Abfragen von macOS für Ordner und Netzwerk. Zugriff auf Adressen im lokalen Netzwerk (nur eine öffentliche Seite abgerufen). Aufwand „mittel“ und „hoch“ bei Claude Code, alle Stufen bei Ollama.
 - Offen: Anhänge per Ziehen in den Chat; eigene Namen für Chats; Dateien im Notizbaum umbenennen oder löschen.
 
+### README für jede Zielgruppe (2026-12-16)
+- Abschnitt „Who it is for“ / „Für wen“: je Rolle eine Zeile mit Sprung in den Rundgang; Lizenz oben in einem Satz. Rundgang gekürzt, die langen Absätze stehen wortgleich in `docs/guide/notes.md` und `docs/guide/tasks.md`. Neue kurze Abschnitte Kanban-Board, Aufgaben-Kalender (neues Bild), KI-Chat. „Status“ nennt jetzt: kein gleichzeitiges Bearbeiten, keine Cloud-Synchronisation.
+- Geprüft: alle Sprunganker und Dateiverweise in beiden READMEs und den Leitfäden (Skript), jede Funktion der Tabelle am Code, die Werkzeugzahl 41 über einen Test mit Gegenprobe. Nicht geprüft: Darstellung der Tabelle auf GitHub im schmalen Fenster und auf dem Handy.
+- Offen: Das deutsche README heißt „Kurzfassung“, führt die Aufgaben aber weiter ausführlich; seine Tabelle hat keine Sprunglinks, weil der deutsche Rundgang keine Zwischenüberschriften hat. Der Satz „in production use“ ist entfallen (Widerspruch zu „in development“); Entscheidung des Auftraggebers.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

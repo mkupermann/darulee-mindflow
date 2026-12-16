@@ -26,16 +26,16 @@ Die ausführliche Beschreibung mit allen Funktionen steht im [englischen README]
 
 ## Für wen
 
-Die Anforderungen und viele Entscheidungen zur Bedienung stammen aus Rückmeldungen der Menschen in dieser Tabelle. Danke dafür – mehr ist als [Issue](https://github.com/mkupermann/darulee-mindflow/issues) willkommen.
+Die Anforderungen und viele Entscheidungen zur Bedienung stammen aus Rückmeldungen von IT-Programm- und Projektmanagern, Product Ownern, Scrum Mastern, Entwicklern, Führungskräften, Coaches und Menschen, die sich in ein Thema einarbeiten. Danke dafür – mehr ist als [Issue](https://github.com/mkupermann/darulee-mindflow/issues) willkommen. Die Tabelle nennt auch Rollen, denen die App mit ihren Modellierungs- und Prozesswerkzeugen dient.
 
 | Du bist … | Du willst … | Was die App dir gibt |
 |---|---|---|
 | **IT-Programm- oder Projektmanager** | Plan, Aufgaben, Verantwortliche und Termine in einem Bild halten und darüber berichten | Vorlage Projektplan; Aufgaben mit Status, Priorität, Fortschritt und Terminen; Verantwortliche für ganze Äste; Kalender nach Tag, Woche, Monat; Export als PowerPoint oder PDF; Zeitmaschine zum Vergleich mit einem früheren Stand |
 | **Product Owner** | lose Ideen in ein geordnetes Backlog bringen | Schnellerfassung ganzer Gliederungen; jedes Thema wird zur Aufgabe; Kanban-Board, dessen Spalten den Status setzen; Schlagworte, Prioritäten und Filter |
-| **Scrum Master** | sehen, wer woran arbeitet, und Team-Workshops durchführen | Das Board gefiltert nach Person, Schlagwort oder Projekt; Unteraufgaben mit Zähler der erledigten; Haftnotizen, Rahmen und Verbindungen für einen Workshop |
+| **Scrum Master** | sehen, wer woran arbeitet, und die Punkte eines Teams auf einem Bildschirm sammeln | Das Board gefiltert nach Person, Schlagwort oder Projekt; Unteraufgaben mit Zähler der erledigten; Haftnotizen, Rahmen und Verbindungen auf einem Board, das du der Gruppe zeigst und für sie füllst |
 | **Entwickler** | neben dem Code denken, ohne einfache Dateien zu verlassen | Notizen als Markdown-Dateien mit Verknüpfungen und Formeln; KI-Chat mit Claude Code, Codex, OpenCode oder einem lokalen Ollama-Modell; MCP für eigene Assistenten; ein beschriebenes Dateiformat (ZIP mit JSON) und ein lesbarer Rust-Kern |
 | **Führungskraft** | wissen, wer wofür verantwortlich ist, und Besprechungen mit ihren Folgeaufgaben zusammenhalten | Personenverzeichnis je Dokument; Aufgaben je Person in Liste, Board und Kalender; Vorlage Besprechungsnotiz; Checkboxen in einer Notiz, die echte Aufgaben sind (`@Anna`, Fälligkeit) |
-| **Coach, Trainer oder Moderator** | mit einer Gruppe auf einer gemeinsamen Fläche arbeiten, von Hand, wo das schneller ist | Ein Whiteboard mit Haftnotizen in acht Farben; sieben Stifte, Seiten und handschriftliche Notizen; Präsentationsmodus, der eine Map Ast für Ast zeigt |
+| **Coach, Trainer oder Moderator** | vor einer Gruppe ein Bild zeigen und aufbauen, von Hand, wo das schneller ist | Ein Whiteboard mit Haftnotizen in acht Farben; sieben Stifte, Seiten und handschriftliche Notizen; Präsentationsmodus, der eine Map Ast für Ast zeigt |
 | **Berater oder Business Analyst** | von Workshop-Notizen zu einem Prozess kommen, den der Kunde lesen kann | Ein Ast wird mit einem Rechtsklick zum BPMN-Prozess; eine Handskizze wird zu Themen und Verbindungen; BPMN-2.0-XML, PDF und PowerPoint zur Übergabe |
 | **Enterprise Architect** | eine Landschaft richtig modellieren, nicht nur Kästen zeichnen | ArchiMate 3 mit allen Schichten und Beziehungstypen, Hinweise, wo der Standard eine Beziehung ausschließt, das Austauschformat der Open Group und ein Ast als Schichtensicht |
 | **Prozess- oder Qualitätsmanager** | jede Übergabe zwischen Prozessschritten prüfbar machen | Das Template SIPOC-R / ETVX mit Entry- und Exit-Gate je Schritt und Hinweisen auf Lücken an den Schnittstellen, Kriterien ohne Prüfmethode und vage Begriffe |
@@ -196,7 +196,7 @@ In der App: ⌘K → „Assistenten verbinden (MCP)“ → einschalten. Der Dial
 
 ## Grenzen
 
-Nicht mit echter Hardware geprüft: Stifte (Druck, Neigung, Drehung, Handballen), Touch-Bildschirme, Linux, iPad. Windows ist gebaut und automatisch geprüft, aber nicht im Dauereinsatz: Am 04.12.2026 lief die ganze Prüfsuite unter Windows 11 durch. An der gebauten App wurden Zoom-Geste (simuliert), Tastatur, Sichern, Öffnen, Export, Bilder und Datei-Dialoge geprüft. Nicht ausprobiert sind die Geste mit echten Fingern und eine echte Aufnahme. PowerPoint-Dateien wurden mit python-pptx und der macOS-Schnellansicht geprüft, nicht in PowerPoint selbst. Die Stifte sind Vektorstriche: nah an, aber nicht gleich einer Raster-Pinsel-Engine wie Procreate. Mehr in [docs/PROGRESS.md](docs/PROGRESS.md).
+Nicht mit echter Hardware geprüft: Stifte (Druck, Neigung, Drehung, Handballen), Touch-Bildschirme, Linux, iPad. Windows ist gebaut und automatisch geprüft, aber nicht im Dauereinsatz: Am 04.12.2026 lief die ganze Prüfsuite unter Windows 11 durch. An der gebauten App wurden Zoom-Geste (simuliert), Tastatur, Sichern, Öffnen, Export, Bilder und Datei-Dialoge geprüft. Nicht ausprobiert sind die Geste mit echten Fingern und eine echte Aufnahme. PowerPoint-Dateien wurden mit python-pptx und der macOS-Schnellansicht geprüft, nicht in PowerPoint selbst. Die Stifte sind Vektorstriche: nah an, aber nicht gleich einer Raster-Pinsel-Engine wie Procreate. Mehr in [docs/PROGRESS.md](docs/PROGRESS.md). Es gibt kein gleichzeitiges Bearbeiten durch mehrere Personen und keine Cloud-Synchronisation: Ein Board zeigt man der Gruppe von einem Bildschirm, Dateien gibt man als Dateien weiter.
 
 ## Lizenz / License
 
