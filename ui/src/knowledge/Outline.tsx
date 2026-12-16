@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { newId } from '../api'
 import type { Command } from '../generated/Command'
 import type { Sheet } from '../generated/Sheet'
@@ -7,6 +7,20 @@ import { indent, moveAmongSiblings, outdent, outlineRows } from '../ops'
 import { today } from './query'
 import { setStatus } from './tasks'
 import { initials, personColor, type KnowledgeCtx } from './context'
+
+/** The engine sizes a text field to its lines by itself (`field-sizing: content`, see the style sheet). */
+const SIZES_ITSELF = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
+
+/**
+ * Gives each field the height of its lines, for engines that do not. All
+ * heights are read before any is written, so the page is laid out once.
+ */
+function fitFields(fields: Iterable<HTMLTextAreaElement>) {
+  const list = [...fields]
+  for (const el of list) el.style.height = 'auto'
+  const heights = list.map((el) => el.scrollHeight)
+  list.forEach((el, i) => (el.style.height = `${heights[i]}px`))
+}
 
 interface Props {
   ctx: KnowledgeCtx
@@ -35,6 +49,19 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
   const refs = useRef(new Map<string, HTMLTextAreaElement>())
   // Characters typed while the core creates a new row; they belong to that row.
   const pending = useRef<{ id: string; typed: string } | null>(null)
+
+  // A long text takes as many lines as it needs. Older engines need a hand:
+  // after every drawing, and when the width changes.
+  const box = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!SIZES_ITSELF) fitFields(refs.current.values())
+  })
+  useEffect(() => {
+    if (SIZES_ITSELF || !box.current) return
+    const watch = new ResizeObserver(() => fitFields(refs.current.values()))
+    watch.observe(box.current)
+    return () => watch.disconnect()
+  }, [])
 
   // Rows are re-created when their stored text changes (so undo shows up);
   // after every document change, put the caret back where the user works.
@@ -85,7 +112,7 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
   }
 
   return (
-    <div className="outline" role="tree" aria-label={t('outline.title')}>
+    <div ref={box} className="outline" role="tree" aria-label={t('outline.title')}>
       {rows.map(({ id, depth }, i) => {
         const node = sheet.nodes[id]
         const dim = filter?.mode === 'dim' && !filter.matches.has(id)
@@ -133,6 +160,7 @@ export function Outline({ ctx, selected, onSelect, filter }: Props) {
                 setFocus(id)
                 onSelect(id)
               }}
+              onInput={(e) => !SIZES_ITSELF && fitFields([e.currentTarget])}
               onBlur={(e) => commitText(id, e.target.value)}
               onKeyDown={(e) => {
                 const el = e.currentTarget

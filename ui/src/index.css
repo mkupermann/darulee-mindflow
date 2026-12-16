@@ -1701,7 +1701,9 @@ label.inline {
 .outline-row textarea {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  /* As high as its lines: a fixed height cut a long text off after the first one. */
+  min-height: 28px;
+  box-sizing: border-box;
   padding: 5px 2px;
   border: 0;
   outline: none;

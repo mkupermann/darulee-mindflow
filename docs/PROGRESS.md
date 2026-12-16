@@ -449,3 +449,9 @@ Nicht geprüft: echtes App-Fenster. Offen: Die KI-Leiste kann keine Unteraufgabe
 
 - Filter bar: one pick list per kind of filter instead of all values side by side (people, plain tags, one list per "Kind: value" tag kind, project, subject). A list stays open for several picks, shows a field to narrow it down from nine values, closes on a press outside or Escape; the closed chip names the first pick and "+n". `tagGroups` in `board/filter.ts` with a unit test. The Kanban and note-task scenarios click through the lists now (their old selectors addressed the spread-out chips).
 - Links: `opener:allow-open-url` alone allows the command but no address, so every web link in the built app ended in "Not allowed to open url". Added `opener:allow-default-urls` (http, https, mailto, tel). A unit test reads the capability file. Not clicked in the app window by me.
+
+## 16.12.2026 – outline shows long texts in full
+
+- The outline's text field had a fixed height of one line, so a text that wraps was cut after its first line (`height: 28px` beat `field-sizing: content`). It is as high as its lines now. Engines without `field-sizing` get the height from the app (`fitFields` in `Outline.tsx`: after every drawing, while typing, on a change of width).
+- `outline_wrap_scenario` (16 checks): a row with a tag, a person and a date beside its text; typed and stored text; narrow and wide window; reopening the outline; all of it once more with `field-sizing` switched off. Green in Chromium and WebKit. Not looked at in the app window.
+- Seen, not changed: the root row has an 18 px font on an 18 px line, so its lines sit tight when it wraps.

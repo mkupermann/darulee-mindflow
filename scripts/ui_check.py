@@ -287,6 +287,15 @@ def main() -> int:
         right_drag_scenario(page, errors)
         browser.close()
 
+
+        browser = getattr(p, ENGINE).launch()
+        page = browser.new_page(viewport={"width": 1440, "height": 900}, locale="de-DE")
+        page.add_init_script("localStorage.getItem('welcome') || localStorage.setItem('welcome', 'done')")
+        page.on("console", lambda m: m.type == "error" and errors.append(f"[outline wrap] {m.text}"))
+        page.on("pageerror", lambda e: errors.append(f"[outline wrap] {e}"))
+        outline_wrap_scenario(page, errors)
+        browser.close()
+
     for e in errors:
         print("CONSOLE ERROR:", e)
     print("screenshots in", OUT)
@@ -1807,6 +1816,80 @@ def files_scenario(page, errors):
     check(tree_rows() == ["Woanders"], f"with a project open the chosen note folder is kept at the next start: {tree_rows()}")
     page.evaluate("fetch('http://127.0.0.1:5174/rpc', { method: 'POST', body: JSON.stringify({ method: 'project_close', params: null }) }).then(r => r.json())")
     page.evaluate("localStorage.removeItem('project.path')")
+
+
+def outline_wrap_scenario(page, errors):
+    """A long topic text is shown in full in the outline: the row grows with its lines."""
+
+    def check(cond, what):
+        print(("ok   " if cond else "FAIL ") + what)
+        if not cond:
+            errors.append(f"[outline wrap] {what}")
+
+    long = "Drei Lieferanten prüfen, welche wirklich keine Verbindung zu den Bestellungen haben. Dafür eine Liste der Nummern erstellen und mit dem Einkauf abstimmen, bevor etwas gelöscht wird."
+    outline_wrap_walk(page, check, long, "")
+    # An engine that does not size a text field to its lines: the app does it itself.
+    page.add_init_script("""
+      const supports = CSS.supports.bind(CSS)
+      CSS.supports = (...a) => (String(a[0]).includes('field-sizing') ? false : supports(...a))
+      addEventListener('DOMContentLoaded', () => {
+        const s = document.createElement('style')
+        s.textContent = 'textarea { field-sizing: fixed !important }'
+        document.head.append(s)
+      })
+    """)
+    outline_wrap_walk(page, check, long, " (engine without field sizing)")
+
+
+def outline_wrap_walk(page, check_, long, mode):
+    check = lambda cond, what: check_(cond, what + mode)
+    page.goto(URL)
+    page.wait_for_selector("[data-node]")
+    page.get_by_role("button", name="Neu (⌘N)").click()
+    page.get_by_role("menuitem", name="Kanban-Board").click()
+    page.wait_for_timeout(500)
+    page.get_by_role("button", name="Gliederung / Map umschalten (⇧⌘O)").click()
+    page.wait_for_selector(".outline-row textarea")
+    rows = page.locator(".outline-row textarea")
+    # Scroll height against the height shown: a cut-off field has more text than room.
+    cut = lambda: rows.evaluate_all("els => els.filter(e => e.scrollHeight > e.clientHeight + 1).map(e => e.value.slice(0, 30))")
+    # A card deep in the tree with a tag, a person and a date beside its text: little room for the text.
+    at = rows.evaluate_all("els => els.findIndex(e => e.value === 'Budget freigeben')")
+    beside = page.locator(".outline-row").nth(at).locator(".outline-tags, time, .avatars").count()
+    check(at > 0 and beside >= 2, f"the row has a tag and more beside its text ({beside})")
+    one_line = rows.nth(at).bounding_box()["height"]
+    check(cut() == [], f"short texts are shown in full ({cut()})")
+
+    # Typed: the field grows while typing.
+    rows.nth(at).click()
+    rows.nth(at).fill(long)
+    page.wait_for_timeout(200)
+    typed = rows.nth(at).bounding_box()["height"]
+    check(typed >= one_line + 16 and cut() == [], f"the field grows with the text being typed ({one_line} to {typed}, cut: {cut()})")
+    rows.nth(at + 1).click()
+    page.wait_for_timeout(400)
+    field = page.locator(".outline-row textarea", has_text="Drei Lieferanten")
+    check(field.count() == 1 and field.bounding_box()["height"] >= one_line + 16 and cut() == [], f"the stored text is shown in full ({field.bounding_box()['height'] if field.count() else None}, cut: {cut()})")
+    below = rows.nth(at + 1).bounding_box()
+    box = field.bounding_box()
+    check(below["y"] >= box["y"] + box["height"] - 1, "the next row starts below the long text")
+
+    # Narrow window: more lines, still in full. Wide again: fewer lines.
+    page.set_viewport_size({"width": 700, "height": 900})
+    page.wait_for_timeout(400)
+    narrow = field.bounding_box()["height"]
+    check(narrow > box["height"] and cut() == [], f"a narrower window gives the text more lines ({box['height']} to {narrow}, cut: {cut()})")
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.wait_for_timeout(400)
+    check(abs(field.bounding_box()["height"] - box["height"]) <= 1, "a wide window takes the lines back")
+
+    # Leaving and coming back to the outline.
+    page.get_by_role("button", name="Gliederung / Map umschalten (⇧⌘O)").click()
+    page.wait_for_timeout(300)
+    page.get_by_role("button", name="Gliederung / Map umschalten (⇧⌘O)").click()
+    page.wait_for_selector(".outline-row textarea")
+    page.wait_for_timeout(300)
+    check(cut() == [] and field.bounding_box()["height"] >= one_line + 16, f"the text is in full after opening the outline again (cut: {cut()})")
 
 
 def right_drag_scenario(page, errors):
