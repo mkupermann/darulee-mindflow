@@ -84,7 +84,7 @@ A board shows the same tasks in columns, one per status.
 
 The ring on each column shows how many cards it holds.
 
-The bar above the board lists the people and tags found on it. Click "Anna" to see her cards; the rest fades. Click "Ben" as well to see the cards of either, and a tag to narrow them down. "Hide others" removes the rest instead of fading it, "Clear filter" shows the whole board again. The bar only writes into the search field (`@anna,ben #purchasing`), so you can type the same there.
+The bar above the board lists the people and tags found on it. Click "Anna" to see her cards; the rest fades. Click "Ben" as well to see the cards of either (two tags combine: a card needs both), and a tag to narrow them down. "Hide others" removes the rest instead of fading it, "Clear filter" shows the whole board again. The bar only writes into the search field (`@anna,ben #purchasing`), so you can type the same there.
 
 ![The Kanban board with "Get quotes" in the column "In progress" and the filter set to Anna](img/02-kanban.png)
 

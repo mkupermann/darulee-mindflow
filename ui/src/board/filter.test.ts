@@ -80,16 +80,35 @@ describe('the filter bar', () => {
     let q = toggleChip('', 'tag', 'Konzept')
     expect(q).toBe('#konzept')
     q = toggleChip(q, 'tag', 'Neue Märkte')
-    expect(q).toBe('#konzept,"neue märkte"')
+    expect(q).toBe('#konzept #"neue märkte"')
     q = toggleChip(q, 'person', 'Anna Schmidt')
-    expect(q).toBe('#konzept,"neue märkte" @"anna schmidt"')
+    expect(q).toBe('#konzept #"neue märkte" @"anna schmidt"')
     expect(activeChips(q)).toEqual({ tags: ['konzept', 'neue markte'], people: ['anna schmidt'], projects: [], subjects: [] })
-    expect(hits(q)).toEqual(['a', 'c'])
+    expect(hits(q)).toEqual([])
     q = toggleChip(q, 'tag', 'Konzept')
     expect(q).toBe('#"neue märkte" @"anna schmidt"')
     q = toggleChip(q, 'tag', 'Neue Märkte')
     expect(q).toBe('@"anna schmidt"')
     expect(toggleChip(q, 'person', 'Anna Schmidt')).toBe('')
+  })
+
+  it('combines tags: a card has to carry every chosen tag', () => {
+    const q = toggleChip(toggleChip('', 'tag', 'Konzept'), 'tag', 'einkauf')
+    expect(q).toBe('#konzept #einkauf')
+    expect(hits(q)).toEqual(['b'])
+    // People stay alternatives.
+    expect(toggleChip(toggleChip('', 'person', 'Ben'), 'person', 'Anna Schmidt')).toBe('@ben,"anna schmidt"')
+  })
+
+  it('reads tags of one kind ("Status: …") as alternatives, kinds combine', () => {
+    let q = toggleChip('', 'tag', 'Bug')
+    q = toggleChip(q, 'tag', 'Wichtigkeit: Blocker')
+    expect(q).toBe('#bug #"wichtigkeit: blocker"')
+    q = toggleChip(q, 'tag', 'Status: Offen')
+    q = toggleChip(q, 'tag', 'Wichtigkeit: Major')
+    expect(q).toBe('#bug #"wichtigkeit: blocker","wichtigkeit: major" #"status: offen"')
+    q = toggleChip(q, 'tag', 'Wichtigkeit: Blocker')
+    expect(q).toBe('#bug #"wichtigkeit: major" #"status: offen"')
   })
 
   it('keeps what else was typed into the search', () => {

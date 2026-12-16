@@ -429,3 +429,8 @@ Nicht geprüft: echtes App-Fenster. Offen: Die KI-Leiste kann keine Unteraufgabe
 - Aussehen des Fensters (Meilenstein 0): kein Bildschirmfoto möglich, fehlende Berechtigung zur Bildschirmaufnahme.
 - `save`: Verzeichnis wird nach `rename` nicht per fsync synchronisiert; bei Stromausfall unter Linux theoretisch relevant.
 - Windows und Linux: nicht gebaut. Installationspaket: nicht gebaut. App-Symbole sind Platzhalter.
+
+## 16.12.2026 – filter chips combine tags
+
+- `toggleChip` writes a second tag as its own term (`#bug #"wichtigkeit: blocker"`); tags of one "Kind:" share a term; people as before. Unit tests in `board/filter.test.ts` (one old expectation changed: two tag chips used to give `#a,b`), two new checks in the Kanban scenario.
+- Not checked in the app window by hand.

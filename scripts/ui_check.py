@@ -779,6 +779,19 @@ def kanban_scenario(page, errors):
     check(search.input_value() == "" and page.locator("[data-node]").count() == len(ns), "clearing the filter shows the whole board again")
     bar.get_by_label("Rest ausblenden").uncheck()
 
+    # Tags combine: a second tag narrows the cards down instead of adding more.
+    chips = bar.locator(".filter-chip.tag")
+    names = chips.all_inner_texts()
+    chips.nth(0).click()
+    page.wait_for_timeout(200)
+    one = faded()
+    chips.nth(1).click()
+    page.wait_for_timeout(300)
+    check(search.input_value() == f"{names[0]} {names[1]}", f"two tags are two terms that both have to fit ({search.input_value()})")
+    check(faded() >= one, f"a second tag never shows more cards ({one} then {faded()} faded)")
+    bar.get_by_role("button", name="Filter aufheben").click()
+    page.wait_for_timeout(300)
+
     # The board also comes as a sheet of an existing document, and other sheets have no bar unless asked for.
     page.get_by_role("button", name="+ Kanban").click()
     page.wait_for_timeout(500)

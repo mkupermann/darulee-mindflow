@@ -728,3 +728,7 @@ Vorgabe des Auftraggebers: Standardort neuer Kalender-Aufgaben ist der Eingang; 
 - **„Rückgängig“ in der Meldung:** für Themen das Rückgängig des Dokuments, für Notizen wird die Zeile wieder entfernt (`vault_task_remove`, nur wenn sie noch so dasteht).
 - **Pfadzeile:** Blatt und Themen darüber ohne das Hauptthema (es wiederholt den Blattnamen); bei Notizen der Notizname und die Aufgaben darüber. Unter ihrer Aufgabe und in der Monatssicht entfällt sie (dort steht sie im Tooltip).
 - **Nicht umgesetzt (Stufe 3):** eine Regel für das Ablegen in allen Sichten und „Verschieben nach …“ im Menü.
+
+## Filter chips: tags combine, tags of one kind are alternatives (16.12.2026)
+
+Vorgabe des Auftraggebers: clicking two tag chips shows the cards that carry both ("Bug" and "Blocker" → blocker bugs). Until now a second tag chip was added as an alternative. People stay alternatives (Anna or Ben), as decided with the filter bar. One exception, decided here: tags written "Kind: value" with the same kind ("Status: Offen", "Status: Geschlossen") are alternatives of each other, because a card carries one of them at most and combining them would always give nothing. The search syntax is unchanged (`#a #b` both, `#a,b` either); only what a chip writes changed.

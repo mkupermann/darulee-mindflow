@@ -1,7 +1,8 @@
 // The filter bar of a task board: one chip per tag and person found on the
 // sheet. A chip is nothing but a term in the search (`#tag`, `@name`), so
 // the bar, the search field and the task list always show the same filter.
-// Several chips of one kind are alternatives; tags and people both have to fit.
+// Chosen tags combine (a card carries all of them); several people, and tags of
+// one kind ("Status: …"), are alternatives.
 
 import type { Document } from '../generated/Document'
 import type { Sheet } from '../generated/Sheet'
@@ -81,9 +82,13 @@ export function toggleChip(query: string, kind: ChipKind, value: string, word: s
       .filter(Boolean)
       .join(' ')
   }
-  const first = tokens.findIndex(mine)
-  if (first < 0) return [...tokens, sign + written(value)].join(' ')
-  return tokens.map((token, i) => (i === first ? `${token},${written(value)}` : token)).join(' ')
+  // People are alternatives (Anna or Ben). Tags combine: a card has to carry
+  // every chosen tag. Only tags of one kind, written "Kind: value", are
+  // alternatives, since a card carries one of them at most.
+  const kindOf = (part: string) => (key(part).includes(':') ? key(part).split(':')[0].trim() : null)
+  const group = kind === 'person' ? tokens.findIndex(mine) : kindOf(value) === null ? -1 : tokens.findIndex((token) => mine(token) && termParts(token).some((p) => kindOf(p) === kindOf(value)))
+  if (group < 0) return [...tokens, sign + written(value)].join(' ')
+  return tokens.map((token, i) => (i === group ? `${token},${written(value)}` : token)).join(' ')
 }
 
 /** The search text without any tag, person, project or subject term. */

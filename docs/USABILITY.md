@@ -230,3 +230,5 @@ Befund des Auftraggebers: Es ist nicht zu erkennen, wohin Aufgaben gehören und 
 - Test mit mindestens 5 Personen aus der Zielgruppe (Wissensarbeiter, Berater, Architekten) mit festen Aufgaben, Beobachtung, Zeit und Fehlern je Aufgabe.
 - Prüfung mit VoiceOver und reiner Tastaturbedienung über alle Bereiche.
 - Kontraste aller Farbschemata messen (WCAG AA).
+
+- 16.12.2026 · Filter bar · Two tag chips widened the result instead of narrowing it (heuristic 4, user expectation; severity 3) · fixed: tags combine, tags of one kind are alternatives. Open (severity 1): the bar does not say which chips combine.
