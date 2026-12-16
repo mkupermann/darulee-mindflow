@@ -870,6 +870,14 @@ def knowledge_scenario(page, errors):
     page.locator(".link-list .link").nth(1).click()
     page.wait_for_timeout(300)
     check(page.locator(".selection-ring").count() == 1 and page.locator(".details h2").inner_text() == "Budget", "topic link jumps to its target")
+    # A web address with an @ in its path (a Teams message link) stays a web address.
+    teams = "https://teams.example.com/l/message/19:abc123@thread.v2/1700000000000?context=%7B%22contextType%22%3A%22chat%22%7D"
+    page.get_by_label("Webadresse oder E-Mail").fill(teams)
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(300)
+    check(any(l["target"] == {"type": "url", "url": teams} for l in nodes()["Budget"]["links"]), f"a link with an @ in its path is kept as typed: {nodes()['Budget']['links']}")
+    page.keyboard.press("ControlOrMeta+z")
+    page.wait_for_timeout(300)
 
     # Task list with the query language.
     page.get_by_role("tab", name="Aufgaben").click()

@@ -11,4 +11,5 @@ export function linkAddress(input: string): string | null {
   return /^[a-z][a-z0-9+-]*:\S+$/i.test(u) ? u : null
 }
 
-export const isEmail = (value: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(value)
+// No slash or colon: a web address may carry an @ in its path (Teams message links do).
+export const isEmail = (value: string) => /^[^\s@/:]+@[^\s@/:]+\.[^\s@/:]{2,}$/.test(value)

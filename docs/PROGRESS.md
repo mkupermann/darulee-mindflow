@@ -434,3 +434,7 @@ Nicht geprüft: echtes App-Fenster. Offen: Die KI-Leiste kann keine Unteraufgabe
 
 - `toggleChip` writes a second tag as its own term (`#bug #"wichtigkeit: blocker"`); tags of one "Kind:" share a term; people as before. Unit tests in `board/filter.test.ts` (one old expectation changed: two tag chips used to give `#a,b`), two new checks in the Kanban scenario.
 - Not checked in the app window by hand.
+
+## 16.12.2026 – links with an @ in the path
+
+- A web address whose path carries an @ (Teams message links: `…/19:…@thread.v2/…`) was read as an e-mail address and stored as `mailto:https://…`. `isEmail` no longer accepts a slash or colon. Unit test and one check in the knowledge scenario.
