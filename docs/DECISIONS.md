@@ -758,3 +758,10 @@ Meldung des Auftraggebers mit Bildschirmfoto: Text lief aus den Elementen, stand
 - Beschriftungen von Notationselementen stehen standardmäßig mittig, wie BPMN und ArchiMate sie zeichnen; die Textanmerkung bleibt linksbündig. Eine vom Nutzer gesetzte Ausrichtung gilt weiter (Kaskade).
 - Das Typsymbol sitzt in einem Sechseck am Ende der Oberkante statt in der Ecke des umschreibenden Rechtecks (dort lag es außerhalb der Form). Lage an einer Stelle (`symbolBox`) für Zeichnen und Platzbedarf.
 - Rahmen: Löschen über Entf entfernt weiterhin nur den gewählten Rahmen; neu ist das Kontextmenü mit „Inhalt bleibt“ und „mit Inhalt löschen“. Ein Rahmen, dessen Themen alle gelöscht werden, wird mit entfernt (sonst bliebe er leer und unsichtbar zurück).
+
+## 2026-12-17 – Ein Ast als Aufgabe bringt seine Unteraufgaben mit
+Vorgabe des Auftraggebers: Wird ein Ast oder ein Bereich als Aufgabe markiert, werden alle Zweige darunter Unteraufgaben.
+- „Als Aufgabe“ (Kontextmenü, ⌘K, Haken im Detailbereich) macht die gewählten Themen und jedes Thema darunter zu Aufgaben, als ein Rückgängig-Schritt (`makeTasks`). Bestehende Aufgaben bleiben unverändert.
+- Neue Unteraufgaben übernehmen Projekt und Thema der Aufgabe direkt darüber.
+- Ein neues Thema, das unter einer Aufgabe angelegt wird (Tab, Enter), ist sofort eine Unteraufgabe, im selben Rückgängig-Schritt wie das Anlegen. Unter einem normalen Thema bleibt es ein Thema.
+- Den Haken entfernen nimmt nur die Aufgabe dieses Themas weg, nicht die der Zweige darunter: Löschen soll nichts ungefragt mitnehmen.

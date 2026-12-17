@@ -235,6 +235,11 @@
 - Geprüft: Vitest (Wachsen, Symbol frei, Sechseck), Rust (Ausrichtung), Browser WebKit und Chromium für jeden Punkt; `scripts/ui_check.py` um `board_scenario` erweitert (441 Prüfungen grün, jetzt auch mit `UI_URL`/`RPC_PORT` gegen andere Ports lauffähig). Nachgestellt mit einer Kopie der Datei des Auftraggebers, die Datei selbst nicht verändert.
 - Nicht geprüft: im echten App-Fenster. Bestehende Elemente, deren Ausrichtung der Nutzer selbst auf „links“ gesetzt hat, bleiben links (Überschreibung am Objekt).
 
+### Ast als Aufgabe (17.12.2026)
+- Markieren eines Asts als Aufgabe macht alle Zweige darunter zu Unteraufgaben; neue Themen unter einer Aufgabe werden Unteraufgaben.
+- Geprüft: Vitest (5 Fälle), Browser WebKit und Chromium, ein Rückgängig-Schritt; `board_scenario` in `scripts/ui_check.py` erweitert.
+- Nicht geprüft: im echten App-Fenster.
+
 ## Als Nächstes
 1. Rückmeldung des Auftraggebers zu Lernfunktion und Notizordner einarbeiten.
 2. Leistung: Antworten des Kerns als Änderungen statt als ganzes Dokument (bei 5.000 Themen kostet jede Änderung rund 0,2 s plus Verarbeitung in der Oberfläche).

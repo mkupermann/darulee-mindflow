@@ -71,3 +71,43 @@ export function setStatus(sheet: Sheet, id: string, status: TaskStatus, today: s
   const commands = statusCommands(sheet, id, status, today)
   return commands.length === 0 ? null : commands.length === 1 ? commands[0] : { type: 'batch', commands }
 }
+
+/**
+ * A new subtask for a topic placed under `parent`: open, with project and
+ * subject of the task above. Null when the parent is no task.
+ */
+export function subtaskFor(sheet: Sheet, parent: string | null): Task | null {
+  const above = parent ? sheet.nodes[parent]?.task : null
+  return above ? { ...blankTask(), project: above.project, subject: above.subject } : null
+}
+
+/**
+ * Commands that make the given topics and every topic below them tasks, so a
+ * branch marked as a task brings its subtasks along. Topics that are tasks
+ * already keep their task; each new subtask takes project and subject of the
+ * task directly above it.
+ */
+export function makeTasks(sheet: Sheet, ids: string[]): Command[] {
+  const tasks = new Map<string, Task>()
+  const seen = new Set<string>()
+  const commands: Command[] = []
+  const visit = (id: string, above: Task | null) => {
+    const n = sheet.nodes[id]
+    if (!n || seen.has(id)) return
+    seen.add(id)
+    let task = n.task ?? tasks.get(id) ?? null
+    if (!task) {
+      task = { ...blankTask(), project: above?.project ?? '', subject: above?.subject ?? '' }
+      tasks.set(id, task)
+      commands.push({ type: 'set_task', sheet: sheet.id, node: id, task })
+    }
+    for (const c of n.children) visit(c, task)
+  }
+  // Topmost first, so a branch inside another marked one takes the outer task's project.
+  const depth = (id: string) => { let d = 0; for (let p = sheet.nodes[id]?.parent; p; p = sheet.nodes[p]?.parent) d++; return d }
+  for (const id of [...ids].sort((a, b) => depth(a) - depth(b))) {
+    const parent = sheet.nodes[id]?.parent
+    visit(id, parent ? sheet.nodes[parent]?.task ?? tasks.get(parent) ?? null : null)
+  }
+  return commands
+}

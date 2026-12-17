@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { linkAddress } from './address'
 import { newTable } from './table'
-import { blankTask, setStatus, subtasks } from './tasks'
+import { makeTasks, setStatus, subtasks } from './tasks'
 import { today } from './query'
 import { TableEditor } from './TableEditor'
 import { assetUrl } from '../api'
@@ -424,7 +424,16 @@ function NodeDetails({ ctx, node, focus, onAttach, onSaveAsset, onRecord, record
         <header>
           <h3>{t('details.task')}</h3>
           <label className="inline">
-            <input type="checkbox" checked={!!node.task} onChange={(e) => setTask(e.target.checked ? blankTask() : null)} />
+            <input
+              type="checkbox"
+              checked={!!node.task}
+              onChange={(e) => {
+                if (!e.target.checked) return setTask(null)
+                // The branch below comes along: every topic under it becomes a subtask.
+                const commands = makeTasks(sheet, [node.id])
+                exec(commands.length === 1 ? commands[0] : { type: 'batch', commands })
+              }}
+            />
             {t('details.isTask')}
           </label>
         </header>

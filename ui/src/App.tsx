@@ -75,7 +75,7 @@ import { HelpDialog } from './HelpDialog'
 import { fileLabel, recentFiles, storeRecent, withRecent } from './recent'
 import { NativeMenu } from './NativeMenu'
 import { newTable, writeCells } from './knowledge/table'
-import { blankTask, setStatus, withStatus } from './knowledge/tasks'
+import { blankTask, makeTasks, setStatus, subtaskFor, withStatus } from './knowledge/tasks'
 import { today } from './knowledge/query'
 import { withBoardRule } from './board/kanban'
 import { FilterBar } from './board/FilterBar'
@@ -955,6 +955,13 @@ export default function App() {
     [sheet, setEditing],
   )
 
+  /** Makes topics tasks together with every topic below them, in one undo step. */
+  const markTasks = (ids: string[]) => {
+    if (!sheet) return
+    const commands = makeTasks(sheet, ids)
+    if (commands.length) void exec(commands.length === 1 ? commands[0] : { type: 'batch', commands })
+  }
+
   const addTopic = useCallback(
     async (parent: string | null, index: number, position: Vec, text: string) => {
       if (!sheet) return
@@ -967,7 +974,10 @@ export default function App() {
       setSelection({ nodes: [id], edges: [], frames: [] })
       setEditing({ kind: 'node', id, draft: text, original: text, selectAll: true, mergeKey })
       const confirmed = api.execute(ruled(command), mergeKey).finally(() => pendingAdds.delete(id))
-      const next = await apply(() => confirmed)
+      let next = await apply(() => confirmed)
+      // Under a task a new topic is a subtask, in the same undo step as adding it.
+      const task = subtaskFor(sheet, parent)
+      if (next && task) next = (await apply(() => api.execute({ type: 'set_task', sheet: sheet.id, node: id, task }, mergeKey))) ?? next
       if (next) await relayout(next, sheet.id)
       if (!next) {
         setEditing(null)
@@ -2568,7 +2578,7 @@ export default function App() {
       },
       { label: t('menu.owners'), icon: 'owner', run: () => openDetails(node, 'owners') },
       { label: n?.task ? t('menu.editTask') : t('menu.makeTask'), icon: 'check', topicOnly: true, run: () => {
-        if (sheet && n && !n.task) exec({ type: 'set_task', sheet: sheet.id, node, task: blankTask() })
+        if (sheet && n && !n.task) markTasks(selection.nodes.includes(node) ? selection.nodes : [node])
         openDetails(node, 'task')
       } },
       ...(sheet?.kind === 'mindmap' && n
@@ -3123,7 +3133,11 @@ export default function App() {
     ...(recording ? [{ id: 'rec-stop', label: t('record.stop'), run: () => finishRecording(recording) }] : []),
     { id: 'attach', label: t('menu.attach'), keywords: 'datei bild anhang file image', disabled: !focused, run: () => focused && openDetails(focused, 'attach') },
     { id: 'link', label: t('menu.addLink'), disabled: !focused, run: () => focused && openDetails(focused, 'links') },
-    { id: 'task', label: t('menu.makeTask'), disabled: !focused, run: () => focused && openDetails(focused, 'task') },
+    { id: 'task', label: t('menu.makeTask'), disabled: !focused, run: () => {
+      if (!focused) return
+      if (sheet && !sheet.nodes[focused]?.task) markTasks(selection.nodes.length ? selection.nodes : [focused])
+      openDetails(focused, 'task')
+    } },
     { id: 'owners', label: t('menu.owners'), keywords: 'verantwortlich verantwortung zuständig owner responsible person zweig', disabled: !focused, run: () => focused && openDetails(focused, 'owners') },
     { id: 'connect', label: plain('toolbar.connect'), shortcut: '⌘L', disabled: selection.nodes.length !== 2, run: connect },
     { id: 'frame', label: plain('toolbar.frame'), shortcut: '⌘G', disabled: !selection.nodes.length, run: addFrame },

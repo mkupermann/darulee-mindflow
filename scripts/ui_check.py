@@ -395,6 +395,38 @@ def board_scenario(page, errors):
     check(right is not None and right <= page.viewport_size["width"], f"search results inside the window ({right})")
     page.keyboard.press("Escape")
 
+    # Marking a branch as a task makes every topic below it a subtask; one undo takes it back.
+    def tasks():
+        sheet = core_state(page)["document"]["sheets"][0]
+        return {n["text"] for n in sheet["nodes"].values() if n["task"]}
+    eins = page.locator("[data-node]", has_text="Eins").first
+    eins.click()
+    page.keyboard.press("Tab"); page.keyboard.type("Unter"); page.keyboard.press("Enter"); page.keyboard.press("Escape")
+    page.locator("[data-node]", has_text="Unter").first.click()
+    page.keyboard.press("Tab"); page.keyboard.type("Tief"); page.keyboard.press("Enter"); page.keyboard.press("Escape")
+    page.wait_for_timeout(300)
+    page.locator("[data-node]", has_text="Eins").first.click(button="right")
+    page.get_by_role("menuitem", name="Als Aufgabe").click()
+    page.wait_for_timeout(500)
+    check({"Eins", "Unter", "Tief"} <= tasks() and "Zwei" not in tasks(), f"marking a branch as a task brings its subtasks ({sorted(tasks())})")
+    page.keyboard.press("Escape")
+    page.locator("[data-node]", has_text="Unter").first.click()
+    page.keyboard.press("Tab"); page.keyboard.type("Neu"); page.keyboard.press("Enter"); page.keyboard.press("Escape")
+    page.wait_for_timeout(500)
+    check("Neu" in tasks(), "a new topic under a task is a subtask")
+    page.locator("[data-node]", has_text="Zwei").first.click()
+    page.keyboard.press("Tab"); page.keyboard.type("Frei"); page.keyboard.press("Enter"); page.keyboard.press("Escape")
+    page.wait_for_timeout(500)
+    check("Frei" not in tasks(), "a new topic under a plain topic stays a topic")
+    undo = "Meta+z" if sys.platform == "darwin" else "Control+z"
+    for _ in range(2):  # "Frei", then "Neu" with its task
+        page.keyboard.press(undo)
+        page.wait_for_timeout(300)
+    before = tasks()
+    page.keyboard.press(undo)
+    page.wait_for_timeout(300)
+    check(before == {"Eins", "Unter", "Tief"} and not tasks(), f"one undo takes the whole marked branch back ({sorted(before)} → {sorted(tasks())})")
+
 
 def mouse_scenario(page, errors):
     def check(cond, what):
